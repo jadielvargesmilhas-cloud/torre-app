@@ -88911,7 +88911,10 @@ function gpvFalta(c, v){
 function gpvDados(c, v){
   const VM = window.VEM, ems = v.ems, todosPax = [];
   const paxDe = e => (typeof gcardPassageiros === 'function' ? gcardPassageiros(c, e) : []).filter(Boolean);
-  ems.forEach(e => paxDe(e).forEach(n => { if (!todosPax.some(x => semAcento(x.toLowerCase()) === semAcento(n.toLowerCase()))) todosPax.push(n); }));
+  /* 28/11/2026: "Beatriz" numa emissão e "Beatriz Miler Goncales" noutra são a mesma pessoa (fica o nome completo) */
+  const nrm = x => semAcento(String(x || '').toLowerCase()).trim().split(/\s+/);
+  const mesmo = (a, b) => { const A = nrm(a), B = nrm(b); return A.join(' ') === B.join(' ') || ((A.length === 1 || B.length === 1) && A[0] === B[0]); };
+  ems.forEach(e => paxDe(e).forEach(n => { const i = todosPax.findIndex(x => mesmo(x, n)); if (i < 0) todosPax.push(n); else if (nrm(n).length > nrm(todosPax[i]).length) todosPax[i] = n; }));
   if (!todosPax.length) todosPax.push(gcardNomeCurto(c));
   const pessoaDe = n => (DB.pessoas || []).find(p => semAcento(String(p.nome || '').toLowerCase()) === semAcento(n.toLowerCase()));
   const FX = {adulto:'Adulto', crianca:'Criança', bebe:'Bebê'};
@@ -88932,6 +88935,12 @@ function gpvDados(c, v){
     const cod = (typeof VG_CIA !== 'undefined' && VG_CIA[e.cia]) || ((voosTxt.match(/\b([A-Z0-9]{2})\s?\d/) || [])[1]) || '';
     const tipo = trechoTipo(e, ems);
     const pe = paxDe(e), subconj = pe.length && pe.length < todosPax.length;
+    /* volta sem os nomes, com outra volta que tem nomes (a da filha): vão os que não estão na outra */
+    let idxSem = null;
+    if (!pe.length && tipo === 'volta' && voltas.length > 1){
+      const fora = new Set(); voltas.filter(x => x !== e).forEach(x => paxDe(x).forEach(n => { const i = todosPax.findIndex(y => mesmo(y, n)); if (i >= 0) fora.add(i); }));
+      if (fora.size) idxSem = todosPax.map((_, i) => i).filter(i => !fora.has(i));
+    }
     const quem = subconj ? pe.map(n => n.split(' ')[0]).join(', ') : '';
     /* duas voltas (a família e, depois, a filha): a de mais gente é "Volta"; a outra leva o nome de quem volta */
     const nPax = x => paxDe(x).length || acpPaxN(x);
@@ -88941,9 +88950,9 @@ function gpvDados(c, v){
     const rotDa = tipo === 'volta' ? (outraVolta ? (quem ? `da volta de ${quem}` : 'da segunda volta') : 'da volta') : tipo === 'interno' ? 'do trecho interno' : 'da ida';
     return {k:'t' + i, rot, rotDa, rotMin:tipo === 'volta' ? 'volta' : tipo === 'interno' ? 'interno' : 'ida', de, para, partida:zp.ms, chegada,
       chegaDia:gpvDiaCurto(chegada, para.tz) !== gpvDiaCurto(zp.ms, de.tz) ? gpvDiaCurto(chegada, para.tz) : '', dur, paradas,
-      voos:voosTxt || (e.cia || ''), cia:e.cia || (CK_CIA[cod] || {}).n || '', ciaCod:cod, ckH:typeof acpCheckinHoras === 'function' ? acpCheckinHoras(e.cia) : 24,
+      voos:voosTxt || (e.cia || ''), cia:e.cia || (CK_CIA[cod] || {}).n || (typeof VG_CIA !== 'undefined' ? Object.keys(VG_CIA).find(k => VG_CIA[k] === cod) : '') || '', ciaCod:cod, ckH:typeof acpCheckinHoras === 'function' ? acpCheckinHoras(e.cia) : 24,
       site:(CK_CIA[cod] || {}).ck || (CK_CIA[cod] || {}).site || '', loc:e.loc || '', cabine:e.classe || '',
-      paxIdx:pe.length ? pe.map(n => todosPax.findIndex(x => semAcento(x.toLowerCase()) === semAcento(n.toLowerCase()))).filter(x => x >= 0) : null};
+      paxIdx:pe.length ? pe.map(n => todosPax.findIndex(x => mesmo(x, n))).filter(x => x >= 0) : idxSem};
   });
   const locs = [...new Set(ems.map(e => String(e.loc || '').trim()).filter(Boolean))];
   const intl = legs.some(g => g.de.pais !== 'Brasil' || g.para.pais !== 'Brasil');
@@ -88980,10 +88989,23 @@ function gpvEcoHtml(c, v){
 /* o modelo das cotações, com os nomes de cada trecho (Ida, Trecho interno, Volta · Bia),
    a classe de cada trecho e só os passageiros daquele trecho */
 let _gpvTpl = null;
+const GPV_ABAS_CSS = `.abas{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; width:100%; padding:0; background:none; border:0; border-radius:0; margin:36px 0 16px; }
+.abas button{ display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; text-align:left; padding:13px 16px 14px; border-radius:18px; background:var(--card); border:1px solid var(--line); color:var(--ink); box-shadow:0 1px 0 rgba(255,255,255,.6) inset, 0 8px 22px -18px rgba(14,21,48,.45); transition:transform .2s, box-shadow .2s, background .2s; -webkit-tap-highlight-color:transparent; }
+.abas button:active{ transform:scale(.98); }
+.abas button small{ font:700 10.5px/1.2 var(--sans); letter-spacing:.16em; text-transform:uppercase; color:#A27A28; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.abas button b{ font-family:var(--serif); font-weight:400; font-size:24px; line-height:1.05; letter-spacing:.02em; color:var(--ink); white-space:nowrap; }
+.abas button b i{ font-style:normal; font-family:var(--sans); font-size:.62em; margin:0 7px; color:var(--gold); vertical-align:.18em; }
+.abas button span{ font-size:13px; color:var(--ink2); white-space:nowrap; }
+.abas button.on{ background:radial-gradient(120% 120% at 100% 0%, #2A3A7A 0%, transparent 60%), linear-gradient(160deg, #18224C, #0B1128); border-color:rgba(230,190,98,.55); box-shadow:0 14px 30px -16px rgba(11,17,40,.8), 0 0 0 1px rgba(230,190,98,.25) inset; }
+.abas button.on small{ color:#E6BE62; } .abas button.on b{ color:#F4F1E8; } .abas button.on span{ color:rgba(244,241,232,.72); }
+@media (max-width:560px){ .abas button:last-child:nth-child(odd){ grid-column:1 / -1; } }`;
 function gpvModelo(){
   if (_gpvTpl) return _gpvTpl;
   let t = VG_TPL;
   const troca = (a, b) => { if (!t.includes(a)) throw new Error('O modelo do Passe mudou: ' + a.slice(0, 40)); t = t.split(a).join(b); };
+  /* 28/11/2026: abas dos trechos em cartões (tipo, siglas e dia), 2 por linha no celular */
+  troca("(g.k === 'volta' ? 'Volta' : 'Ida') + ' · ' + esc(diaCurto(g.partida, g.de.tz))", "'<small>' + esc(g.rot || (g.k === 'volta' ? 'Volta' : 'Ida')) + '</small><b>' + esc(g.de.iata) + '<i>→</i>' + esc(g.para.iata) + '</b><span>' + esc(diaCurto(g.partida, g.de.tz)) + '</span>'");
+  troca(".passe{ position:relative;", GPV_ABAS_CSS + "\n.passe{ position:relative;");
   troca("(g.k === 'volta' ? 'Volta' : 'Ida')", "(g.rot || (g.k === 'volta' ? 'Volta' : 'Ida'))");
   troca("(g.k === 'volta' ? 'da volta' : 'da ida')", "(g.rotDa || (g.k === 'volta' ? 'da volta' : 'da ida'))");
   troca("(i ? 'da volta' : 'da ida')", "(V.legs[i].rotDa || (i ? 'da volta' : 'da ida'))");
@@ -89221,7 +89243,7 @@ function gpvCompletar(cid, chave){
       const v = (dg.length <= 2 ? dg.padStart(2, '0') + '00' : dg.padStart(4, '0')).slice(0, 4), h = +v.slice(0, 2), m = +v.slice(2);
       if (h > 23 || m > 59){ erroNoCampo(i, 'Hora inválida. Use de 00:00 a 23:59.'); return false; }
       i.value = v.slice(0, 2) + ':' + v.slice(2); rascunho[i.dataset.e][i.dataset.k] = i.value; return true; };
-    d.querySelectorAll('input[data-hora]').forEach(i => i.addEventListener('input', () => { const dg = i.value.replace(/\D/g, '').slice(0, 4); i.value = dg.length > 2 ? dg.slice(0, 2) + ':' + dg.slice(2) : dg; if (/^\d{2}:\d{2}$/.test(i.value)) rascunho[i.dataset.e][i.dataset.k] = i.value; }));
+    d.querySelectorAll('input[data-hora]').forEach(i => i.addEventListener('input', () => { let dg = i.value.replace(/\D/g, ''); if (/^[3-9]/.test(dg)) dg = '0' + dg; dg = dg.slice(0, 4); i.value = dg.length > 2 ? dg.slice(0, 2) + ':' + dg.slice(2) : dg; if (/^\d{2}:\d{2}$/.test(i.value)) rascunho[i.dataset.e][i.dataset.k] = i.value; }));
     d.querySelectorAll('input[data-k]:not([data-hora])').forEach(i => i.addEventListener('input', () => { rascunho[i.dataset.e][i.dataset.k] = i.value.trim(); }));
     /* sem redesenhar a janela (redesenhar tirava o cursor do campo seguinte): só marca o que falta e libera o botão */
     const atualizar = () => {
