@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR" data-theme="breu">
 <head>
-<script>/* 28/11/2026: link da Página da Viagem aberto no celular sem a chave do GitHub (#passe=...): a Torre não inicia, só mostra o passe */ if (/^#passe=/.test(location.hash)){ window.__PASSE = location.hash.slice(7); document.documentElement.classList.add('modo-passe'); }</script><style>html.modo-passe body{ visibility:hidden; }</style>
+<script>/* 28/11/2026: link da Página da Viagem aberto no celular sem a chave do GitHub (#passe=...): a Torre não inicia, só mostra o passe */ if (/^#passe=/.test(location.hash)){ window.__PASSE = location.hash.slice(7); document.documentElement.classList.add('modo-passe'); } else { var _pp = location.search.match(/[?&]p=([A-Za-z0-9]{8,16})/), _pk = location.hash.match(/k=([A-Za-z0-9_-]{16,64})/); if (_pp && _pk){ window.__PASSE_P = {id:_pp[1], k:_pk[1]}; document.documentElement.classList.add('modo-passe'); } }</script><style>html.modo-passe body{ visibility:hidden; }</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
@@ -43860,7 +43860,7 @@ function ligarEventos(){
 }
 
 function arrancar(){
-  if (window.__PASSE && typeof passeAbrir === 'function'){ try { carregar(); } catch(_){} passeAbrir(); return; }   /* link da Página da Viagem: só o passe */
+  if ((window.__PASSE || window.__PASSE_P) && typeof passeAbrir === 'function'){ try { carregar(); } catch(_){} passeAbrir(); return; }   /* link da Página da Viagem: só o passe */
   carregar();
   /* datas iniciais dos formulários */
   /* o compositor virou folha: os campos dele só existem quando ela abre, e a
@@ -89373,8 +89373,24 @@ async function gpvLinkTorre(c, v){
   V.legs.forEach(l => [l.de, l.para].forEach(a => { const f = g[a.iata]; if (f && f.url) a.foto = f; }));
   return location.origin + location.pathname + '#passe=' + await gpvZip(JSON.stringify(V));
 }
+/* 28/11/2026: link curto (?p=ID#k=CHAVE): a página fica no servidor só cifrada; a chave vem no fim do link */
+async function passeBaixar(P){
+  const r = await fetch(CONTA_SERVIDOR.url + '/rest/v1/rpc/vem_passe_ler', {method:'POST', headers:{apikey:CONTA_SERVIDOR.chave, 'Content-Type':'application/json'}, body:JSON.stringify({p_id:P.id})});
+  if (!r.ok) throw new Error('servidor ' + r.status);
+  const cif = await r.json(); if (!cif) throw new Error('não achou');
+  const tudo = vgDe64(cif), iv = tudo.slice(0, 12), ct = tudo.slice(12);
+  const ch = await crypto.subtle.importKey('raw', vgDe64(P.k), 'AES-GCM', false, ['decrypt']);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv}, ch, ct));
+}
+async function passeCifrar(txt, k){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ch = await crypto.subtle.importKey('raw', vgDe64(k), 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, ch, new TextEncoder().encode(txt)));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return gpvB64(out);
+}
 async function passeAbrir(){
   try {
+    if (window.__PASSE_P && !window.__PASSE) window.__PASSE = await passeBaixar(window.__PASSE_P);
     const V = JSON.parse(await gpvUnzip(String(window.__PASSE || '').replace(/[^A-Za-z0-9_-]/g, '')));
     let h = 0; const t = window.__PASSE; for (let i = 0; i < t.length; i += 7) h = (h * 31 + t.charCodeAt(i)) >>> 0;
     const ea = x => String(x).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
