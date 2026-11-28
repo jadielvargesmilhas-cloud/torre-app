@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR" data-theme="breu">
 <head>
+<script>/* 28/11/2026: link da Página da Viagem aberto no celular sem a chave do GitHub (#passe=...): a Torre não inicia, só mostra o passe */ if (/^#passe=/.test(location.hash)){ window.__PASSE = location.hash.slice(7); document.documentElement.classList.add('modo-passe'); }</script><style>html.modo-passe body{ visibility:hidden; }</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
@@ -43859,6 +43860,7 @@ function ligarEventos(){
 }
 
 function arrancar(){
+  if (window.__PASSE && typeof passeAbrir === 'function'){ try { carregar(); } catch(_){} passeAbrir(); return; }   /* link da Página da Viagem: só o passe */
   carregar();
   /* datas iniciais dos formulários */
   /* o compositor virou folha: os campos dele só existem quando ela abre, e a
@@ -88977,6 +88979,9 @@ function gpvModelo(){
   troca("function paxHTML(g){ return V.pax.map(function(p, i){ var a = assento(g, i);", "function paxHTML(g){ return V.pax.map(function(p, i){ if (g.paxIdx && g.paxIdx.indexOf(i) < 0) return ''; var a = assento(g, i);");
   /* a economia da viagem e a avaliação entram antes do concierge (HTML montado e escapado pela Torre) */
   troca("+ '<section class=\"conc revela\">", "+ (V.ecoHtml || '') + '<section class=\"conc revela\">");
+  /* dados já abertos (link aberto pela Torre, #passe=): monta direto; senão, o caminho cifrado de sempre */
+  troca("  var m = location.hash.match(/k=([A-Za-z0-9_-]+)/);", "  var D0 = null; try { D0 = JSON.parse($('#dados').textContent); } catch(e){}\n  if (D0 && D0.v){ var D = D0, CHAVE = null; setTimeout(function(){ montar(D0.v); }, 0); } else {\n  var m = location.hash.match(/k=([A-Za-z0-9_-]+)/);");
+  troca("peça um link novo.'); });", "peça um link novo.'); });\n  }");
   return (_gpvTpl = t);
 }
 async function gpvGerar(c, v){
@@ -89020,9 +89025,12 @@ async function gpvPublicar(cid, chave, repintar){
     /* 28/11/2026: a chave do GitHub fica só no aparelho onde foi cadastrada (por segurança, não vai para a conta).
        Sem ela, não adianta baixar um arquivo no celular: a Torre explica e guarda o nome e a chave do link,
        para que o computador publique no MESMO endereço. */
-    const ant = (c.paginasViagem || {})[chave] || {};
-    gpvGuardar(cid, chave, {nome:g.nome, k:g.k, link:g.link, em:ant.em || new Date().toISOString(), noAr:false, baixada:false, semChave:true});
-    gpvAvisoSemChave(); repintar(); return;
+    /* sem a chave: o link leva os dados compactados e abre pela própria Torre (não precisa publicar nada) */
+    try { const link = await gpvLinkTorre(c, v);
+      gpvGuardar(cid, chave, {link, em:new Date().toISOString(), noAr:true, baixada:false, semChave:false, modo:'torre'});
+      avisar('Link da Página da Viagem pronto. Toque em "Enviar no WhatsApp".', 'ok', 6000);
+    } catch(e){ avisar('Não deu para montar o link: ' + (e.message || e), 'erro', 7000); }
+    repintar(); return;
   }
   gpvEstado[chave] = 'indo'; repintar();
   try {
@@ -89305,6 +89313,36 @@ async function avalPublicar(aoMudar){
     return r;
   };
 })();
+</script>
+<script id="passe-js">
+/* ── Página da Viagem sem a chave do GitHub (28/11/2026) ──────────────────────────
+   No celular (sem a chave de publicação), a Torre monta o link na hora: os dados da
+   viagem vão compactados no próprio link, depois do #, e o endereço é o da Torre.
+   O que vem depois do # nunca sai do celular do cliente para o servidor. Quem abre
+   esse link não entra na Torre: ela não inicia e mostra só o Passe de Viagem. */
+const gpvB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+async function gpvZip(txt){ const b = await new Response(new Blob([new TextEncoder().encode(txt)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer(); return gpvB64(new Uint8Array(b)); }
+async function gpvUnzip(b64){ return await new Response(new Blob([vgDe64(b64)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
+async function gpvLinkTorre(c, v){
+  const V = gpvDados(c, v);
+  /* fotos das cidades: só as que a Torre já guardou (sem esperar a internet) */
+  const g = (DB.cfg && DB.cfg.vgFotos) || {};
+  V.legs.forEach(l => [l.de, l.para].forEach(a => { const f = g[a.iata]; if (f && f.url) a.foto = f; }));
+  return location.origin + location.pathname + '#passe=' + await gpvZip(JSON.stringify(V));
+}
+async function passeAbrir(){
+  try {
+    const V = JSON.parse(await gpvUnzip(String(window.__PASSE || '').replace(/[^A-Za-z0-9_-]/g, '')));
+    let h = 0; const t = window.__PASSE; for (let i = 0; i < t.length; i += 7) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+    const ea = x => String(x).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const og = `<title>${ea(V.primeiro)} · Passe de Viagem VEM</title><meta name="robots" content="noindex">`;
+    const dados = JSON.stringify({id:'p' + h.toString(36), v:V}).replace(/</g, '\\u003c');
+    const html = gpvModelo().replace('__OG__', () => og).replace('__LOGO__', () => window.VEM.assets.logo).replace('__DADOS__', () => dados);
+    document.open(); document.write(html); document.close();
+  } catch(e){
+    document.open(); document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="font-family:system-ui;padding:40px 20px;text-align:center;background:#F5F1E8;color:#0E1430"><h2>Link incompleto</h2><p>O fim do link se perdeu. Abra de novo pelo WhatsApp ou peça um link novo.</p></body>'); document.close();
+  }
+}
 </script>
 </body>
 </html>
