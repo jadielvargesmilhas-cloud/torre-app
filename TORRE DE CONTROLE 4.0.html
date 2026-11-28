@@ -89007,6 +89007,9 @@ function gpvGuardar(cid, chave, dados){
   if (_gcEd && _gcEd.id === cid) _gcEd.paginasViagem = JSON.parse(JSON.stringify(c.paginasViagem));
   salvar();
 }
+function gpvAvisoSemChave(){
+  avisar('Este aparelho não tem a chave de publicação do GitHub (ela fica só no aparelho onde foi cadastrada, por segurança). Abra a Torre no computador e toque em "Publicar" na Página da Viagem; o link continua o mesmo.', 'alerta', 12000);
+}
 async function gpvPublicar(cid, chave, repintar){
   const c = gcDB().find(x => x.id === cid); if (!c) return;
   const v = acpViagens(c).find(x => x.chave === chave); if (!v) return;
@@ -89014,9 +89017,12 @@ async function gpvPublicar(cid, chave, repintar){
   if (gpvEstado[chave] === 'indo') return;
   let g; try { g = await gpvGerar(c, v); } catch(e){ avisar('Não deu para montar a página: ' + (e.message || e), 'erro', 7000); return; }
   if (!cqPodePublicar()){
-    vemBaixarArquivo(new Blob([g.pagina], {type:'text/html;charset=utf-8'}), g.nome + '.html');
-    gpvGuardar(cid, chave, {nome:g.nome, k:g.k, link:g.link, em:new Date().toISOString(), noAr:false, baixada:true});
-    avisar('Sem a chave da Nuvem, a página foi baixada. Suba o arquivo no repositório das cotações e envie o link.', 'ok', 7000); repintar(); return;
+    /* 28/11/2026: a chave do GitHub fica só no aparelho onde foi cadastrada (por segurança, não vai para a conta).
+       Sem ela, não adianta baixar um arquivo no celular: a Torre explica e guarda o nome e a chave do link,
+       para que o computador publique no MESMO endereço. */
+    const ant = (c.paginasViagem || {})[chave] || {};
+    gpvGuardar(cid, chave, {nome:g.nome, k:g.k, link:g.link, em:ant.em || new Date().toISOString(), noAr:false, baixada:false, semChave:true});
+    gpvAvisoSemChave(); repintar(); return;
   }
   gpvEstado[chave] = 'indo'; repintar();
   try {
@@ -89041,11 +89047,13 @@ async function gpvPublicar(cid, chave, repintar){
       const v = acpViagens(c).find(x => x.chave === vb.dataset.viagem), cab = vb.querySelector('.acp-vcab'); if (!v || !cab || cab.querySelector('.gpv')) return;
       const pv = (c.paginasViagem || {})[v.chave], st = gpvEstado[v.chave] || '', falta = gpvFalta(c, v);
       const msg = pv ? `${gcPrimeiro(c.nome) ? acpNome(c.nome) : ''}, aqui está a sua Página da Viagem, com todos os voos, os localizadores e o que fazer até a volta: ${pv.link}` : '';
+      const naoNoAr = pv && !pv.noAr && (pv.baixada || pv.semChave);
       const sub = st === 'indo' ? 'Subindo a página...' : st === 'esperando' ? 'Entrando no ar (leva até 2 minutos)...' : st.startsWith('erro:') ? 'Não subiu: ' + esc(st.slice(5))
-        : pv ? `${pv.noAr ? 'No ar' : pv.baixada ? 'Baixada (suba no repositório das cotações)' : 'Enviada ao GitHub'} · feita em ${gcDataTxt(String(pv.em || '').slice(0, 10))}. Só abre com o link completo.`
+        : naoNoAr ? `<span class="gpv-falta">Ainda não está no ar. ${cqPodePublicar() ? 'Toque em "Publicar agora".' : 'Este aparelho não tem a chave de publicação: abra a Torre no computador e toque em "Publicar agora". O link não muda.'}</span>`
+        : pv ? `${pv.noAr ? 'No ar' : 'Enviada ao GitHub'} · feita em ${gcDataTxt(String(pv.em || '').slice(0, 10))}. Só abre com o link completo.`
         : falta.length ? `<span class="gpv-falta">Para montar: ${esc(falta[0])}${falta.length > 1 ? ` (e mais ${falta.length - 1})` : ''}.</span>` : `O link para o cliente com os ${v.ems.length} trechos, os localizadores, o check-in e a jornada até a volta.`;
       cab.insertAdjacentHTML('beforeend', `<div class="gpv" data-gpv="${esc(v.chave)}"><div class="gpv-t"><b><svg><use href="#i-bilhete"/></svg>Página da Viagem</b><small>${sub}</small></div>
-        <div class="acp-bts">${pv ? `${z ? `<a class="bt p primario" target="_blank" rel="noopener" href="https://wa.me/${z}?text=${encodeURIComponent(msg)}" data-gpv-zap><svg><use href="#i-link"/></svg>Enviar no WhatsApp</a>` : ''}
+        <div class="acp-bts">${naoNoAr ? `<button type="button" class="bt p primario" data-gpv-gerar${st === 'indo' || st === 'esperando' ? ' disabled' : ''}><svg><use href="#i-subir"/></svg>Publicar agora</button>` : pv ? `${z ? `<a class="bt p primario" target="_blank" rel="noopener" href="https://wa.me/${z}?text=${encodeURIComponent(msg)}" data-gpv-zap><svg><use href="#i-link"/></svg>Enviar no WhatsApp</a>` : ''}
           <button type="button" class="bt p fantasma" data-gpv-copiar><svg><use href="#i-copiar"/></svg>Copiar o link</button>
           <a class="bt p fantasma" href="${esc(pv.link)}" target="_blank" rel="noopener"><svg><use href="#i-link"/></svg>Ver a página</a>
           <button type="button" class="bt p fantasma" data-gpv-gerar${st === 'indo' || st === 'esperando' ? ' disabled' : ''}><svg><use href="#i-atualizar"/></svg>Atualizar</button>`
@@ -89273,10 +89281,7 @@ let avalEstado = '';
 async function avalPublicar(aoMudar){
   const site = String(vemCfg().site || VEM_PADRAO.site).replace(/\/+$/, '') + '/', url = site + 'avaliacao.html';
   const html = avalPaginaHTML(), muda = () => { try { aoMudar && aoMudar(); } catch(_){} };
-  if (!cqPodePublicar()){
-    vemBaixarArquivo(new Blob([html], {type:'text/html;charset=utf-8'}), 'avaliacao.html');
-    avisar('Sem a chave da Nuvem, a página foi baixada. Suba o arquivo avaliacao.html no repositório das cotações.', 'ok', 7000); return;
-  }
+  if (!cqPodePublicar()){ avisar('Este aparelho não tem a chave de publicação do GitHub (ela fica só no aparelho onde foi cadastrada). Abra a Torre no computador e toque em "Publicar no site da VEM".', 'alerta', 12000); return; }
   avalEstado = 'indo'; muda();
   try {
     await cqGitPut(cqRepoPaginas(), 'avaliacao.html', paraBase64(html), `Avaliação VEM ${hojeISO()}`);
