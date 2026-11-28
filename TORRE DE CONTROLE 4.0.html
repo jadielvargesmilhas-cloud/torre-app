@@ -86072,7 +86072,7 @@ function acpViagens(c){
     v.emitida = v.ems.map(e => e.data).filter(Boolean).sort()[0] || v.ems[0].dataVoo;
     v.embarque = v.ems[0].dataVoo;
     v.ultimo = v.ems[v.ems.length - 1].dataVoo;
-    let voltas = v.ems.filter(e => e.tipoTrecho === 'volta');
+    let voltas = v.ems.filter(e => trechoTipo(e, v.ems) === 'volta');   /* 28/11/2026: sem o tipo marcado, volta = trecho que chega à cidade de onde a viagem saiu */
     if (!voltas.length) voltas = [v.ems[v.ems.length - 1]];
     v.voltas = voltas.map(e => ({e, data:acpChegada(e), pax:acpPaxN(e)}));
     v.principal = v.voltas.slice().sort((a, b) => b.pax - a.pax || a.data.localeCompare(b.data))[0];
@@ -88872,6 +88872,18 @@ async function gviagPNG(c, e){
    o check-in de cada um e a jornada até a volta. Dados cifrados: só abre com o
    link completo. Nada é inventado: trecho sem a hora do voo, sem a chegada (ou a
    duração) ou com aeroporto que a Torre não conhece fica na lista do que falta. */
+/* ida, interno ou volta: o que estiver marcado na emissão; sem marca, a Torre deduz pela rota.
+   O primeiro trecho é a ida; o que chega à cidade de onde a viagem saiu é volta; o resto é interno. */
+function trechoTipo(e, ems){
+  if (e.tipoTrecho) return e.tipoTrecho;
+  const lista = (ems || []).slice().sort((a, b) => String((a.dataVoo || '') + (a.horaVoo || '')).localeCompare(String((b.dataVoo || '') + (b.horaVoo || ''))));
+  if (!lista.length || lista[0] === e || lista[0].id === e.id) return 'ida';
+  const cod = x => (String(x.trecho || '').split(',')[0].match(/\(([A-Z]{3})\)/g) || []).map(y => y.slice(1, 4));
+  const A = (window.VEM && window.VEM.AEROPORTOS) || {}, cidade = c => semAcento(String((A[c] || [])[0] || c).toLowerCase());
+  const c0 = cod(lista[0]), ce = cod(e);
+  if (c0.length && ce.length) return cidade(ce[ce.length - 1]) === cidade(c0[0]) ? 'volta' : 'interno';
+  return lista[lista.length - 1].id === e.id ? 'volta' : 'interno';
+}
 function gpvCodigos(e){ return (String(e.trecho || '').split(',')[0].match(/\(([A-Z]{3})\)/g) || []).map(x => x.slice(1, 4)); }
 function gpvAero(iata){
   const A = (window.VEM && window.VEM.AEROPORTOS) || {}, a = A[iata] || [];
@@ -88904,7 +88916,7 @@ function gpvDados(c, v){
   const pessoaDe = n => (DB.pessoas || []).find(p => semAcento(String(p.nome || '').toLowerCase()) === semAcento(n.toLowerCase()));
   const FX = {adulto:'Adulto', crianca:'Criança', bebe:'Bebê'};
   const pax = todosPax.map(n => { const p = pessoaDe(n); let fx = ''; try { if (p && p.nasc && typeof faixaPax === 'function') fx = FX[faixaPax(p, ems[0].dataVoo)] || ''; } catch(_){} return {nome:n, faixa:fx}; });
-  const voltas = ems.filter(e => e.tipoTrecho === 'volta');
+  const voltas = ems.filter(e => trechoTipo(e, ems) === 'volta');
   const legs = ems.map((e, i) => {
     const cs = gpvCodigos(e), de = gpvAero(cs[0]), para = gpvAero(cs[cs.length - 1]);
     const zp = VM.localEm(`${e.dataVoo}T${e.horaVoo}`, de.tz);
@@ -88918,13 +88930,15 @@ function gpvDados(c, v){
     const nVoos = voosTxt ? voosTxt.split('+').length : 1;
     const paradas = e.conexao ? 'parada em ' + String(e.conexao).replace(/\s*\([A-Z]{3}\)\s*/, '') : cs.length > 2 ? `parada em ${gpvAero(cs[1]).cidade}` : nVoos > 1 ? (nVoos - 1 === 1 ? '1 conexão' : `${nVoos - 1} conexões`) : 'Voo direto';
     const cod = (typeof VG_CIA !== 'undefined' && VG_CIA[e.cia]) || ((voosTxt.match(/\b([A-Z0-9]{2})\s?\d/) || [])[1]) || '';
-    const tipo = e.tipoTrecho || (i === 0 ? 'ida' : i === ems.length - 1 ? 'volta' : 'interno');
+    const tipo = trechoTipo(e, ems);
     const pe = paxDe(e), subconj = pe.length && pe.length < todosPax.length;
     const quem = subconj ? pe.map(n => n.split(' ')[0]).join(', ') : '';
     /* duas voltas (a família e, depois, a filha): a de mais gente é "Volta"; a outra leva o nome de quem volta */
-    const maxV = Math.max(0, ...voltas.map(x => paxDe(x).length || 1)), outraVolta = tipo === 'volta' && voltas.length > 1 && quem && (pe.length || 1) < maxV;
-    const rot = tipo === 'volta' ? (outraVolta ? `Volta · ${quem}` : 'Volta') : tipo === 'interno' ? 'Trecho interno' : 'Ida';
-    const rotDa = tipo === 'volta' ? (outraVolta ? `da volta de ${quem}` : 'da volta') : tipo === 'interno' ? 'do trecho interno' : 'da ida';
+    const nPax = x => paxDe(x).length || acpPaxN(x);
+    const maxV = Math.max(0, ...voltas.map(nPax)), principal = voltas.slice().sort((a, b) => nPax(b) - nPax(a) || String(a.dataVoo).localeCompare(String(b.dataVoo)))[0];
+    const outraVolta = tipo === 'volta' && voltas.length > 1 && e !== principal;
+    const rot = tipo === 'volta' ? (outraVolta ? (quem ? `Volta · ${quem}` : 'Segunda volta') : 'Volta') : tipo === 'interno' ? 'Trecho interno' : 'Ida';
+    const rotDa = tipo === 'volta' ? (outraVolta ? (quem ? `da volta de ${quem}` : 'da segunda volta') : 'da volta') : tipo === 'interno' ? 'do trecho interno' : 'da ida';
     return {k:'t' + i, rot, rotDa, rotMin:tipo === 'volta' ? 'volta' : tipo === 'interno' ? 'interno' : 'ida', de, para, partida:zp.ms, chegada,
       chegaDia:gpvDiaCurto(chegada, para.tz) !== gpvDiaCurto(zp.ms, de.tz) ? gpvDiaCurto(chegada, para.tz) : '', dur, paradas,
       voos:voosTxt || (e.cia || ''), cia:e.cia || (CK_CIA[cod] || {}).n || '', ciaCod:cod, ckH:typeof acpCheckinHoras === 'function' ? acpCheckinHoras(e.cia) : 24,
