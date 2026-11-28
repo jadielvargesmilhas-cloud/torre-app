@@ -51417,7 +51417,10 @@ function abrirSeletorHora(campo){
   const [h, m] = /^\d{1,2}:\d{2}/.test(campo.value) ? campo.value.split(':').map(Number) : [null, null];
   const painel = document.createElement('div');
   painel.className = 'dp hp'; painel.setAttribute('role', 'dialog'); painel.setAttribute('aria-label', 'Escolher horário');
-  document.body.appendChild(painel);
+  /* 28/11/2026: dentro de uma janela modal, o relógio nasce dentro dela e sobe como popover (igual ao calendário); solto no body ficava atrás e travado */
+  const dlgM = campo.closest('dialog[open]');
+  (dlgM || document.body).appendChild(painel);
+  if (dlgM && typeof painel.showPopover === 'function'){ try { painel.popover = 'manual'; painel.showPopover(); } catch(_){} }
   _hp = {painel, campo, h, m, fase:'h'};
   hpDesenhar();
   const r = campo.getBoundingClientRect(), alt = painel.offsetHeight + 60, larg = painel.offsetWidth;
@@ -89169,7 +89172,8 @@ function gpvCompletar(cid, chave){
     if (cs.length < 2) f.push('trecho'); if (!x.horaVoo) f.push('horaVoo'); if (!x.horaChegada && !gpvMin(x.duracao)) f.push('horaChegada'); return f; };
   const pintar = (msg) => {
     const linhas = v.ems.map(e => { const r = rascunho[e.id], f = faltaDe(e, r), L = lidos[e.id] || {};
-      const cp = (k, rot, tipo, ph, dica) => `<div class="campo${f.includes(k) ? ' falta' : ''}${L[k] ? ' lido' : ''}"><label>${rot}${dica ? ` <small>${dica}</small>` : ''}</label><input type="${tipo}" data-e="${esc(e.id)}" data-k="${k}" value="${esc(r[k])}"${ph ? ` placeholder="${esc(ph)}"` : ''}></div>`;
+      /* hora: campo de texto com o teclado de números (digita 2140 e vira 21:40); aceita qualquer minuto, como 10:53 */
+      const cp = (k, rot, tipo, ph, dica) => `<div class="campo${f.includes(k) ? ' falta' : ''}${L[k] ? ' lido' : ''}"><label>${rot}${dica ? ` <small>${dica}</small>` : ''}</label><input type="${tipo === 'time' ? 'text' : tipo}"${tipo === 'time' ? ' inputmode="numeric" maxlength="5" autocomplete="off" data-hora="1"' : ''} data-e="${esc(e.id)}" data-k="${k}" value="${esc(r[k])}"${tipo === 'time' ? ' placeholder="ex.: 21:40"' : ph ? ` placeholder="${esc(ph)}"` : ''}></div>`;
       return `<div class="gpvc-tr"><header><b>${esc(String(r.trecho).split(',')[0] || 'Trecho')}</b><small>${gcDataTxt(e.dataVoo)}${e.cia ? ' · ' + esc(e.cia) : ''}${f.length ? '' : ' · completo'}</small></header>
         <div class="gpvc-campos">${cp('horaVoo', 'Hora do voo', 'time', '', 'hora local da saída')}${cp('horaChegada', 'Hora de chegada', 'time', '', 'hora local')}${cp('duracao', 'Duração total', 'text', 'ex.: 8h40', 'opcional')}${cp('loc', 'Localizador', 'text', 'ex.: 2PT3KQ', '')}${cp('conexao', 'Conexão em', 'text', 'ex.: Bogotá (BOG)', 'se tiver')}</div>
         ${f.includes('trecho') ? `<div class="gpvc-campos">${cp('trecho', 'Trecho com as siglas', 'text', 'Nova York (JFK) → São Paulo (GRU), AV 211')}</div>` : ''}</div>`; }).join('');
@@ -89182,8 +89186,24 @@ function gpvCompletar(cid, chave){
         ${linhas}
       </div>
       <div class="gc-pe"><button type="button" class="bt perigo" data-f>Fechar</button><button type="button" class="bt fantasma" data-s>Salvar</button><button type="button" class="bt primario" data-sc${pend ? ' disabled' : ''}><svg><use href="#i-bilhete"/></svg>Salvar e criar a página</button></div>`;
-    d.querySelectorAll('input[data-k]').forEach(i => i.addEventListener('input', () => { rascunho[i.dataset.e][i.dataset.k] = i.value.trim(); }));
-    d.querySelectorAll('input[data-k]').forEach(i => i.addEventListener('change', () => pintar(msg)));
+    /* hora digitada: 2140 → 21:40; 930 → 09:30; 9 → 09:00 */
+    const normHora = i => { const dg = i.value.replace(/\D/g, ''); if (!dg){ rascunho[i.dataset.e][i.dataset.k] = ''; return true; }
+      const v = (dg.length <= 2 ? dg.padStart(2, '0') + '00' : dg.padStart(4, '0')).slice(0, 4), h = +v.slice(0, 2), m = +v.slice(2);
+      if (h > 23 || m > 59){ erroNoCampo(i, 'Hora inválida. Use de 00:00 a 23:59.'); return false; }
+      i.value = v.slice(0, 2) + ':' + v.slice(2); rascunho[i.dataset.e][i.dataset.k] = i.value; return true; };
+    d.querySelectorAll('input[data-hora]').forEach(i => i.addEventListener('input', () => { const dg = i.value.replace(/\D/g, '').slice(0, 4); i.value = dg.length > 2 ? dg.slice(0, 2) + ':' + dg.slice(2) : dg; if (/^\d{2}:\d{2}$/.test(i.value)) rascunho[i.dataset.e][i.dataset.k] = i.value; }));
+    d.querySelectorAll('input[data-k]:not([data-hora])').forEach(i => i.addEventListener('input', () => { rascunho[i.dataset.e][i.dataset.k] = i.value.trim(); }));
+    /* sem redesenhar a janela (redesenhar tirava o cursor do campo seguinte): só marca o que falta e libera o botão */
+    const atualizar = () => {
+      let pend = 0;
+      v.ems.forEach(e => { const f = faltaDe(e, rascunho[e.id]); pend += f.length;
+        d.querySelectorAll(`input[data-e="${CSS.escape(e.id)}"]`).forEach(i => { const cx = i.closest('.campo'); if (cx) cx.classList.toggle('falta', f.includes(i.dataset.k)); }); });
+      const p = d.querySelector('.gc-cab p'); if (p) p.innerHTML = `${esc(v.nome)} · ${v.ems.length} trechos · ${pend ? `<b style="color:var(--rubi, #b3261e)">${pend} ${pend === 1 ? 'informação faltando' : 'informações faltando'}</b>` : '<b style="color:var(--jade)">tudo completo</b>'}`;
+      const bt = d.querySelector('[data-sc]'); if (bt) bt.disabled = pend > 0;
+    };
+    d.querySelectorAll('input[data-hora]').forEach(i => i.addEventListener('change', () => { if (normHora(i)) atualizar(); }));
+    d.querySelectorAll('input[data-k]:not([data-hora])').forEach(i => i.addEventListener('change', atualizar));
+    d.querySelectorAll('input[data-k]').forEach(i => i.addEventListener('input', atualizar));
     const solta = d.querySelector('[data-solta]'), arq = d.querySelector('[data-arq]');
     solta.addEventListener('dragover', ev => { ev.preventDefault(); solta.classList.add('sobre'); });
     solta.addEventListener('dragleave', () => solta.classList.remove('sobre'));
