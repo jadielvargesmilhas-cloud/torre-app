@@ -89069,8 +89069,14 @@ async function gpvPublicar(cid, chave, repintar){
        Sem ela, não adianta baixar um arquivo no celular: a Torre explica e guarda o nome e a chave do link,
        para que o computador publique no MESMO endereço. */
     /* sem a chave: o link leva os dados compactados e abre pela própria Torre (não precisa publicar nada) */
-    try { const link = await gpvLinkTorre(c, v);
-      gpvGuardar(cid, chave, {link, em:new Date().toISOString(), noAr:true, baixada:false, semChave:false, modo:'torre'});
+    try { const ant = (c.paginasViagem || {})[chave] || {};
+      /* 28/11/2026: link curto. A página vai cifrada para o servidor da Torre; a chave fica só no link. Atualizar mantém o mesmo link. */
+      const pid = ant.pid || gpvNovoId(10), pk = ant.pk || gpvB64(crypto.getRandomValues(new Uint8Array(16)));
+      const payload = (await gpvLinkTorre(c, v)).split('#passe=')[1];
+      const r = await contaRest('POST', '/rest/v1/rpc/vem_passe_gravar', {p_id:pid, p_dados:await passeCifrar(payload, pk)});
+      if (!r.ok) throw new Error((r.j && (r.j.message || r.j.msg)) || ('servidor ' + r.status));
+      const link = location.origin + location.pathname + '?p=' + pid + '#k=' + pk;
+      gpvGuardar(cid, chave, {link, pid, pk, em:new Date().toISOString(), noAr:true, baixada:false, semChave:false, modo:'curto'});
       avisar('Link da Página da Viagem pronto. Toque em "Enviar no WhatsApp".', 'ok', 6000);
     } catch(e){ avisar('Não deu para montar o link: ' + (e.message || e), 'erro', 7000); }
     repintar(); return;
@@ -89366,6 +89372,7 @@ async function avalPublicar(aoMudar){
 const gpvB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 async function gpvZip(txt){ const b = await new Response(new Blob([new TextEncoder().encode(txt)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer(); return gpvB64(new Uint8Array(b)); }
 async function gpvUnzip(b64){ return await new Response(new Blob([vgDe64(b64)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
+function gpvNovoId(n){ const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', u = crypto.getRandomValues(new Uint8Array(n)); return [...u].map(x => A[x % A.length]).join(''); }
 async function gpvLinkTorre(c, v){
   const V = gpvDados(c, v);
   /* fotos das cidades: só as que a Torre já guardou (sem esperar a internet) */
