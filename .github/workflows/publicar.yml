@@ -61,6 +61,37 @@ jobs:
           # lento e ignora arquivos começados com underline.
           touch site/.nojekyll
 
+          # 28/11/2026: link curto da Página da Viagem (torre-app/v/?p=...#k=...).
+          # A pasta v/ é a MESMA Torre, só com o título e a capa "Passe de Viagem"
+          # para a prévia do WhatsApp. A capa vem de dentro do próprio arquivo da
+          # Torre (bloco og-passe-capa): o repositório continua só com a Torre.
+          mkdir -p site/v
+          python3 - "$ARQUIVO" <<'PY'
+          import sys, re, base64
+          t = open(sys.argv[1], encoding='utf-8').read()
+          m = re.search(r'<script type="text/plain" id="og-passe-capa">([A-Za-z0-9+/=]+)</script>', t)
+          if not m:
+              print('Sem a capa do Passe: a pasta v/ sai sem imagem.')
+          else:
+              open('site/v/capa.jpg', 'wb').write(base64.b64decode(m.group(1)))
+          base = 'https://jadielvargesmilhas-cloud.github.io/torre-app/v/'
+          og = ('<title>Passe de Viagem VEM</title>'
+                '<meta property="og:type" content="website">'
+                '<meta property="og:site_name" content="VEM · Viagens &amp; Experiências com Milhas">'
+                '<meta property="og:title" content="Seu Passe de Viagem VEM">'
+                '<meta property="og:description" content="Voos, localizadores, check-in e a jornada até a volta, num só lugar.">'
+                '<meta property="og:image" content="' + base + 'capa.jpg">'
+                '<meta property="og:image:type" content="image/jpeg">'
+                '<meta property="og:image:width" content="1200">'
+                '<meta property="og:image:height" content="630">'
+                '<meta name="twitter:card" content="summary_large_image">'
+                '<meta name="robots" content="noindex">')
+          t = t.replace('<title>TORRE DE CONTROLE 4.0</title>', og, 1)
+          t = re.sub(r'<meta name="description" content="[^"]*">', '<meta name="description" content="Voos, localizadores, check-in e a jornada até a volta, num só lugar.">', t, count=1)
+          open('site/v/index.html', 'w', encoding='utf-8').write(t)
+          print('Pasta v/ pronta.')
+          PY
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
