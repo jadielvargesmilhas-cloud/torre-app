@@ -89103,7 +89103,9 @@ async function gpvPublicar(cid, chave, repintar){
     box.querySelectorAll('.acp-viagem').forEach(vb => {
       const v = acpViagens(c).find(x => x.chave === vb.dataset.viagem), cab = vb.querySelector('.acp-vcab'); if (!v || !cab || cab.querySelector('.gpv')) return;
       const pv = (c.paginasViagem || {})[v.chave], st = gpvEstado[v.chave] || '', falta = gpvFalta(c, v);
-      const msg = pv ? `${gcPrimeiro(c.nome) ? acpNome(c.nome) : ''}, aqui está a sua Página da Viagem, com todos os voos, os localizadores e o que fazer até a volta: ${pv.link}` : '';
+      /* 28/11/2026: mensagem pronta (negrito e itálico do WhatsApp), igual para todo cliente, só muda o nome */
+      const nomeMsg = gcPrimeiro(c.nome) ? acpNome(c.nome) : '';
+      const msg = pv ? `*${nomeMsg ? nomeMsg + ', aqui' : 'Aqui'} está o seu Passe de Viagem* ✈️\n\nTodos os voos, os localizadores, o check-in de cada trecho e o que fazer até a volta, num só lugar. Sempre que algo mudar, eu atualizo e você vê no _mesmo link_.\n\n👇\n${pv.link}` : '';
       const naoNoAr = pv && !pv.noAr && (pv.baixada || pv.semChave);
       const sub = st === 'indo' ? 'Subindo a página...' : st === 'esperando' ? 'Entrando no ar (leva até 2 minutos)...' : st.startsWith('erro:') ? 'Não subiu: ' + esc(st.slice(5))
         : naoNoAr ? `<span class="gpv-falta">Ainda não está no ar. ${cqPodePublicar() ? 'Toque em "Publicar agora".' : 'Este aparelho não tem a chave de publicação: abra a Torre no computador e toque em "Publicar agora". O link não muda.'}</span>`
@@ -89111,13 +89113,13 @@ async function gpvPublicar(cid, chave, repintar){
         : falta.length ? `<span class="gpv-falta">Para montar: ${esc(falta[0])}${falta.length > 1 ? ` (e mais ${falta.length - 1})` : ''}.</span>` : `O link para o cliente com os ${v.ems.length} trechos, os localizadores, o check-in e a jornada até a volta.`;
       cab.insertAdjacentHTML('beforeend', `<div class="gpv" data-gpv="${esc(v.chave)}"><div class="gpv-t"><b><svg><use href="#i-bilhete"/></svg>Página da Viagem</b><small>${sub}</small></div>
         <div class="acp-bts">${naoNoAr ? `<button type="button" class="bt p primario" data-gpv-gerar${st === 'indo' || st === 'esperando' ? ' disabled' : ''}><svg><use href="#i-subir"/></svg>Publicar agora</button>` : pv ? `${z ? `<a class="bt p primario" target="_blank" rel="noopener" href="https://wa.me/${z}?text=${encodeURIComponent(msg)}" data-gpv-zap><svg><use href="#i-link"/></svg>Enviar no WhatsApp</a>` : ''}
-          <button type="button" class="bt p fantasma" data-gpv-copiar><svg><use href="#i-copiar"/></svg>Copiar o link</button>
+          <button type="button" class="bt p fantasma" data-gpv-copiar><svg><use href="#i-copiar"/></svg>Copiar a mensagem</button>
           <a class="bt p fantasma" href="${esc(pv.link)}" target="_blank" rel="noopener"><svg><use href="#i-link"/></svg>Ver a página</a>
           <button type="button" class="bt p fantasma" data-gpv-gerar${st === 'indo' || st === 'esperando' ? ' disabled' : ''}><svg><use href="#i-atualizar"/></svg>Atualizar</button>`
           : `<button type="button" class="bt p primario" data-gpv-gerar${st === 'indo' || falta.length ? ' disabled' : ''}><svg><use href="#i-bilhete"/></svg>Criar a Página da Viagem</button>`}</div></div>`);
       const bx = cab.querySelector('.gpv');
       const gb = bx.querySelector('[data-gpv-gerar]'); if (gb) gb.onclick = () => gpvPublicar(cid, v.chave, repintar);
-      const cp = bx.querySelector('[data-gpv-copiar]'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(pv.link); avisar('Link copiado.', 'ok'); } catch(_){ avisar('Não deu para copiar. Toque em "Ver a página" e copie o endereço.', 'alerta'); } };
+      const cp = bx.querySelector('[data-gpv-copiar]'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(msg); avisar('Mensagem copiada, com o link. É só colar no WhatsApp.', 'ok'); } catch(_){ avisar('Não deu para copiar. Toque em "Ver a página" e copie o endereço.', 'alerta'); } };
       const zp = bx.querySelector('[data-gpv-zap]'); if (zp) zp.addEventListener('click', () => gpvGuardar(cid, v.chave, {enviada:new Date().toISOString()}));
     });
     return r;
