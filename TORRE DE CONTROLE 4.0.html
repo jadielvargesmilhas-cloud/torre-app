@@ -84509,6 +84509,8 @@ function geCalc(e, c){
   if (tx < r.minimo){ tx = r.minimo; por = 'minimo'; }
   r.taxaPor = por; r.minimoAplicado = por === 'minimo';
   r.taxaGeral = centavos(tx); r.taxaPorTrecho = centavos(r.porPax * pax);
+  /* 29/11/2026: valor fechado com o cliente (ex.: só a orientação, R$ 300): vale ele, sem 30% nem mínimo */
+  if (geN(e.taxaFechada) > 0){ r.taxaGeral = centavos(geN(e.taxaFechada)); r.taxaPor = 'fechado'; r.minimoAplicado = false; r.minimo = 0; }
   /* B: decisão automática "usar pontos ou pagar em dinheiro" (seção 5) */
   if (t === 'B'){
     const custoReal = centavos(r.valorPontos + repasse + r.taxaGeral);
@@ -84538,7 +84540,9 @@ function geCalc(e, c){
   if (t === 'C' && !(mercado > 0)) r.alertas.push('Falta o preço em dinheiro de referência: sem ele não há economia para os 30%.');
   else if (t === 'C' && r.economia <= 0) r.alertas.push('Não houve economia: o valor das milhas não ficou abaixo do preço em dinheiro.');
   r.precoSemTaxas = centavos(r.valorMilhas + r.passagens + r.taxa);
-  r.precoTotal = centavos(r.precoSemTaxas + repasse);
+  /* 29/11/2026: taxas pagas pelo cliente direto à companhia (no cartão dele) não passam pela VEM: fora do total a receber */
+  r.repasseCliente = e.repCliente ? repasse : 0;
+  r.precoTotal = centavos(r.precoSemTaxas + repasse - r.repasseCliente);
   r.lucroMilha = centavos(r.valorMilhas - r.custo);
   r.lucroTaxa = r.taxa;
   r.lucro = centavos(r.lucroMilha + r.lucroTaxa);
@@ -84681,6 +84685,7 @@ function geEditar(cid, eid){
       <div class="eq-campos">
         <div class="campo ge-so-a"><label>R$ por pessoa por trecho</label><input type="text" inputmode="decimal" data-moeda id="geTaxaA" value="${m(e.taxaA != null && e.taxaA !== '' ? e.taxaA : rg.taxaA)}"></div>
         <div class="campo ge-so-b"><label id="geTaxaBRot">R$ por trecho</label><input type="text" inputmode="decimal" data-moeda id="geTaxaB" value="${m(e.taxaB != null && e.taxaB !== '' ? e.taxaB : rg.taxaB)}"></div>
+        <div class="campo"><label>Valor fechado com o cliente <span class="fraco">se for outro: vale este valor, sem os 30% e sem o mínimo</span></label><input type="text" inputmode="decimal" data-moeda id="geTaxaFechada" value="${m(e.taxaFechada)}" placeholder="300,00"></div>
         <div class="campo ge-so-bc"><label>% sobre a economia <span class="fraco" id="gePctDica"></span></label><input type="text" inputmode="decimal" id="gePct" value="${e.pct != null && e.pct !== '' ? gePctTxt(e.pct) : ''}" placeholder="${gePctTxt(rg.pct)}"></div>
       </div>
       <label class="chk ge-so-min" style="margin-top:10px"><input type="checkbox" id="geMinJa"${e.minJaCobrado ? ' checked' : ''}><span>O mínimo desta viagem já foi cobrado em outra emissão (ex.: a ida)</span></label></div>
@@ -84691,6 +84696,8 @@ function geEditar(cid, eid){
         <div class="campo ge-so-usd"><label>Câmbio da fatura</label><input type="text" inputmode="decimal" id="geRepCambio" value="${e.repCambio ? String(e.repCambio).replace('.', ',') : ''}" placeholder="5,4321"></div>
         <div class="campo ge-so-usd"><label>Ou o valor em reais da fatura</label><input type="text" inputmode="decimal" data-moeda id="geRepReais" value="${e.repMoeda === 'USD' && e.repValor > 0 && e.repCambio > 0 ? m(centavos(e.repValor * e.repCambio)) : ''}" placeholder="90,72"><small class="fraco" style="display:block;margin-top:4px">Preencha um dos dois: o outro se calcula sozinho.</small></div>
       </div>
+      <label class="chk" style="margin-top:10px"><input type="checkbox" id="geRepCliente"${e.repCliente ? ' checked' : ''}><span>O cliente pagou estas taxas direto à companhia, no cartão dele (não passam pela VEM)</span></label>
+      <div style="display:none"></div>
       <div class="eq-tit">7 · Recebimento</div>
       <div class="eq-campos">
         <div class="campo"><label>Valor já recebido</label><input type="text" inputmode="decimal" data-moeda id="geRecebido" value="${m(e.recebido)}"></div>
@@ -84710,7 +84717,7 @@ function geEditar(cid, eid){
   const ler = () => {
     const pct = String($g('#gePct').value || '').trim();
     Object.assign(e, {data:$g('#geData').value, loc:$g('#geLoc').value.trim().toUpperCase(), trecho:$g('#geTrecho').value.trim(), dataVoo:$g('#geVoo').value,
-      horaVoo:$g('#geHora').value, horaChegada:$g('#geChegada').value, cia:$g('#geCia').value.trim(), alt:(() => { const v = moedaNum($g('#geAltValor').value) || 0, cb = Number(String($g('#geAltCambio').value).replace(/\./g, '').replace(',', '.')) || 0, ci = $g('#geAltCia').value.trim(), mo = $g('#geAltMoeda').value; return v > 0 || ci ? {cia:ci, moeda:mo, valor:v, cambio:mo === 'USD' ? cb : 0} : null; })(), emissor:$g('#geEmissor').value.trim(), locCia:$g('#geLocCia').value.trim().toUpperCase(), tipoTrecho:$g('#geTipoTrecho').value, viagem:$g('#geViagem').value.trim().replace(/\s+/g, ' '), paxNomes:$g('#gePaxNomes').value.trim(), conexao:$g('#geConexao').value.trim(), conexaoTempo:$g('#geConexaoTempo').value.trim(), duracao:$g('#geDuracao').value.trim(),
+      horaVoo:$g('#geHora').value, horaChegada:$g('#geChegada').value, cia:$g('#geCia').value.trim(), taxaFechada:moedaNum($g('#geTaxaFechada').value) || 0, repCliente:$g('#geRepCliente').checked, alt:(() => { const v = moedaNum($g('#geAltValor').value) || 0, cb = Number(String($g('#geAltCambio').value).replace(/\./g, '').replace(',', '.')) || 0, ci = $g('#geAltCia').value.trim(), mo = $g('#geAltMoeda').value; return v > 0 || ci ? {cia:ci, moeda:mo, valor:v, cambio:mo === 'USD' ? cb : 0} : null; })(), emissor:$g('#geEmissor').value.trim(), locCia:$g('#geLocCia').value.trim().toUpperCase(), tipoTrecho:$g('#geTipoTrecho').value, viagem:$g('#geViagem').value.trim().replace(/\s+/g, ' '), paxNomes:$g('#gePaxNomes').value.trim(), conexao:$g('#geConexao').value.trim(), conexaoTempo:$g('#geConexaoTempo').value.trim(), duracao:$g('#geDuracao').value.trim(),
       classe:$g('#geClasse').value, pax:Math.max(1, parseInt($g('#gePax').value, 10) || 1), trechos:Math.max(1, parseInt($g('#geTrechos').value, 10) || 1), prog:$g('#geProg').value,
       mercado:moedaNum($g('#geMercado').value) || 0, pagoCia:moedaNum($g('#gePagoCia').value) || 0,
       milhas:qtdNum($g('#geMilhas').value) || 0, custoMil:moedaNum($g('#geCustoMil').value) || 0, milheiro:moedaNum($g('#geMilheiro').value) || 0,
@@ -85070,7 +85077,7 @@ function giDisponivel(c, e){
       if (r.descontoIndicacao > 0){
         r.taxa = centavos(r.taxa - r.descontoIndicacao);
         r.precoSemTaxas = centavos(r.valorMilhas + (r.passagens || 0) + r.taxa);
-        r.precoTotal = centavos(r.precoSemTaxas + r.repasse);
+        r.precoTotal = centavos(r.precoSemTaxas + r.repasse - (r.repasseCliente || 0));
         r.lucroTaxa = r.taxa;
         r.lucro = centavos(r.lucroMilha + r.lucroTaxa);
         r.aReceber = centavos(r.precoTotal - r.recebido);
@@ -89127,14 +89134,16 @@ function gpvEcoHtml(c, v){
   const ls = v.ems.map(e => { const d = gcardDados(c, e); return Object.assign(gviagLinha(c, e), {cs:gpvCodigos(e), d}); });
   /* 29/11/2026: milhas da VEM (C) e pontos do cliente (B) ficam juntos na tabela da economia, mesmo sem economia; só dinheiro (A) vai à parte */
   const comMil = ls.filter(l => l.e.tipo === 'B' || l.e.tipo === 'C'), emDin = ls.filter(l => !(l.e.tipo === 'B' || l.e.tipo === 'C')), comEco = comMil.filter(l => l.d.temEco);
-  const tm = centavos(comEco.reduce((a, l) => a + l.merc, 0)), tv = centavos(comEco.reduce((a, l) => a + (l.e.tipo === 'B' ? centavos(l.d.r.precoTotal) : l.vem), 0)), te = centavos(comEco.reduce((a, l) => a + l.eco, 0));
+  const tm = centavos(comEco.reduce((a, l) => a + l.merc, 0)), tv = centavos(comEco.reduce((a, l) => a + (l.e.tipo === 'B' ? centavos(l.d.r.precoTotal + (l.d.r.repasseCliente || 0)) : l.vem), 0)), te = centavos(comEco.reduce((a, l) => a + l.eco, 0));
   const pts = l => l.e.tipo === 'B' ? geValorPontos(l.e, c) : {qtd:0, valor:0, linhas:[]};
   const progN = k => { try { return prog(k).n; } catch(_){ return k; } };
   const ptsTxt = l => pts(l).linhas.map(x => `${x.qtd.toLocaleString('pt-BR')} pontos ${progN(x.prog)}`).join(' + ');
-  const dinDe = l => l.e.tipo === 'B' ? centavos(l.d.r.precoTotal) : centavos(l.e.tipo === 'C' ? l.d.r.precoTotal : l.vem);
+  const dinDe = l => centavos((l.e.tipo === 'B' || l.e.tipo === 'C') ? l.d.r.precoTotal + (l.d.r.repasseCliente || 0) : l.vem);
   /* 29/11/2026: no tipo B, "pagou R$ X + N milhas [programa] suas" (o valor das milhas do cliente não aparece como dinheiro) */
   const milTxt = l => pts(l).linhas.map(x => `${x.qtd.toLocaleString('pt-BR')} milhas ${progN(x.prog)} suas`).join(' + ');
   const vemDe = l => l.e.tipo === 'B' ? dinDe(l) : l.vem;
+  /* tipo B: o que foi para a VEM e o que o cliente pagou direto à companhia */
+  const detB = l => { const r = l.d.r, p = []; if (r.taxa > 0.004) p.push(`${vgEsc(R(r.taxa))} da VEM`); if (r.repasseCliente > 0.004) p.push(`${vgEsc(R(r.repasseCliente))} de taxas no seu cartão`); else if (r.repasse > 0.004) p.push(`${vgEsc(R(r.repasse))} de taxas`); return p.join(' + '); };
   const detMil = l => l.e.tipo === 'B' ? `pagou ${vgEsc(R(dinDe(l)))} + ${vgEsc(milTxt(l))}` : 'milhas da VEM, pagas em dinheiro';
   const pct = tm > 0 ? Math.round(te / tm * 100) : 0;
   const css = `<style>.vgx{margin:56px 0 0}.vgx h2{font-family:var(--serif);font-weight:400;font-size:clamp(28px,6vw,38px);text-align:center;margin:0 0 6px}.vgx .sub{text-align:center;color:var(--ink2);margin:0 0 18px}
@@ -89146,9 +89155,9 @@ function gpvEcoHtml(c, v){
     .vgx-av a{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line2);color:var(--ink);text-decoration:none;font-weight:600}
     .vgx h3{font:600 12px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);text-align:center;margin:34px 0 6px}.vgx-3l span{display:block}.vgx-esc td .m{color:var(--ink3);text-decoration:line-through}.vgx-esc td small{font-weight:400}.vgx-esc-t{text-align:right;margin:10px 4px 0;color:var(--ink2)}.vgx-esc-t b{color:var(--gold)}.vgx-c .t{font-weight:700}.vgx-t .vgx-dm{font-size:11.5px;line-height:1.35;margin-top:3px}.vgx-t td:first-child,.vgx-t td.e,.vgx-t td.t{white-space:nowrap}.vgx-c td:first-child{white-space:nowrap}.vgx-c .vgx-det{display:none;font-weight:400;text-align:right}.vgx-sum{margin:14px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;padding:16px 20px;border-radius:var(--raio);background:var(--card);border:1px solid var(--line2)}.vgx-sum b{font:700 22px/1.1 var(--sans);font-variant-numeric:tabular-nums}.vgx-sum small{display:block;color:var(--ink2);font-size:13px;margin-top:4px}
     @media (max-width:560px){.vgx-t:not(.vgx-c) th:nth-child(2),.vgx-t:not(.vgx-c) td:nth-child(2){display:none}.vgx-c th:nth-child(2),.vgx-c td:nth-child(2),.vgx-c th:nth-child(3),.vgx-c td:nth-child(3){display:none}.vgx-c .vgx-det{display:block}.vgx-t td{font-size:14px;padding:10px}.vgx-q{display:block}}</style>`;
-  const eco = comMil.length ? `<h2>Quanto você economizou</h2><p class="sub">${comMil.length > 1 ? 'Nos trechos emitidos com milhas ou pontos' : 'No trecho emitido com milhas ou pontos'}: o preço em dinheiro e quanto custou pela VEM.</p>
-    <table class="vgx-t"><thead><tr><th>Trecho</th><th>Em dinheiro</th><th>Pela VEM</th><th>Economia</th></tr></thead><tbody>${comMil.map(l => `<tr><td>${nomeT(l)}<small>${diaT(l)}</small></td><td class="${l.d.temEco ? 'm' : ''}">${l.merc > 0.004 && l.d.r.mercado > 0 ? vgEsc(R(l.d.r.mercado)) : '–'}</td><td>${vgEsc(R(vemDe(l)))}${l.e.tipo === 'B' ? (milTxt(l) ? `<small class="vgx-dm">+ ${vgEsc(milTxt(l))}</small>` : '') : `<small class="vgx-dm">${detMil(l)}</small>`}</td><td class="e">${l.eco > 0.004 ? vgEsc(R(l.eco)) : '–'}</td></tr>`).join('')}</tbody></table>
-    ${te > 0.004 ? `<div class="vgx-tot"><span>Você economizou na viagem</span><b>${vgEsc(R(te))}</b><span>${pct}% a menos que em dinheiro <span class="vgx-q">(${vgEsc(R(tm))} por ${vgEsc(R(tv))})</span></span></div>` : ''}` : '';
+  const eco = comMil.length ? `<h2>Quanto você economizou</h2><p class="sub">${comMil.length > 1 ? 'Nos trechos emitidos com milhas ou pontos' : 'No trecho emitido com milhas ou pontos'}: o preço em dinheiro e o que você pagou.</p>
+    <table class="vgx-t"><thead><tr><th>Trecho</th><th>Em dinheiro</th><th>Você pagou</th><th>Economia</th></tr></thead><tbody>${comMil.map(l => `<tr><td>${nomeT(l)}<small>${diaT(l)}</small></td><td class="${l.d.temEco ? 'm' : ''}">${l.merc > 0.004 && l.d.r.mercado > 0 ? vgEsc(R(l.d.r.mercado)) : '–'}</td><td>${vgEsc(R(vemDe(l)))}${l.e.tipo === 'B' ? `<small class="vgx-dm">${detB(l)}${milTxt(l) ? `<br>+ ${vgEsc(milTxt(l))}` : ''}</small>` : `<small class="vgx-dm">${detMil(l)}</small>`}</td><td class="e">${l.eco > 0.004 ? vgEsc(R(l.eco)) : '–'}</td></tr>`).join('')}</tbody></table>
+    ${te > 0.004 ? `<div class="vgx-tot"><span>Você economizou na viagem</span><b>${vgEsc(R(te))}</b><span>${pct}% a menos que em dinheiro <span class="vgx-q">(${vgEsc(R(tm))} por ${vgEsc(R(tv))}${(() => { const q = {}; comEco.filter(l => l.e.tipo === 'B').forEach(l => pts(l).linhas.forEach(x => { q[x.prog] = (q[x.prog] || 0) + x.qtd; })); const t = Object.keys(q).map(k => `${q[k].toLocaleString('pt-BR')} milhas ${progN(k)}`).join(' + '); return t ? ' + ' + vgEsc(t) + ' suas' : ''; })()})</span></span></div>` : ''}` : '';
   const dinPas = l => centavos(l.d.r.passagens + (l.d.r.repasse || 0)), dinTaxa = l => centavos(l.d.r.precoTotal - l.d.r.passagens - (l.d.r.repasse || 0));
   const td = centavos(emDin.reduce((a, l) => a + l.vem, 0));
   const din = emDin.length ? `${comMil.length ? '<h3>Pago em dinheiro</h3>' : '<h2>Os valores da viagem</h2>'}<p class="sub vgx-3l"><span>${emDin.length > 1 ? 'Trechos comprados em dinheiro' : 'Trecho comprado em dinheiro'}, pela tarifa da companhia:</span><span>aqui não entra economia com milhas.</span><span>A VEM cuidou da compra.</span></p>
