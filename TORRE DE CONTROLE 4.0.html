@@ -87055,6 +87055,13 @@ function acxIr(cid, id){
 .gpt-caixa{ border:1px solid var(--fio-suave); border-radius:14px; padding:12px; margin-top:12px; }
 .gpt-item{ display:flex; justify-content:space-between; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--fio-suave); font-size:calc(13.5px * var(--esc)); flex-wrap:wrap; }
 .gpt-item small{ display:block; color:var(--grafite); }
+.gpt-titular{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin:14px 0 6px; padding:8px 12px; border-radius:10px; background:color-mix(in oklab, var(--ouro) 12%, transparent); }
+.gpt-titular:first-child{ margin-top:0; }
+.gpt-titular b{ font-size:calc(14px * var(--esc)); color:var(--giz); }
+.gpt-titular span{ font-size:calc(12.5px * var(--esc)); color:var(--grafite); font-variant-numeric:tabular-nums; }
+.gpt-tit-et{ display:inline-block; margin-left:8px; padding:1px 8px; border-radius:999px; font-size:calc(11.5px * var(--esc)); font-weight:700; background:color-mix(in oklab, var(--ouro) 16%, transparent); color:var(--giz); vertical-align:1px; }
+.gpt-tit-tr{ display:inline-flex; align-items:center; gap:6px; margin-top:6px; font-size:calc(12px * var(--esc)); color:var(--grafite); }
+.gpt-tit-tr select{ min-height:30px; padding:2px 8px; font-size:calc(12.5px * var(--esc)); }
 </style>
 <script id="gpts-js">
 /* ── Carteira do cliente com a origem de cada ponto (26/11/2026, seções 4 e 9.2) ──
@@ -87068,6 +87075,18 @@ function gptMudar(cid, fn){
   fn(c.pontos, c); c.alterado = Date.now();
   if (_gcEd && _gcEd.id === cid) _gcEd.pontos = JSON.parse(JSON.stringify(c.pontos));
   salvar();
+}
+/* titular de cada entrada (as antigas, sem titular, são do próprio cliente) */
+function gptTit(c, x){ return String((x && x.tit) || c.nome || '').trim(); }
+function gptResumoTit(c, p, t){
+  const l = gpLista(c).filter(x => x.prog === p && geN(x.qtd) > 0 && gptTit(c, x) === t);
+  const qtd = soma(l.map(x => geN(x.qtd))), vs = l.map(gpValorEntrada), valor = centavos(soma(vs.map(v => v || 0)));
+  return {qtd, valor, mil:qtd > 0 ? valor / qtd * 1000 : 0, faltaBalcao:vs.some(v => v == null), linhas:l};
+}
+function gptTitEscolhido(q){
+  const v = q('#gptT').value; if (v !== '__outra') return v;
+  const n = nomeTitulo(q('#gptT2').value); if (n.split(' ').length < 2){ erroNoCampo(q('#gptT2'), 'Informe nome e sobrenome de quem é a conta.'); return null; }
+  return n;
 }
 function gptCartao(o){
   const meses = Math.max(1, Math.round(geN(o.meses)) || 12);
@@ -87087,11 +87106,16 @@ function gptPintar(box, cid){
   const todos = PROG_IDS.slice().sort((a, b) => prog(a).n.localeCompare(prog(b).n, 'pt-BR'));
   const opP = sel => todos.map(p => `<option value="${p}"${p === sel ? ' selected' : ''}>${esc(prog(p).n)}</option>`).join('');
   const dg = c.diag || {};
+  /* 28/11/2026: cada conta é de uma pessoa (titular): o resumo separa, porque numa emissão só se usa a conta de um titular */
+  const gpts = [...new Set([c.nome].concat(gpLista(c).map(x => gptTit(c, x))))].filter(t => t === c.nome ? gpLista(c).some(x => gptTit(c, x) === t) : true);
+  const titOps = [...new Set([c.nome].concat((typeof acpPassageiros === 'function' ? acpPassageiros(c) : []).map(p => p.nome), gpLista(c).map(x => gptTit(c, x))))].filter(Boolean);
+  const opT = sel => titOps.map(t => `<option value="${esc(t)}"${t === sel ? ' selected' : ''}>${esc(nomeTitulo(t))}</option>`).join('') + '<option value="__outra">Outra pessoa...</option>';
   box.innerHTML = `
     <p class="fraco" style="margin:0 0 10px;line-height:1.55">O que o cliente já tinha ou ganharia de qualquer jeito vale pelo preço de mercado (balcão do dia). O que a gestão acrescentou, com compras, bônus ou troca de cartão, vale pelo que custou de verdade.</p>
-    ${res.length ? `<table class="gpt-tab" id="gptResumo"><thead><tr><th>Programa</th><th>Pontos</th><th>Custo médio</th><th>Valor</th></tr></thead><tbody>
-      ${res.map(({p, r}) => `<tr data-p="${p}"><td>${esc(prog(p).n)}<small>${Object.keys(GP_ORIGENS).filter(o => r.linhas.some(x => x.origem === o)).map(o => `${GP_ORIGENS[o].n} ${nBR(soma(r.linhas.filter(x => x.origem === o).map(x => geN(x.qtd))))}`).join(' · ')}${r.faltaBalcao ? ' · <b style="color:var(--brasa)">falta o valor de balcão</b>' : ''}</small></td><td>${nBR(r.qtd)}</td><td>${gcReais(r.mil)}</td><td>${gcReais(r.valor)}</td></tr>`).join('')}
-    </tbody></table>` : '<p class="fraco" style="margin:0">Nenhum ponto lançado ainda.</p>'}
+    ${gpts.length ? gpts.map(t => { const rs = [...new Set(gpLista(c).filter(x => gptTit(c, x) === t).map(x => x.prog))].map(p => ({p, r:gptResumoTit(c, p, t)}));
+      return `${gpts.length > 1 ? `<div class="gpt-titular"><b>${esc(nomeTitulo(t))}</b><span>${nBR(soma(rs.map(x => x.r.qtd)))} pontos</span></div>` : ''}<table class="gpt-tab" ${t === gpts[0] ? 'id="gptResumo"' : ''} data-tit="${esc(t)}"><thead><tr><th>Programa</th><th>Pontos</th><th>Custo médio</th><th>Valor</th></tr></thead><tbody>
+      ${rs.map(({p, r}) => `<tr data-p="${p}"><td>${esc(prog(p).n)}<small>${Object.keys(GP_ORIGENS).filter(o => r.linhas.some(x => x.origem === o)).map(o => `${GP_ORIGENS[o].n} ${nBR(soma(r.linhas.filter(x => x.origem === o).map(x => geN(x.qtd))))}`).join(' · ')}${r.faltaBalcao ? ' · <b style="color:var(--brasa)">falta o valor de balcão</b>' : ''}</small></td><td>${nBR(r.qtd)}</td><td>${gcReais(r.mil)}</td><td>${gcReais(r.valor)}</td></tr>`).join('')}
+    </tbody></table>`; }).join('') : '<p class="fraco" style="margin:0">Nenhum ponto lançado ainda.</p>'}
     <div class="gpt-caixa">
       <div class="eq-tit" style="margin-top:0">Valor de balcão <span class="fraco" style="text-transform:none;letter-spacing:0;font-weight:400">preço do milheiro no mercado, no dia</span></div>
       <div class="eq-campos">
@@ -87103,6 +87127,7 @@ function gptPintar(box, cid){
     <div class="gpt-caixa">
       <div class="eq-tit" style="margin-top:0">Lançar pontos</div>
       <div class="eq-campos">
+        <div class="campo"><label>Titular da conta <span class="fraco">de quem são os pontos</span></label><select id="gptT" data-ordem="natural">${opT(c.nome)}</select><input type="text" id="gptT2" placeholder="Nome de quem é a conta" hidden style="margin-top:6px"></div>
         <div class="campo"><label>Programa</label><select id="gptP" data-ordem="natural">${opP(ps[0] || 'azul')}</select></div>
         <div class="campo"><label>Origem</label><select id="gptO" data-ordem="natural">${Object.entries(GP_ORIGENS).map(([k, v]) => `<option value="${k}">${v.n}</option>`).join('')}</select></div>
         <div class="campo"><label>Quantidade</label><input type="text" inputmode="numeric" data-milhar id="gptQ" placeholder="100.000"></div>
@@ -87127,7 +87152,7 @@ function gptPintar(box, cid){
       <div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="bt fantasma p" id="gpcAdd"><svg><use href="#i-mais"/></svg>Lançar base e extra</button></div>
     </div>
     <div class="gpt-caixa"><div class="eq-tit" style="margin-top:0">Entradas</div>
-      ${gpLista(c).length ? gpLista(c).slice().sort((a, b) => String(b.data || '').localeCompare(String(a.data || ''))).map(x => `<div class="gpt-item" data-id="${esc(x.id)}"><div><b>${nBR(geN(x.qtd))} ${esc(prog(x.prog).n)}</b> · ${esc((GP_ORIGENS[x.origem] || {}).n || x.origem)}<small>${x.data ? gcDataTxt(x.data) : ''}${(GP_ORIGENS[x.origem] || {}).balcao ? ' · vale pelo balcão do dia' : ` · custo ${gcReais(geN(x.custo))}`}${x.obs ? ' · ' + esc(x.obs) : ''}${x.doDiag ? ' · do diagnóstico' : ''}</small></div><button type="button" class="bt p vermelho-solido" data-gpt="del"><svg><use href="#i-lixo"/></svg>Excluir</button></div>`).join('') : '<p class="fraco" style="margin:0">Nenhuma entrada.</p>'}
+      ${gpLista(c).length ? gpLista(c).slice().sort((a, b) => String(b.data || '').localeCompare(String(a.data || ''))).map(x => `<div class="gpt-item" data-id="${esc(x.id)}"><div><b>${nBR(geN(x.qtd))} ${esc(prog(x.prog).n)}</b> · ${esc((GP_ORIGENS[x.origem] || {}).n || x.origem)}<span class="gpt-tit-et">${esc(nomeTitulo(gptTit(c, x)).split(' ')[0])}</span><small>${x.data ? gcDataTxt(x.data) : ''}${(GP_ORIGENS[x.origem] || {}).balcao ? ' · vale pelo balcão do dia' : ` · custo ${gcReais(geN(x.custo))}`}${x.obs ? ' · ' + esc(x.obs) : ''}${x.doDiag ? ' · do diagnóstico' : ''}</small><label class="gpt-tit-tr">Titular <select data-gpt="tit">${titOps.map(t => `<option value="${esc(t)}"${t === gptTit(c, x) ? ' selected' : ''}>${esc(nomeTitulo(t))}</option>`).join('')}</select></label></div><button type="button" class="bt p vermelho-solido" data-gpt="del"><svg><use href="#i-lixo"/></svg>Excluir</button></div>`).join('') : '<p class="fraco" style="margin:0">Nenhuma entrada.</p>'}
     </div>`;
   const q = s => box.querySelector(s);
   const balPintar = () => { const b = geBalcao(q('#gptBalP').value); q('#gptBalV').value = b ? moedaTxt(b.valor) : ''; q('#gptBalEm').textContent = b && b.em ? `· atualizado em ${gcDataTxt(b.em)}` : '· ainda não informado'; };
@@ -87144,7 +87169,8 @@ function gptPintar(box, cid){
     if (!(qtd > 0)) return erroNoCampo(q('#gptQ'), 'Informe a quantidade.');
     const custo = moedaNum(q('#gptC').value) || 0;
     if (!GP_ORIGENS[o].balcao && o !== 'cartao_extra' && !(custo > 0)) return erroNoCampo(q('#gptC'), 'Informe quanto custaram estes pontos.');
-    gptMudar(cid, l => l.push({id:uid(), prog:q('#gptP').value, origem:o, qtd, data:q('#gptD').value || hojeISO(), custo:GP_ORIGENS[o].balcao ? 0 : custo, obs:q('#gptObs').value.trim()}));
+    const tit = gptTitEscolhido(q); if (tit === null) return;
+    gptMudar(cid, l => l.push({id:uid(), tit, prog:q('#gptP').value, origem:o, qtd, data:q('#gptD').value || hojeISO(), custo:GP_ORIGENS[o].balcao ? 0 : custo, obs:q('#gptObs').value.trim()}));
     gptPintar(box, cid); avisar('Pontos lançados.', 'ok');
   };
   const cartao = () => ({prog:q('#gpcP').value, gasto:moedaNum(q('#gpcG').value) || 0, antes:parseFloat(String(q('#gpcA').value).replace(',', '.')) || 0, depois:parseFloat(String(q('#gpcN').value).replace(',', '.')) || 0, anuidade:moedaNum(q('#gpcY').value) || 0, meses:parseInt(q('#gpcM').value, 10) || 12});
@@ -87162,12 +87188,19 @@ function gptPintar(box, cid){
     const o = cartao(), r = gptCartao(o);
     if (!(o.gasto > 0)) return erroNoCampo(q('#gpcG'), 'Informe o gasto mensal.');
     if (!(o.antes > 0)) return erroNoCampo(q('#gpcA'), 'Informe os pontos por real do cartão de entrada.');
+    const tit = gptTitEscolhido(q); if (tit === null) return;
     gptMudar(cid, l => {
-      l.push({id:uid(), prog:o.prog, origem:'cartao_base', qtd:r.base, data:hojeISO(), custo:0, obs:`${moedaTxt(o.gasto)} × ${String(o.antes).replace('.', ',')} pt/R$ × ${r.meses} meses`});
-      if (r.extra > 0) l.push({id:uid(), prog:o.prog, origem:'cartao_extra', qtd:r.extra, data:hojeISO(), custo:r.custoExtra, obs:`cartão novo ${String(o.depois).replace('.', ',')} pt/R$, anuidade ${moedaTxt(o.anuidade)}/ano`});
+      l.push({id:uid(), tit, prog:o.prog, origem:'cartao_base', qtd:r.base, data:hojeISO(), custo:0, obs:`${moedaTxt(o.gasto)} × ${String(o.antes).replace('.', ',')} pt/R$ × ${r.meses} meses`});
+      if (r.extra > 0) l.push({id:uid(), tit, prog:o.prog, origem:'cartao_extra', qtd:r.extra, data:hojeISO(), custo:r.custoExtra, obs:`cartão novo ${String(o.depois).replace('.', ',')} pt/R$, anuidade ${moedaTxt(o.anuidade)}/ano`});
     });
     gptPintar(box, cid); avisar('Pontos do cartão lançados (base e extra).', 'ok');
   };
+  q('#gptT').onchange = () => { const o = q('#gptT').value === '__outra'; q('#gptT2').hidden = !o; if (o) q('#gptT2').focus(); };
+  box.querySelectorAll('[data-gpt="tit"]').forEach(sl => sl.onchange = () => {
+    const id = sl.closest('.gpt-item').dataset.id, t = sl.value;
+    gptMudar(cid, l => { const x = l.find(y => y.id === id); if (x) x.tit = t; });
+    gptPintar(box, cid); avisar(`Pontos passados para ${nomeTitulo(t)}.`, 'ok');
+  });
   box.querySelectorAll('[data-gpt="del"]').forEach(bt => bt.onclick = () => {
     if (!bt.dataset.ok){ bt.dataset.ok = '1'; bt.innerHTML = '<svg><use href="#i-lixo"/></svg>Tem certeza? Toque de novo'; setTimeout(() => { if (bt.isConnected){ delete bt.dataset.ok; bt.innerHTML = '<svg><use href="#i-lixo"/></svg>Excluir'; } }, 5000); return; }
     const id = bt.closest('.gpt-item').dataset.id;
