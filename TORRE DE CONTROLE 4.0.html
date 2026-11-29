@@ -89103,9 +89103,20 @@ function gpvDados(c, v){
 }
 /* "Quanto você economizou" (os mesmos números do resumo da viagem e dos cards) e a avaliação */
 function gpvEcoHtml(c, v){
+  /* 29/11/2026: "Quanto você economizou" mostra só o que a VEM economizou (trechos com milhas ou pontos); os trechos pagos em dinheiro
+     aparecem à parte, com o valor da passagem (sem riscar) e a taxa da VEM; no fim, o total da viagem, para o cliente achar cada real que pagou */
   const R = n => gcReais(n).replace(/\u00a0/g, ' ');
-  const ls = v.ems.map(e => Object.assign(gviagLinha(c, e), {cs:gpvCodigos(e)}));
-  const tm = centavos(ls.reduce((a, l) => a + l.merc, 0)), tv = centavos(ls.reduce((a, l) => a + l.vem, 0)), te = centavos(ls.reduce((a, l) => a + l.eco, 0));
+  const nomeT = l => vgEsc(l.cs.length > 1 ? l.cs[0] + ' → ' + l.cs[l.cs.length - 1] : l.rota);
+  const diaT = l => vgEsc(l.e.dataVoo ? gcDataTxt(l.e.dataVoo) : '');
+  const ls = v.ems.map(e => { const d = gcardDados(c, e); return Object.assign(gviagLinha(c, e), {cs:gpvCodigos(e), d}); });
+  /* 29/11/2026: milhas da VEM (C) e pontos do cliente (B) ficam juntos na tabela da economia, mesmo sem economia; só dinheiro (A) vai à parte */
+  const comMil = ls.filter(l => l.e.tipo === 'B' || l.e.tipo === 'C'), emDin = ls.filter(l => !(l.e.tipo === 'B' || l.e.tipo === 'C')), comEco = comMil.filter(l => l.d.temEco);
+  const tm = centavos(comEco.reduce((a, l) => a + l.merc, 0)), tv = centavos(comEco.reduce((a, l) => a + l.vem, 0)), te = centavos(comEco.reduce((a, l) => a + l.eco, 0));
+  const pts = l => l.e.tipo === 'B' ? geValorPontos(l.e, c) : {qtd:0, valor:0, linhas:[]};
+  const progN = k => { try { return prog(k).n; } catch(_){ return k; } };
+  const ptsTxt = l => pts(l).linhas.map(x => `${x.qtd.toLocaleString('pt-BR')} pontos ${progN(x.prog)}`).join(' + ');
+  const dinDe = l => l.e.tipo === 'B' ? centavos(l.d.r.precoTotal) : centavos(l.e.tipo === 'C' ? l.d.r.precoTotal : l.vem);
+  const detMil = l => l.e.tipo === 'B' ? `${vgEsc(ptsTxt(l))} (valem ${vgEsc(R(pts(l).valor))})${dinDe(l) > 0.004 ? '<br>+ ' + vgEsc(R(dinDe(l))) + ' em dinheiro' : ''}` : 'milhas da VEM, pagas em dinheiro';
   const pct = tm > 0 ? Math.round(te / tm * 100) : 0;
   const css = `<style>.vgx{margin:56px 0 0}.vgx h2{font-family:var(--serif);font-weight:400;font-size:clamp(28px,6vw,38px);text-align:center;margin:0 0 6px}.vgx .sub{text-align:center;color:var(--ink2);margin:0 0 18px}
     .vgx-t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;background:var(--card);border:1px solid var(--line);border-radius:var(--raio);overflow:hidden}
@@ -89114,13 +89125,23 @@ function gpvEcoHtml(c, v){
     .vgx-tot{margin:14px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding:18px 22px;border-radius:var(--raio);background:linear-gradient(135deg,var(--gold2),var(--gold));color:#1b1405}
     .vgx-tot b{font:700 clamp(26px,6vw,34px)/1 var(--sans)}.vgx-tot span{font-weight:600}.vgx-av{margin:22px 0 0;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
     .vgx-av a{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line2);color:var(--ink);text-decoration:none;font-weight:600}
-    @media (max-width:560px){.vgx-t th:nth-child(2),.vgx-t td:nth-child(2){display:none}.vgx-t td{font-size:14px;padding:10px}.vgx-q{display:block}}</style>`;
-  const eco = te > 0.004 ? `<h2>Quanto você economizou</h2><p class="sub">Cada trecho: o preço em dinheiro e o que você pagou com a VEM.</p>
-    <table class="vgx-t"><thead><tr><th>Trecho</th><th>Em dinheiro</th><th>Pela VEM</th><th>Economia</th></tr></thead><tbody>${ls.map(l => `<tr><td>${vgEsc(l.cs.length > 1 ? l.cs[0] + ' → ' + l.cs[l.cs.length - 1] : l.rota)}<small>${vgEsc(l.e.dataVoo ? gcDataTxt(l.e.dataVoo) : '')}</small></td><td class="m">${vgEsc(R(l.merc))}</td><td>${vgEsc(R(l.vem))}</td><td class="e">${l.eco > 0.004 ? vgEsc(R(l.eco)) : '–'}</td></tr>`).join('')}</tbody></table>
-    <div class="vgx-tot"><span>Você economizou na viagem</span><b>${vgEsc(R(te))}</b><span>${pct}% a menos que em dinheiro <span class="vgx-q">(${vgEsc(R(tm))} por ${vgEsc(R(tv))})</span></span></div>` : '';
+    .vgx h3{font:600 12px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);text-align:center;margin:34px 0 6px}.vgx-c .t{font-weight:700}.vgx-t .vgx-dm{font-size:11.5px;line-height:1.35;margin-top:3px}.vgx-t td:first-child,.vgx-t td.e,.vgx-t td.t{white-space:nowrap}.vgx-c td:first-child{white-space:nowrap}.vgx-c .vgx-det{display:none;font-weight:400;text-align:right}.vgx-sum{margin:14px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;padding:16px 20px;border-radius:var(--raio);background:var(--card);border:1px solid var(--line2)}.vgx-sum b{font:700 22px/1.1 var(--sans);font-variant-numeric:tabular-nums}.vgx-sum small{display:block;color:var(--ink2);font-size:13px;margin-top:4px}
+    @media (max-width:560px){.vgx-t:not(.vgx-c) th:nth-child(2),.vgx-t:not(.vgx-c) td:nth-child(2){display:none}.vgx-c th:nth-child(2),.vgx-c td:nth-child(2),.vgx-c th:nth-child(3),.vgx-c td:nth-child(3){display:none}.vgx-c .vgx-det{display:block}.vgx-t td{font-size:14px;padding:10px}.vgx-q{display:block}}</style>`;
+  const eco = comMil.length ? `<h2>Quanto você economizou</h2><p class="sub">${comMil.length > 1 ? 'Nos trechos emitidos com milhas ou pontos' : 'No trecho emitido com milhas ou pontos'}: o preço em dinheiro e quanto custou pela VEM.</p>
+    <table class="vgx-t"><thead><tr><th>Trecho</th><th>Em dinheiro</th><th>Pela VEM</th><th>Economia</th></tr></thead><tbody>${comMil.map(l => `<tr><td>${nomeT(l)}<small>${diaT(l)}</small></td><td class="${l.d.temEco ? 'm' : ''}">${l.merc > 0.004 && l.d.r.mercado > 0 ? vgEsc(R(l.d.r.mercado)) : '–'}</td><td>${vgEsc(R(l.vem))}<small class="vgx-dm">${detMil(l)}</small></td><td class="e">${l.eco > 0.004 ? vgEsc(R(l.eco)) : '–'}</td></tr>`).join('')}</tbody></table>
+    ${te > 0.004 ? `<div class="vgx-tot"><span>Você economizou na viagem</span><b>${vgEsc(R(te))}</b><span>${pct}% a menos que em dinheiro <span class="vgx-q">(${vgEsc(R(tm))} por ${vgEsc(R(tv))})</span></span></div>` : ''}` : '';
+  const dinPas = l => centavos(l.d.r.passagens + (l.d.r.repasse || 0)), dinTaxa = l => centavos(l.d.r.precoTotal - l.d.r.passagens - (l.d.r.repasse || 0));
+  const td = centavos(emDin.reduce((a, l) => a + l.vem, 0));
+  const din = emDin.length ? `${comMil.length ? '<h3>Pago em dinheiro</h3>' : '<h2>Os valores da viagem</h2>'}<p class="sub">${emDin.length > 1 ? 'Trechos comprados em dinheiro' : 'Trecho comprado em dinheiro'}, pela tarifa da companhia: aqui não entra economia com milhas. A VEM cuidou da compra.</p>
+    <table class="vgx-t vgx-c"><thead><tr><th>Trecho</th><th>Passagem</th><th>Taxa VEM</th><th>Total</th></tr></thead><tbody>${emDin.map(l => `<tr><td>${nomeT(l)}<small>${diaT(l)}</small></td><td>${vgEsc(R(dinPas(l)))}</td><td>${vgEsc(R(dinTaxa(l)))}</td><td class="t">${vgEsc(R(l.vem))}<small class="vgx-det">passagem ${vgEsc(R(dinPas(l)))}<br>+ taxa VEM ${vgEsc(R(dinTaxa(l)))}</small></td></tr>`).join('')}</tbody></table>` : '';
+  /* total da viagem: o dinheiro que o cliente pagou (tudo) e, à parte, os pontos dele que foram usados */
+  const totDin = centavos(ls.reduce((a, l) => a + dinDe(l), 0)), usoPts = comMil.filter(l => l.e.tipo === 'B' && pts(l).qtd > 0);
+  const ptsTot = {}; usoPts.forEach(l => pts(l).linhas.forEach(x => { ptsTot[x.prog] = (ptsTot[x.prog] || 0) + x.qtd; }));
+  const ptsLinha = Object.keys(ptsTot).map(k => `${ptsTot[k].toLocaleString('pt-BR')} pontos ${progN(k)}`).join(' + ');
+  const tot = ls.length > 1 || usoPts.length ? `<div class="vgx-sum"><span>Você pagou em dinheiro na viagem<small>${ls.length > 1 ? 'Todos os trechos: passagens, taxas e a taxa da VEM.' : 'Taxas e a taxa da VEM.'}${ptsLinha ? `<br>E usou dos seus pontos: ${vgEsc(ptsLinha)} (valem ${vgEsc(R(centavos(usoPts.reduce((a, l) => a + pts(l).valor, 0))))}).` : ''}</small></span><b>${vgEsc(R(totDin))}</b></div>` : '';
   const posCh = (() => { const vv = acpViagens(c).find(x => x.chave === v.chave) || v; const pr = vv.principal || (vv.voltas || [])[0]; return pr ? 'pos|' + pr.e.id : 'pos|' + v.ems[v.ems.length - 1].id; })();
   const av = `<div class="vgx-av"><a href="${vgEsc(avalLink(1, c, 'av1|' + v.chave))}" target="_blank" rel="noopener">Avaliar a emissão</a><a href="${vgEsc(avalLink(2, c, posCh))}" target="_blank" rel="noopener">Depois da volta: avaliar a viagem</a></div>`;
-  return `${css}<section class="vgx revela">${eco}${av}</section>`;
+  return `${css}<section class="vgx revela">${eco}${din}${tot}${av}</section>`;
 }
 /* o modelo das cotações, com os nomes de cada trecho (Ida, Trecho interno, Volta · Bia),
    a classe de cada trecho e só os passageiros daquele trecho */
@@ -89144,8 +89165,8 @@ const GPV_ASS_JS = `
       ix.some(function(k){ var p = V.pax[k]; if (!p) return false; var w = String(p.nome || '').trim().split(/\\s+/); if (w.length < 2) return false; var sn = w.slice(w.length >= 4 ? 2 : 1).join(' ').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase(); vs.push(sn); return true; });
       return vs.map(function(sn){ return '<div class="p-loc p-sob"><div><small>Sobrenome</small><span class="cod">' + esc(sn) + '</span></div><button type="button" data-copiar="' + esc(sn) + '">' + ic('copiar') + 'Copiar</button></div>'; }).join(''); }
     /* 29/11/2026: botão para o cliente administrar a reserva no site da companhia (Minhas viagens), abaixo do sobrenome */
-    var GERIR = {CM:['Copa', 'https://mytrips.copaair.com/']};
-    function gerirHTML(g){ var cod = String(g.ciaCod || '').toUpperCase(), x = GERIR[cod] || (/copa/i.test(g.cia || '') ? GERIR.CM : null); if (!x) return '';
+    var GERIR = {CM:['Copa', 'https://mytrips.copaair.com/'], AA:['American', 'https://www.aa.com/reservation/view/find-your-trip']};
+    function gerirHTML(g){ var cod = String(g.ciaCod || '').toUpperCase(), x = GERIR[cod] || (/copa/i.test(g.cia || '') ? GERIR.CM : /american/i.test(g.cia || '') ? GERIR.AA : null); if (!x) return '';
       return '<a class="p-doc ouro p-gerir" href="' + x[1] + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 13.5v5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6h5"/></svg><span><b>Minhas viagens na ' + x[0] + '</b><small>Administrar a reserva: assentos, bagagem e alterações</small></span></a>'; }
     function assLer(f){ var vs = [].slice.call(f.querySelectorAll('input')).map(function(x){ return x.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 4); });
       if (vs.length > 1 && !vs.some(Boolean)) return ''; if (vs.length > 1 && vs.every(function(x){ return x === vs[0]; })) return vs[0];
@@ -89203,6 +89224,17 @@ function gpvModelo(){
   troca("'<form class=\"ass-ed\" data-ass-ed=\"' + i + '\" hidden><input type=\"text\" maxlength=\"4\" autocomplete=\"off\" placeholder=\"Ex.: 14C\" value=\"' + esc(a) + '\" aria-label=\"Assento de ' + esc(p.nome) + '\"><button type=\"submit\">Salvar</button></form>'", "assEd(g, i, a, p)");
   troca("v = f.querySelector('input').value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 4)", "v = assLer(f)");
   troca("+ '<div class=\"p-docs\">'", "+ sobreHTML(g) + '<div class=\"p-docs\">'");
+  /* 29/11/2026: cada trecho mostra o SEU localizador; o de outro trecho não serve (o GRU → MIA da Copa mostrava o da American). Sem localizador: "a confirmar", sem Copiar */
+  troca("g.loc || V.loc[0] || ''", "g.loc || (V.loc.length === 1 ? V.loc[0] : '') || ''");
+  troca("(g.loc || V.loc[0])", "(g.loc || (V.loc.length === 1 ? V.loc[0] : '') || 'a confirmar')");
+  troca("<small>Localizador</small><span class=\"cod\">' + esc(g.loc || (V.loc.length === 1 ? V.loc[0] : '') || '') + '</span>", "<small>Localizador</small><span class=\"cod' + ((g.loc || V.loc.length === 1 && V.loc[0]) ? '' : ' cod-falta') + '\">' + esc(g.loc || (V.loc.length === 1 ? V.loc[0] : '') || 'a confirmar') + '</span>");
+  troca(".p-doc.ouro{", ".p-loc button[data-copiar=\"\"]{ display:none; } .p-loc .cod.cod-falta{ font:600 16px/1.3 var(--sans) !important; letter-spacing:.02em !important; color:#AEB4C8 !important; } .p-doc.ouro{");
+  /* 29/11/2026: os cartões "Para a viagem" (Agenda, Quem vai Junto, hora e tempo) no formato cartão de embarque: picote com os recortes */
+  troca("<b>Colocar na Agenda</b><span>", "<b>Colocar na Agenda</b><i class=\"fc-corte\" aria-hidden=\"true\"></i><span>");
+  troca("<b>Mandar para Quem vai Junto</b><span>", "<b>Mandar para Quem vai Junto</b><i class=\"fc-corte\" aria-hidden=\"true\"></i><span>");
+  troca("id=\"relDest\">--:--</span><span id=\"relDif\">", "id=\"relDest\">--:--</span><i class=\"fc-corte\" aria-hidden=\"true\"></i><span id=\"relDif\">");
+  troca("id=\"climaT\">…</span><span id=\"climaS\">", "id=\"climaT\">…</span><i class=\"fc-corte\" aria-hidden=\"true\"></i><span id=\"climaS\">");
+  troca(".fc .fi{", ".fc{ position:relative; } .fc-corte{ align-self:stretch; position:relative; height:0; margin:10px 4px 8px; border-top:2px dashed var(--line2, var(--line)); } .fc-corte::before, .fc-corte::after{ content:\"\"; position:absolute; top:-12px; width:22px; height:22px; border-radius:50%; background:var(--bg); border:1px solid var(--line); } .fc-corte::before{ left:-34px; clip-path:inset(0 0 0 50%); } .fc-corte::after{ right:-34px; clip-path:inset(0 50% 0 0); } .fc .fi{");
   troca("<small>Para guardar ou imprimir</small></span></button></div>'", "<small>Para guardar ou imprimir</small></span></button>' + gerirHTML(g) + '</div>'");
   troca(".p-doc.ouro{", "a.p-doc{ text-decoration:none; } .p-docs{ align-items:stretch; } #passe .p-loc > button{ margin-left:auto; flex:0 0 auto; } .p-doc.ouro{");
   /* 28/11/2026: "Sua jornada": 2 linhas no computador, 4 no celular */
