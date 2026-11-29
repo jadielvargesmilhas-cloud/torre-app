@@ -84639,6 +84639,8 @@ function geEditar(cid, eid){
         <div class="campo"><label>Hora do voo <span class="fraco">opcional</span></label><input type="time" id="geHora" value="${esc(e.horaVoo || '')}"></div>
         <div class="campo"><label>Hora de chegada <span class="fraco">se for menor que a de saída, chega no dia seguinte</span></label><input type="time" id="geChegada" value="${esc(e.horaChegada || '')}"></div>
         <div class="campo"><label>Companhia <span class="fraco">opcional</span></label><input type="text" id="geCia" list="geCiaLista" value="${esc(e.cia || '')}" placeholder="Copa, American, Avianca"><datalist id="geCiaLista">${[...new Set(gcDB().flatMap(x => geDoCliente(x).map(y => y.cia)).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
+        <div class="campo"><label>Reserva feita na <span class="fraco">se não foi na companhia do voo (ex.: voo da Copa emitido pela American)</span></label><input type="text" id="geEmissor" list="geCiaLista" value="${esc(e.emissor || '')}" placeholder="American"></div>
+        <div class="campo"><label>Localizador na companhia do voo <span class="fraco">se for outro (o check-in pede este)</span></label><input type="text" id="geLocCia" value="${esc(e.locCia || '')}" placeholder="BOPXGZ" autocapitalize="characters" spellcheck="false"></div>
         <div class="campo"><label>Tipo do trecho</label><select id="geTipoTrecho" data-ordem="natural">${[['', 'escolha'], ['ida', 'Ida'], ['interno', 'Interno (durante a viagem)'], ['volta', 'Volta para casa']].map(([k, n]) => `<option value="${k}"${(e.tipoTrecho || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="campo"><label>Viagem <span class="fraco">mesmo nome junta os trechos</span></label><input type="text" id="geViagem" list="geViagemLista" value="${esc(e.viagem || '')}" placeholder="Estados Unidos · jan/2027"><datalist id="geViagemLista">${[...new Set(geDoCliente(c).map(y => y.viagem).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
         <div class="campo"><label>Conexão em <span class="fraco">opcional</span></label><input type="text" id="geConexao" value="${esc(e.conexao || '')}" placeholder="Bogotá (BOG)"></div>
@@ -84699,7 +84701,7 @@ function geEditar(cid, eid){
   const ler = () => {
     const pct = String($g('#gePct').value || '').trim();
     Object.assign(e, {data:$g('#geData').value, loc:$g('#geLoc').value.trim().toUpperCase(), trecho:$g('#geTrecho').value.trim(), dataVoo:$g('#geVoo').value,
-      horaVoo:$g('#geHora').value, horaChegada:$g('#geChegada').value, cia:$g('#geCia').value.trim(), tipoTrecho:$g('#geTipoTrecho').value, viagem:$g('#geViagem').value.trim().replace(/\s+/g, ' '), paxNomes:$g('#gePaxNomes').value.trim(), conexao:$g('#geConexao').value.trim(), conexaoTempo:$g('#geConexaoTempo').value.trim(), duracao:$g('#geDuracao').value.trim(),
+      horaVoo:$g('#geHora').value, horaChegada:$g('#geChegada').value, cia:$g('#geCia').value.trim(), emissor:$g('#geEmissor').value.trim(), locCia:$g('#geLocCia').value.trim().toUpperCase(), tipoTrecho:$g('#geTipoTrecho').value, viagem:$g('#geViagem').value.trim().replace(/\s+/g, ' '), paxNomes:$g('#gePaxNomes').value.trim(), conexao:$g('#geConexao').value.trim(), conexaoTempo:$g('#geConexaoTempo').value.trim(), duracao:$g('#geDuracao').value.trim(),
       classe:$g('#geClasse').value, pax:Math.max(1, parseInt($g('#gePax').value, 10) || 1), trechos:Math.max(1, parseInt($g('#geTrechos').value, 10) || 1), prog:$g('#geProg').value,
       mercado:moedaNum($g('#geMercado').value) || 0, pagoCia:moedaNum($g('#gePagoCia').value) || 0,
       milhas:qtdNum($g('#geMilhas').value) || 0, custoMil:moedaNum($g('#geCustoMil').value) || 0, milheiro:moedaNum($g('#geMilheiro').value) || 0,
@@ -89084,7 +89086,7 @@ function gpvDados(c, v){
     return {k:'t' + i, rot, rotDa, rotMin:tipo === 'volta' ? 'volta' : tipo === 'interno' ? 'interno' : 'ida', de, para, partida:zp.ms, chegada,
       chegaDia:gpvDiaCurto(chegada, para.tz) !== gpvDiaCurto(zp.ms, de.tz) ? gpvDiaCurto(chegada, para.tz) : '', dur, paradas,
       voos:voosTxt || (e.cia || ''), cia:e.cia || (CK_CIA[cod] || {}).n || (typeof VG_CIA !== 'undefined' ? Object.keys(VG_CIA).find(k => VG_CIA[k] === cod) : '') || '', ciaCod:cod, ckH:typeof acpCheckinHoras === 'function' ? acpCheckinHoras(e.cia) : 24,
-      site:(CK_CIA[cod] || {}).ck || (CK_CIA[cod] || {}).site || '', loc:e.loc || '', cabine:e.classe || '', segs,
+      site:(CK_CIA[cod] || {}).ck || (CK_CIA[cod] || {}).site || '', loc:e.loc || '', emissor:String(e.emissor || '').trim(), locCia:String(e.locCia || '').trim().toUpperCase(), cabine:e.classe || '', segs,
       paxIdx:pe.length ? pe.map(n => todosPax.findIndex(x => mesmo(x, n))).filter(x => x >= 0) : idxSem};
   });
   const locs = [...new Set(ems.map(e => String(e.loc || '').trim()).filter(Boolean))];
@@ -89166,8 +89168,15 @@ const GPV_ASS_JS = `
       return vs.map(function(sn){ return '<div class="p-loc p-sob"><div><small>Sobrenome</small><span class="cod">' + esc(sn) + '</span></div><button type="button" data-copiar="' + esc(sn) + '">' + ic('copiar') + 'Copiar</button></div>'; }).join(''); }
     /* 29/11/2026: botão para o cliente administrar a reserva no site da companhia (Minhas viagens), abaixo do sobrenome */
     var GERIR = {CM:['Copa', 'https://mytrips.copaair.com/'], AA:['American', 'https://www.aa.com/reservation/view/find-your-trip']};
-    function gerirHTML(g){ var cod = String(g.ciaCod || '').toUpperCase(), x = GERIR[cod] || (/copa/i.test(g.cia || '') ? GERIR.CM : /american/i.test(g.cia || '') ? GERIR.AA : null); if (!x) return '';
-      return '<a class="p-doc ouro p-gerir" href="' + x[1] + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 13.5v5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6h5"/></svg><span><b>Minhas viagens na ' + x[0] + '</b><small>Administrar a reserva: assentos, bagagem e alterações</small></span></a>'; }
+    function gerirDe(nome, cod){ cod = String(cod || '').toUpperCase(); return GERIR[cod] || (/copa/i.test(nome || '') ? GERIR.CM : /american/i.test(nome || '') ? GERIR.AA : null); }
+    function outraEmissora(g){ return g.emissor && String(g.emissor).toLowerCase() !== String(g.cia || '').toLowerCase(); }
+    /* 29/11/2026: o botão leva à companhia onde a RESERVA foi feita (voo da Copa emitido pela American: American, com o localizador dela);
+       se a VEM informou o localizador na companhia do voo, também o botão da companhia do voo */
+    function gerirHTML(g){ var lista = [], em = outraEmissora(g) ? gerirDe(g.emissor, '') : gerirDe(g.cia, g.ciaCod), op = outraEmissora(g) && g.locCia ? gerirDe(g.cia, g.ciaCod) : null;
+      if (em) lista.push([em, outraEmissora(g) ? 'Onde a reserva foi feita: assentos, bagagem e alterações' : 'Administrar a reserva: assentos, bagagem e alterações']);
+      if (op && op !== em) lista.push([op, 'Companhia do voo: use o localizador ' + g.locCia]);
+      return lista.map(function(x){ return '<a class="p-doc ouro p-gerir" href="' + x[0][1] + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 13.5v5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6h5"/></svg><span><b>Minhas viagens na ' + x[0][0] + '</b><small>' + esc(x[1]) + '</small></span></a>'; }).join(''); }
+    function locCiaHTML(g){ if (!g.locCia || g.locCia === g.loc) return ''; return '<div class="p-loc"><div><small>Localizador na ' + esc(g.cia || 'companhia do voo') + '</small><span class="cod">' + esc(g.locCia) + '</span></div><button type="button" data-copiar="' + esc(g.locCia) + '">' + ic('copiar') + 'Copiar</button></div>'; }
     function assLer(f){ var vs = [].slice.call(f.querySelectorAll('input')).map(function(x){ return x.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 4); });
       if (vs.length > 1 && !vs.some(Boolean)) return ''; if (vs.length > 1 && vs.every(function(x){ return x === vs[0]; })) return vs[0];
       return vs.length > 1 ? vs.map(function(x){ return x || '?'; }).join('/') : vs[0]; }
@@ -89223,11 +89232,11 @@ function gpvModelo(){
   troca("(a ? 'Assento ' + esc(a) : 'Assento a definir')", "assTxt(g, a)");
   troca("'<form class=\"ass-ed\" data-ass-ed=\"' + i + '\" hidden><input type=\"text\" maxlength=\"4\" autocomplete=\"off\" placeholder=\"Ex.: 14C\" value=\"' + esc(a) + '\" aria-label=\"Assento de ' + esc(p.nome) + '\"><button type=\"submit\">Salvar</button></form>'", "assEd(g, i, a, p)");
   troca("v = f.querySelector('input').value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 4)", "v = assLer(f)");
-  troca("+ '<div class=\"p-docs\">'", "+ sobreHTML(g) + '<div class=\"p-docs\">'");
+  troca("+ '<div class=\"p-docs\">'", "+ locCiaHTML(g) + sobreHTML(g) + '<div class=\"p-docs\">'");
   /* 29/11/2026: cada trecho mostra o SEU localizador; o de outro trecho não serve (o GRU → MIA da Copa mostrava o da American). Sem localizador: "a confirmar", sem Copiar */
   troca("g.loc || V.loc[0] || ''", "g.loc || (V.loc.length === 1 ? V.loc[0] : '') || ''");
   troca("(g.loc || V.loc[0])", "(g.loc || (V.loc.length === 1 ? V.loc[0] : '') || 'a confirmar')");
-  troca("<small>Localizador</small><span class=\"cod\">' + esc(g.loc || (V.loc.length === 1 ? V.loc[0] : '') || '') + '</span>", "<small>Localizador</small><span class=\"cod' + ((g.loc || V.loc.length === 1 && V.loc[0]) ? '' : ' cod-falta') + '\">' + esc(g.loc || (V.loc.length === 1 ? V.loc[0] : '') || 'a confirmar') + '</span>");
+  troca("<small>Localizador</small><span class=\"cod\">' + esc(g.loc || (V.loc.length === 1 ? V.loc[0] : '') || '') + '</span>", "<small>Localizador' + (outraEmissora(g) ? ' · reserva na ' + esc(g.emissor) : '') + '</small><span class=\"cod' + ((g.loc || V.loc.length === 1 && V.loc[0]) ? '' : ' cod-falta') + '\">' + esc(g.loc || (V.loc.length === 1 ? V.loc[0] : '') || 'a confirmar') + '</span>");
   troca(".p-doc.ouro{", ".p-loc button[data-copiar=\"\"]{ display:none; } .p-loc .cod.cod-falta{ font:600 16px/1.3 var(--sans) !important; letter-spacing:.02em !important; color:#AEB4C8 !important; } .p-doc.ouro{");
   /* 29/11/2026: os cartões "Para a viagem" (Agenda, Quem vai Junto, hora e tempo) no formato cartão de embarque: picote com os recortes */
   troca("<b>Colocar na Agenda</b><span>", "<b>Colocar na Agenda</b><i class=\"fc-corte\" aria-hidden=\"true\"></i><span>");
@@ -89474,7 +89483,7 @@ function gpvCompletar(cid, chave){
   const v = acpViagens(c).find(x => x.chave === chave); if (!v) return;
   let d = document.getElementById('dlgGpvComp');
   if (!d){ d = document.createElement('dialog'); d.id = 'dlgGpvComp'; document.body.appendChild(d); }
-  const rascunho = {}; v.ems.forEach(e => rascunho[e.id] = {trecho:e.trecho || '', horaVoo:e.horaVoo || '', horaChegada:e.horaChegada || '', duracao:e.duracao || '', loc:e.loc || '', conexao:e.conexao || ''});
+  const rascunho = {}; v.ems.forEach(e => rascunho[e.id] = {trecho:e.trecho || '', horaVoo:e.horaVoo || '', horaChegada:e.horaChegada || '', duracao:e.duracao || '', loc:e.loc || '', conexao:e.conexao || '', emissor:e.emissor || '', locCia:e.locCia || ''});
   const assRas = {}; v.ems.forEach(e => assRas[e.id] = Object.assign({}, e.assentos || {}));
   const lidos = {};
   /* 28/11/2026: nomes completos dos passageiros (como no passaporte), trocados em todas as emissões da viagem */
@@ -89492,7 +89501,7 @@ function gpvCompletar(cid, chave){
       /* hora: campo de texto com o teclado de números (digita 2140 e vira 21:40); aceita qualquer minuto, como 10:53 */
       const cp = (k, rot, tipo, ph, dica) => `<div class="campo${f.includes(k) ? ' falta' : ''}${L[k] ? ' lido' : ''}"><label>${rot}${dica ? ` <small>${dica}</small>` : ''}</label><input type="${tipo === 'time' ? 'text' : tipo}"${tipo === 'time' ? ' inputmode="numeric" maxlength="5" autocomplete="off" data-hora="1"' : ''} data-e="${esc(e.id)}" data-k="${k}" value="${esc(r[k])}"${tipo === 'time' ? ' placeholder="ex.: 21:40"' : ph ? ` placeholder="${esc(ph)}"` : ''}></div>`;
       return `<div class="gpvc-tr"><header><b>${esc(String(r.trecho).split(',')[0] || 'Trecho')}</b><small>${gcDataTxt(e.dataVoo)}${e.cia ? ' · ' + esc(e.cia) : ''}${f.length ? '' : ' · completo'}</small></header>
-        <div class="gpvc-campos">${cp('horaVoo', 'Hora do voo', 'time', '', 'hora local da saída')}${cp('horaChegada', 'Hora de chegada', 'time', '', 'hora local')}${cp('duracao', 'Duração total', 'text', 'ex.: 8h40', 'opcional')}${cp('loc', 'Localizador', 'text', 'ex.: 2PT3KQ', '')}${cp('conexao', 'Conexão em', 'text', 'ex.: Bogotá (BOG)', 'se tiver')}</div>
+        <div class="gpvc-campos">${cp('horaVoo', 'Hora do voo', 'time', '', 'hora local da saída')}${cp('horaChegada', 'Hora de chegada', 'time', '', 'hora local')}${cp('duracao', 'Duração total', 'text', 'ex.: 8h40', 'opcional')}${cp('loc', 'Localizador', 'text', 'ex.: 2PT3KQ', '')}${cp('emissor', 'Reserva feita na', 'text', 'ex.: American', 'se não foi na companhia do voo')}${cp('locCia', 'Localizador na companhia do voo', 'text', 'ex.: BOPXGZ', 'se for outro')}${cp('conexao', 'Conexão em', 'text', 'ex.: Bogotá (BOG)', 'se tiver')}</div>
         ${f.includes('trecho') ? `<div class="gpvc-campos">${cp('trecho', 'Trecho com as siglas', 'text', 'Nova York (JFK) → São Paulo (GRU), AV 211')}</div>` : ''}
         ${(() => { const ps = gcardPassageiros(c, e); if (!ps.length) return ''; const x = Object.assign({}, e, r), cs = gpvCodigos(x), cx = (String(x.conexao || '').match(/\(([A-Z]{3})\)/) || [])[1] || '';
           const dois = cs.length > 2 || !!x.conexao || String(x.trecho || '').split(',').slice(1).join(',').split('+').length > 1;
