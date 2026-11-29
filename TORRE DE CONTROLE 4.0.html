@@ -84377,6 +84377,31 @@ function abrirResumoHack(){
 .ge-em-bts{ grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:8px; }
 .ge-msg{ width:100%; min-height:220px; font:inherit; font-size:calc(13.5px * var(--esc)); line-height:1.55; padding:12px; border-radius:12px; border:1px solid var(--fio); background:var(--sup-1); color:var(--giz); resize:vertical; }
 .ge-oculto{ display:none !important; }
+/* 29/11/2026: emissão em abas (como a ficha do cliente): cada assunto no seu lugar, um por vez */
+.ge-bl-cab{ display:flex; gap:12px; align-items:flex-start; margin:2px 0 16px; }
+.ge-n{ flex:none; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:calc(13px * var(--esc)); color:#1A1204; background:var(--ouro); }
+.ge-bl-cab b{ display:block; font-size:calc(17px * var(--esc)); color:var(--giz); line-height:1.25; }
+.ge-bl-cab small{ display:block; margin-top:3px; font-size:calc(12.5px * var(--esc)); color:var(--grafite); line-height:1.45; }
+.ge-obr{ font-style:normal; font-size:calc(10.5px * var(--esc)); font-weight:700; letter-spacing:.04em; color:var(--brasa); margin-left:4px; }
+.ge-prox{ display:flex; justify-content:flex-end; margin-top:18px; }
+.ge-alt-bt{ margin-top:16px; }
+.ge-alt{ margin-top:16px; padding:14px; border:1px dashed var(--fio); border-radius:14px; background:var(--sup-1); }
+.ge-alt-cab{ margin-bottom:12px; } .ge-alt-cab b{ display:block; } .ge-alt-cab small{ color:var(--grafite); font-size:calc(12px * var(--esc)); }
+#dlgGestao .ge-abas [role=tab]{ position:relative; }
+#dlgGestao .ge-abas [role=tab] svg{ width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.ge-st{ margin-left:auto; width:8px; height:8px; border-radius:50%; flex:none; }
+.ge-st.falta{ background:var(--brasa); }
+.ge-st.ok{ background:var(--jade); }
+@media (min-width:900px){
+  #dlgGestao #geForm.fla{ display:grid; grid-template-columns:210px minmax(0, 1fr); gap:22px; align-items:start; }
+  #dlgGestao #geForm.fla > .ge-abas{ position:sticky; top:0; display:grid; gap:2px; margin:0; padding:6px; overflow:visible; border-radius:14px; }
+  #dlgGestao #geForm.fla > .ge-abas [role=tab]{ display:flex; align-items:center; justify-content:flex-start; gap:10px; padding:10px 12px; border-radius:10px; text-align:left; white-space:nowrap; }
+}
+@media (max-width:899.98px){
+  #dlgGestao #geForm.fla > .ge-abas{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; overflow:visible; margin-bottom:16px; }
+  #dlgGestao #geForm.fla > .ge-abas{ padding:6px; border-radius:14px; }
+  #dlgGestao #geForm.fla > .ge-abas [role=tab]{ display:flex; flex-direction:row; align-items:center; justify-content:flex-start; gap:7px; padding:8px 10px; min-height:0; height:auto; border-radius:10px; text-align:left; white-space:normal; line-height:1.2; font-size:calc(13px * var(--esc)); }
+}
 @media (max-width:760px){
   .ge-tipos{ grid-template-columns:minmax(0,1fr); }
   .ge-stats{ grid-template-columns:repeat(2, minmax(0, 1fr)); }
@@ -84632,86 +84657,83 @@ function geEditar(cid, eid){
   const m = v => v != null && v !== '' && geN(v) ? moedaTxt(geN(v)) : '';
   d.innerHTML = `<div class="dr-painel">${gcCab(orig ? 'Emissão da gestão' : 'Nova emissão da gestão', esc(c.nome))}
     <div class="dr-corpo"><div class="eq-vista" id="geForm">
-      <div class="eq-tit">1 · Tipo de emissão</div>
-      <div class="ge-tipos" role="radiogroup" aria-label="Tipo de emissão">${Object.entries(GE_TIPOS).map(([k, v]) => `<button type="button" role="radio" class="ge-tipo${e.tipo === k ? ' on' : ''}" data-t="${k}" aria-checked="${e.tipo === k}"><b>${v.n}</b><small>${v.d}</small></button>`).join('')}</div>
-      <div class="eq-tit">2 · A emissão</div>
-      <div class="eq-campos">
-        <div class="campo"><label>Data da emissão</label><input type="date" id="geData" value="${esc(e.data || '')}"></div>
-        <div class="campo"><label>Código da reserva</label><input type="text" id="geLoc" value="${esc(e.loc || '')}" placeholder="ex.: XYZ789" autocapitalize="characters" spellcheck="false"></div>
-        <div class="campo"><label>Trecho</label><input type="text" id="geTrecho" value="${esc(e.trecho || '')}" placeholder="Nova York (JFK) → São Paulo (GRU)"></div>
-        <div class="campo"><label>Data do voo</label><input type="date" id="geVoo" value="${esc(e.dataVoo || '')}"></div>
-        <div class="campo"><label>Hora do voo <span class="fraco">opcional</span></label><input type="time" id="geHora" value="${esc(e.horaVoo || '')}"></div>
-        <div class="campo"><label>Hora de chegada <span class="fraco">se for menor que a de saída, chega no dia seguinte</span></label><input type="time" id="geChegada" value="${esc(e.horaChegada || '')}"></div>
-        <div class="campo"><label>Companhia <span class="fraco">opcional</span></label><input type="text" id="geCia" list="geCiaLista" value="${esc(e.cia || '')}" placeholder="Copa, American, Avianca"><datalist id="geCiaLista">${[...new Set(gcDB().flatMap(x => geDoCliente(x).map(y => y.cia)).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
-        <div class="campo"><label>Reserva feita na <span class="fraco">se não foi na companhia do voo (ex.: voo da Copa emitido pela American)</span></label><input type="text" id="geEmissor" list="geCiaLista" value="${esc(e.emissor || '')}" placeholder="American"></div>
-        <div class="campo"><label>Localizador na companhia do voo <span class="fraco">se for outro (o check-in pede este)</span></label><input type="text" id="geLocCia" value="${esc(e.locCia || '')}" placeholder="ex.: ABC123" autocapitalize="characters" spellcheck="false"></div>
-        <div class="campo"><label>Sobrenome na reserva <span class="fraco">se a companhia gravou outro (ex.: só GONCALES)</span></label><input type="text" id="geSobreRes" value="${esc(e.sobreRes || '')}" placeholder="vazio: o sobrenome completo" autocapitalize="characters" spellcheck="false"></div>
-        <div class="campo"><label>Tipo do trecho</label><select id="geTipoTrecho" data-ordem="natural">${[['', 'escolha'], ['ida', 'Ida'], ['interno', 'Interno (durante a viagem)'], ['volta', 'Volta para casa']].map(([k, n]) => `<option value="${k}"${(e.tipoTrecho || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div class="campo"><label>Viagem <span class="fraco">mesmo nome junta os trechos</span></label><input type="text" id="geViagem" list="geViagemLista" value="${esc(e.viagem || '')}" placeholder="Estados Unidos · jan/2027"><datalist id="geViagemLista">${[...new Set(geDoCliente(c).map(y => y.viagem).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
-        <div class="campo"><label>Conexão em <span class="fraco">opcional</span></label><input type="text" id="geConexao" value="${esc(e.conexao || '')}" placeholder="Bogotá (BOG)"></div>
-        <div class="campo"><label>Tempo de conexão <span class="fraco">opcional</span></label><input type="text" id="geConexaoTempo" value="${esc(e.conexaoTempo || '')}" placeholder="2h10"></div>
-        <div class="campo"><label>Duração total da viagem <span class="fraco">da saída à chegada, como na confirmação</span></label><input type="text" id="geDuracao" value="${esc(e.duracao || '')}" placeholder="11h40"></div>
-        <div class="campo"><label>Passageiros do trecho <span class="fraco">nomes, separados por vírgula</span></label><input type="text" id="gePaxNomes" value="${esc(e.paxNomes || '')}" placeholder="Rodrigo, Carla, Pedro"></div>
-        <div class="campo"><label>Classe</label><select id="geClasse" data-ordem="natural"><option value="">escolha</option>${GC_CABINES.map(x => `<option${e.classe === x ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
-        <div class="campo"><label>Passageiros</label><input type="text" inputmode="numeric" id="gePax" value="${esc(e.pax || 1)}"></div>
-        <div class="campo"><label>Trechos <span class="fraco">ida e volta = 2</span></label><input type="text" inputmode="numeric" id="geTrechos" value="${esc(e.trechos || 1)}"></div>
-        <div class="campo"><label>Viagem</label><select id="geAmbito" data-ordem="natural"><option value="int"${e.ambito !== 'nac' ? ' selected' : ''}>Internacional</option><option value="nac"${e.ambito === 'nac' ? ' selected' : ''}>Nacional</option></select></div>
-        <div class="campo ge-so-b"><label>O que é</label><select id="geProduto" data-ordem="natural">${[['passagem', 'Passagem'], ['hotel', 'Hotel'], ['carro', 'Carro']].map(([k, n]) => `<option value="${k}"${(e.produto || 'passagem') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div class="campo ge-so-res"><label>Reservas</label><input type="text" inputmode="numeric" id="geReservas" value="${esc(e.reservas || 1)}"></div>
-        <div class="campo ge-so-c"><label>Programa de milhas</label><select id="geProg"><option value="">escolha</option>${progs.map(p => `<option value="${p}"${e.prog === p ? ' selected' : ''}>${esc(prog(p).n)}</option>`).join('')}</select></div>
-      </div>
-      <div class="ge-so-a"><div class="eq-tit">3 · Passagens em dinheiro</div>
-      <div class="eq-campos"><div class="campo"><label>Valor das passagens <span class="fraco">todas as pessoas</span></label><input type="text" inputmode="decimal" data-moeda id="gePagoCia" value="${m(e.pagoCia)}" placeholder="36.402,00"></div></div>
-      <div class="eq-tit" style="margin-top:14px">Melhor alternativa do mesmo dia <span class="fraco" style="text-transform:none;letter-spacing:0;font-weight:400">opcional: o preço de outra opção no mesmo dia, para mostrar ao cliente a economia na escolha</span></div>
-      <div class="eq-campos">
-        <div class="campo"><label>Companhia</label><input type="text" id="geAltCia" list="geCiaLista" value="${esc((e.alt || {}).cia || '')}" placeholder="JetBlue"></div>
-        <div class="campo"><label>Moeda</label><select id="geAltMoeda" data-ordem="natural"><option value="BRL"${(e.alt || {}).moeda !== 'USD' ? ' selected' : ''}>Reais (R$)</option><option value="USD"${(e.alt || {}).moeda === 'USD' ? ' selected' : ''}>Dólar (US$)</option></select></div>
-        <div class="campo"><label>Valor <span class="fraco">todas as pessoas</span></label><input type="text" inputmode="decimal" data-moeda id="geAltValor" value="${m((e.alt || {}).valor)}" placeholder="2.113,00"></div>
-        <div class="campo"><label>Câmbio <span class="fraco">só se for em dólar</span></label><input type="text" inputmode="decimal" id="geAltCambio" value="${(e.alt || {}).cambio ? String(e.alt.cambio).replace('.', ',') : ''}" placeholder="5,40"></div>
-      </div>
-      <div id="geAltPrint"></div></div>
-      <div class="ge-so-bc"><div class="eq-tit">3 · Preço em dinheiro de referência</div>
-      <div class="eq-campos">
-        <div class="campo"><label>Preço em dinheiro <span class="fraco">menor preço do dia: mesmo voo (ou hotel), classe e bagagem, em site confiável, com print</span></label><input type="text" inputmode="decimal" data-moeda id="geMercado" value="${m(e.mercado)}" placeholder="28.194,00"></div>
-      </div>
-      <div id="gePrintBox"></div></div>
-      <div class="ge-so-b"><div class="eq-tit">4 · Pontos do cliente usados</div><div id="gePtsBox"></div></div>
-      <div class="ge-so-c"><div class="eq-tit">4 · Milhas da VEM</div>
-      <div class="eq-campos">
-        <div class="campo"><label>Milhas usadas</label><input type="text" inputmode="numeric" data-milhar id="geMilhas" value="${e.milhas ? qtdTxt(e.milhas) : ''}" placeholder="197.670"></div>
-        <div class="campo"><label>Custo real do milheiro <span class="fraco" id="geCustoDica"></span></label><input type="text" inputmode="decimal" data-moeda id="geCustoMil" value="${m(e.custoMil)}" placeholder="67,75"></div>
-        <div class="campo"><label>Milheiro cobrado</label><input type="text" inputmode="decimal" data-moeda id="geMilheiro" value="${m(e.milheiro)}" placeholder="80,00"></div>
-      </div></div>
-      <div><div class="eq-tit">5 · Taxa VEM <span class="fraco" id="geTaxaSub" style="text-transform:none;letter-spacing:0;font-weight:400"></span></div>
-      <div class="eq-campos">
-        <div class="campo ge-so-a"><label>R$ por pessoa por trecho</label><input type="text" inputmode="decimal" data-moeda id="geTaxaA" value="${m(e.taxaA != null && e.taxaA !== '' ? e.taxaA : rg.taxaA)}"></div>
+      <section class="ge-bl"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Como foi emitida</b><small>Escolha uma das três opções.</small></div></div>
+        <div class="ge-tipos" role="radiogroup" aria-label="Tipo de emissão">${Object.entries(GE_TIPOS).map(([k, v]) => `<button type="button" role="radio" class="ge-tipo${e.tipo === k ? ' on' : ''}" data-t="${k}" aria-checked="${e.tipo === k}"><b>${v.n}</b><small>${v.d}</small></button>`).join('')}</div>
+      </section>
+      <section class="ge-bl"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>O voo</b><small>Copie da confirmação da companhia.</small></div></div>
+        <div class="eq-campos"><div class="campo"><label>Trecho <em class="ge-obr">obrigatório</em> <span class="fraco">com as siglas dos aeroportos</span></label><input type="text" id="geTrecho" value="${esc(e.trecho || '')}" placeholder="ex.: Orlando (MCO) → Nova York (LGA)"></div><div class="campo"><label>Data do voo</label><input type="date" id="geVoo" value="${esc(e.dataVoo || '')}"></div><div class="campo"><label>Hora da saída</label><input type="time" id="geHora" value="${esc(e.horaVoo || '')}"></div><div class="campo"><label>Hora da chegada <span class="fraco">se for de madrugada, chega no dia seguinte</span></label><input type="time" id="geChegada" value="${esc(e.horaChegada || '')}"></div><div class="campo"><label>Companhia do voo</label><input type="text" id="geCia" list="geCiaLista" value="${esc(e.cia || '')}" placeholder="ex.: American"><datalist id="geCiaLista">${[...new Set(gcDB().flatMap(x => geDoCliente(x).map(y => y.cia)).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></div><div class="campo"><label>Classe</label><select id="geClasse" data-ordem="natural"><option value="">escolha</option>${GC_CABINES.map(x => `<option${e.classe === x ? ' selected' : ''}>${x}</option>`).join('')}</select></div><div class="campo"><label>Conexão em <span class="fraco">se tiver</span></label><input type="text" id="geConexao" value="${esc(e.conexao || '')}" placeholder="ex.: Bogotá (BOG)"></div><div class="campo"><label>Tempo de conexão <span class="fraco">se tiver</span></label><input type="text" id="geConexaoTempo" value="${esc(e.conexaoTempo || '')}" placeholder="ex.: 2h10"></div><div class="campo"><label>Duração total <span class="fraco">da saída à chegada</span></label><input type="text" id="geDuracao" value="${esc(e.duracao || '')}" placeholder="ex.: 11h40"></div></div>
+      </section>
+      <section class="ge-bl"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>A reserva</b><small>O que o cliente digita no site da companhia para ver a viagem.</small></div></div>
+        <div class="eq-campos"><div class="campo"><label>Código da reserva (localizador)</label><input type="text" id="geLoc" value="${esc(e.loc || '')}" placeholder="ex.: ABC123" autocapitalize="characters" spellcheck="false"></div><div class="campo"><label>Sobrenome na reserva <span class="fraco">só se a companhia gravou diferente (ex.: GONCALES)</span></label><input type="text" id="geSobreRes" value="${esc(e.sobreRes || '')}" placeholder="deixe vazio se for o sobrenome completo" autocapitalize="characters" spellcheck="false"></div><div class="campo"><label>Reserva feita em outra companhia? <span class="fraco">ex.: voo da Copa emitido pela American</span></label><input type="text" id="geEmissor" list="geCiaLista" value="${esc(e.emissor || '')}" placeholder="deixe vazio se foi na própria companhia"></div><div class="campo"><label>Localizador na companhia do voo <span class="fraco">só se for outro</span></label><input type="text" id="geLocCia" value="${esc(e.locCia || '')}" placeholder="deixe vazio se for o mesmo" autocapitalize="characters" spellcheck="false"></div></div>
+      </section>
+      <section class="ge-bl"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Quem viaja</b><small>Os nomes como estão no passaporte.</small></div></div>
+        <div class="eq-campos"><div class="campo"><label>Nomes dos passageiros <span class="fraco">separados por vírgula</span></label><input type="text" id="gePaxNomes" value="${esc(e.paxNomes || '')}" placeholder="ex.: Rodrigo Nardoni, Carla Miler"></div><div class="campo"><label>Quantos passageiros</label><input type="text" inputmode="numeric" id="gePax" value="${esc(e.pax || 1)}"></div></div>
+      </section>
+      <section class="ge-bl"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Para a Torre organizar</b><small>Datas e agrupamento da viagem.</small></div></div>
+        <div class="eq-campos"><div class="campo"><label>Data da emissão <em class="ge-obr">obrigatório</em></label><input type="date" id="geData" value="${esc(e.data || '')}"></div><div class="campo"><label>Nome da viagem <span class="fraco">o mesmo nome junta os trechos</span></label><input type="text" id="geViagem" list="geViagemLista" value="${esc(e.viagem || '')}" placeholder="ex.: Estados Unidos · jan/2027"><datalist id="geViagemLista">${[...new Set(geDoCliente(c).map(y => y.viagem).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></div><div class="campo"><label>Este trecho é</label><select id="geTipoTrecho" data-ordem="natural">${[['', 'escolha'], ['ida', 'Ida'], ['interno', 'Interno (durante a viagem)'], ['volta', 'Volta para casa']].map(([k, n]) => `<option value="${k}"${(e.tipoTrecho || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div><div class="campo"><label>Viagem</label><select id="geAmbito" data-ordem="natural"><option value="int"${e.ambito !== 'nac' ? ' selected' : ''}>Internacional</option><option value="nac"${e.ambito === 'nac' ? ' selected' : ''}>Nacional</option></select></div><div class="campo"><label>Quantos trechos <span class="fraco">ida e volta = 2</span></label><input type="text" inputmode="numeric" id="geTrechos" value="${esc(e.trechos || 1)}"></div><div class="campo ge-so-b"><label>O que é</label><select id="geProduto" data-ordem="natural">${[['passagem', 'Passagem'], ['hotel', 'Hotel'], ['carro', 'Carro']].map(([k, n]) => `<option value="${k}"${(e.produto || 'passagem') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div><div class="campo ge-so-res"><label>Reservas</label><input type="text" inputmode="numeric" id="geReservas" value="${esc(e.reservas || 1)}"></div><div class="campo ge-so-c"><label>Programa de milhas</label><select id="geProg"><option value="">escolha</option>${progs.map(p => `<option value="${p}"${e.prog === p ? ' selected' : ''}>${esc(prog(p).n)}</option>`).join('')}</select></div></div>
+      </section>
+      <section class="ge-bl ge-so-a"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Quanto o cliente pagou à companhia</b><small>O total da compra, de todas as pessoas, como está no recibo.</small></div></div>
+        <div class="eq-campos"><div class="campo"><label>Moeda da compra</label><select id="gePagoMoeda" data-ordem="natural"><option value="BRL"${e.pagoMoeda !== 'USD' ? ' selected' : ''}>Reais (R$)</option><option value="USD"${e.pagoMoeda === 'USD' ? ' selected' : ''}>Dólar (US$)</option></select></div><div class="campo ge-so-pagousd"><label>Valor em dólar <em class="ge-obr">obrigatório</em> <span class="fraco">o total do recibo</span></label><input type="text" inputmode="decimal" data-moeda id="gePagoUSD" value="${m(e.pagoUSD)}" placeholder="0,00"></div><div class="campo ge-so-pagousd"><label>Câmbio da fatura</label><input type="text" inputmode="decimal" id="gePagoCambio" value="${e.pagoCambio ? String(e.pagoCambio).replace('.', ',') : ''}" placeholder="0,0000"></div><div class="campo"><label><span class="ge-so-pagobrl">Valor pago em reais <em class="ge-obr">obrigatório</em> <span class="fraco">todas as pessoas</span></span><span class="ge-so-pagousd ge-oculto">Valor em reais da fatura <span class="fraco">se preferir, digite este em vez do câmbio</span></span></label><input type="text" inputmode="decimal" data-moeda id="gePagoCia" value="${m(e.pagoCia)}" placeholder="0,00"></div></div>
+        <small class="fraco ge-so-pagousd" style="display:block;margin-top:6px">Preencha o câmbio OU o valor em reais da fatura: o outro se calcula sozinho.</small>
+        <button type="button" class="bt p fantasma ge-alt-bt" id="geAltAbrir"${e.alt && e.alt.valor > 0 ? ' hidden' : ''}><svg><use href="#i-mais"/></svg>Comparar com outra opção mais cara (opcional)</button>
+        <div class="ge-alt${e.alt && e.alt.valor > 0 ? '' : ' ge-oculto'}" id="geAltBox"><div class="ge-alt-cab"><b>Outra opção do mesmo dia</b><small>Só para mostrar ao cliente quanto ele economizou na escolha. Não é o valor pago.</small></div>        <div class="eq-campos"><div class="campo"><label>Companhia</label><input type="text" id="geAltCia" list="geCiaLista" value="${esc((e.alt || {}).cia || '')}" placeholder="ex.: JetBlue"></div><div class="campo"><label>Moeda</label><select id="geAltMoeda" data-ordem="natural"><option value="BRL"${(e.alt || {}).moeda !== 'USD' ? ' selected' : ''}>Reais (R$)</option><option value="USD"${(e.alt || {}).moeda === 'USD' ? ' selected' : ''}>Dólar (US$)</option></select></div><div class="campo"><label>Valor da outra opção <span class="fraco">todas as pessoas</span></label><input type="text" inputmode="decimal" data-moeda id="geAltValor" value="${m((e.alt || {}).valor)}" placeholder="0,00"></div><div class="campo"><label>Câmbio <span class="fraco">só se for em dólar</span></label><input type="text" inputmode="decimal" id="geAltCambio" value="${(e.alt || {}).cambio ? String(e.alt.cambio).replace('.', ',') : ''}" placeholder="0,00"></div></div><div id="geAltPrint"></div></div>
+      </section>
+      <section class="ge-bl ge-so-bc"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Quanto custaria em dinheiro</b><small>O menor preço do mesmo voo no dia, com o print. É ele que mostra a economia.</small></div></div>
+        <div class="eq-campos"><div class="campo"><label>Preço em dinheiro <em class="ge-obr">obrigatório</em> <span class="fraco">mesmo voo, classe e bagagem</span></label><input type="text" inputmode="decimal" data-moeda id="geMercado" value="${m(e.mercado)}" placeholder="0,00"></div></div>
+        <div id="gePrintBox"></div>
+      </section>
+      <section class="ge-bl ge-so-b"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Pontos do cliente usados</b><small>Programa e quantidade, como está no extrato.</small></div></div>
+        <div id="gePtsBox"></div>
+      </section>
+      <section class="ge-bl ge-so-c"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Milhas da VEM</b><small>Quantas milhas, quanto custaram e por quanto foram cobradas.</small></div></div>
+        <div class="eq-campos"><div class="campo"><label>Milhas usadas <em class="ge-obr">obrigatório</em></label><input type="text" inputmode="numeric" data-milhar id="geMilhas" value="${e.milhas ? qtdTxt(e.milhas) : ''}" placeholder="0"></div><div class="campo"><label>Custo real do milheiro <span class="fraco" id="geCustoDica"></span></label><input type="text" inputmode="decimal" data-moeda id="geCustoMil" value="${m(e.custoMil)}" placeholder="0,00"></div><div class="campo"><label>Milheiro cobrado</label><input type="text" inputmode="decimal" data-moeda id="geMilheiro" value="${m(e.milheiro)}" placeholder="0,00"></div></div>
+      </section>
+      <section class="ge-bl"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Taxa VEM <span class="fraco" id="geTaxaSub"></span></b><small>Já vem pela regra da VEM. Mude só se combinou outro valor.</small></div></div>
+        <div class="eq-campos"><div class="campo ge-so-a"><label>R$ por pessoa por trecho</label><input type="text" inputmode="decimal" data-moeda id="geTaxaA" value="${m(e.taxaA != null && e.taxaA !== '' ? e.taxaA : rg.taxaA)}"></div>
         <div class="campo ge-so-b"><label id="geTaxaBRot">R$ por trecho</label><input type="text" inputmode="decimal" data-moeda id="geTaxaB" value="${m(e.taxaB != null && e.taxaB !== '' ? e.taxaB : rg.taxaB)}"></div>
         <div class="campo"><label>Valor fechado com o cliente <span class="fraco">se for outro: vale este valor, sem os 30% e sem o mínimo</span></label><input type="text" inputmode="decimal" data-moeda id="geTaxaFechada" value="${m(e.taxaFechada)}" placeholder="vazio: vale a regra da VEM"></div>
         <div class="campo ge-so-bc"><label>% sobre a economia <span class="fraco" id="gePctDica"></span></label><input type="text" inputmode="decimal" id="gePct" value="${e.pct != null && e.pct !== '' ? gePctTxt(e.pct) : ''}" placeholder="${gePctTxt(rg.pct)}"></div>
       </div>
-      <label class="chk ge-so-min" style="margin-top:10px"><input type="checkbox" id="geMinJa"${e.minJaCobrado ? ' checked' : ''}><span>O mínimo desta viagem já foi cobrado em outra emissão (ex.: a ida)</span></label></div>
-      <div class="eq-tit">6 · Taxas de repasse <span class="fraco" style="text-transform:none;letter-spacing:0;font-weight:400">embarque e aeroporto, pelo valor real</span></div>
-      <div class="eq-campos">
-        <div class="campo"><label>Moeda</label><select id="geRepMoeda" data-ordem="natural"><option value="BRL"${e.repMoeda !== 'USD' ? ' selected' : ''}>Reais (R$)</option><option value="USD"${e.repMoeda === 'USD' ? ' selected' : ''}>Dólar (US$)</option></select></div>
-        <div class="campo"><label>Valor cobrado pela companhia</label><input type="text" inputmode="decimal" data-moeda id="geRepValor" value="${m(e.repValor)}" placeholder="16,80"></div>
-        <div class="campo ge-so-usd"><label>Câmbio da fatura</label><input type="text" inputmode="decimal" id="geRepCambio" value="${e.repCambio ? String(e.repCambio).replace('.', ',') : ''}" placeholder="5,4321"></div>
-        <div class="campo ge-so-usd"><label>Ou o valor em reais da fatura</label><input type="text" inputmode="decimal" data-moeda id="geRepReais" value="${e.repMoeda === 'USD' && e.repValor > 0 && e.repCambio > 0 ? m(centavos(e.repValor * e.repCambio)) : ''}" placeholder="90,72"><small class="fraco" style="display:block;margin-top:4px">Preencha um dos dois: o outro se calcula sozinho.</small></div>
-      </div>
-      <label class="chk" style="margin-top:10px"><input type="checkbox" id="geRepCliente"${e.repCliente ? ' checked' : ''}><span>O cliente pagou estas taxas direto à companhia, no cartão dele (não passam pela VEM)</span></label>
-      <div style="display:none"></div>
-      <div class="eq-tit">7 · Recebimento</div>
-      <div class="eq-campos">
-        <div class="campo"><label>Valor já recebido</label><input type="text" inputmode="decimal" data-moeda id="geRecebido" value="${m(e.recebido)}"></div>
-        <div class="campo"><label>Data do último recebimento</label><input type="date" id="geRecebidoEm" value="${esc(e.recebidoEm || '')}"></div>
-      </div>
-      <div id="geCredBox"></div>
-      <div class="eq-tit">Resultado</div>
-      <div id="geRes"></div>
+        <label class="chk ge-so-min" style="margin-top:10px"><input type="checkbox" id="geMinJa"${e.minJaCobrado ? ' checked' : ''}><span>O mínimo desta viagem já foi cobrado em outra emissão (ex.: a ida)</span></label>
+      </section>
+      <section class="ge-bl"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Taxas da companhia</b><small>Embarque e aeroporto, pelo valor real do recibo.</small></div></div>
+        <div class="eq-campos"><div class="campo"><label>Moeda</label><select id="geRepMoeda" data-ordem="natural"><option value="BRL"${e.repMoeda !== 'USD' ? ' selected' : ''}>Reais (R$)</option><option value="USD"${e.repMoeda === 'USD' ? ' selected' : ''}>Dólar (US$)</option></select></div><div class="campo"><label>Valor das taxas</label><input type="text" inputmode="decimal" data-moeda id="geRepValor" value="${m(e.repValor)}" placeholder="0,00"></div><div class="campo ge-so-usd"><label>Câmbio da fatura</label><input type="text" inputmode="decimal" id="geRepCambio" value="${e.repCambio ? String(e.repCambio).replace('.', ',') : ''}" placeholder="0,0000"></div><div class="campo ge-so-usd"><label>Ou o valor em reais da fatura</label><input type="text" inputmode="decimal" data-moeda id="geRepReais" value="${e.repMoeda === 'USD' && e.repValor > 0 && e.repCambio > 0 ? m(centavos(e.repValor * e.repCambio)) : ''}" placeholder="0,00"><small class="fraco" style="display:block;margin-top:4px">Preencha um dos dois: o outro se calcula sozinho.</small></div></div>
+        <label class="chk" style="margin-top:10px"><input type="checkbox" id="geRepCliente"${e.repCliente ? ' checked' : ''}><span>O cliente pagou estas taxas direto à companhia, no cartão dele (não passam pela VEM)</span></label>
+      </section>
+      <section class="ge-bl"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Recebimento</b><small>Quanto o cliente já pagou à VEM.</small></div></div>
+        <div class="eq-campos"><div class="campo"><label>Valor já recebido</label><input type="text" inputmode="decimal" data-moeda id="geRecebido" value="${m(e.recebido)}"></div><div class="campo"><label>Data do último recebimento</label><input type="date" id="geRecebidoEm" value="${esc(e.recebidoEm || '')}"></div></div>
+      </section>
+      <section class="ge-bl"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Resumo</b><small>As contas da emissão. Confira e toque em Salvar.</small></div></div>
+        <div id="geCredBox"></div>
+        <div id="geRes"></div>
+      </section>
     </div></div>
     <footer class="dr-pe"><button type="button" class="bt perigo" id="geF">Fechar</button><span class="esticar"></span>
       ${orig ? `<button type="button" class="bt vermelho-solido" id="geDel"><svg><use href="#i-lixo"/></svg>Excluir</button>` : ''}
       <button type="button" class="bt primario" id="geSalvar"><svg><use href="#i-ok"/></svg>Salvar</button></footer></div>`;
   const $g = s => d.querySelector(s);
+  /* 29/11/2026: abas à esquerda (no celular, 2 por linha): cada assunto num lugar, com "Próximo" no fim de cada um */
+  const ABA = {'Como foi emitida':['Tipo da emissão', 'i-estrela'], 'O voo':['Voo', 'i-aviao'], 'A reserva':['Reserva', 'i-bilhete'], 'Quem viaja':['Passageiros', 'i-usuarios'],
+    'Para a Torre organizar':['Organizar', 'i-calendario'], 'Quanto o cliente pagou à companhia':['Valor pago', 'i-dinheiro'], 'Quanto custaria em dinheiro':['Preço em dinheiro', 'i-dinheiro'],
+    'Pontos do cliente usados':['Pontos do cliente', 'i-carteira'], 'Milhas da VEM':['Milhas da VEM', 'i-carteira'], 'Taxa VEM':['Taxa VEM', 'i-grafico'], 'Taxas da companhia':['Taxas da companhia', 'i-documento'],
+    'Recebimento':['Recebimento', 'i-ok'], 'Resumo':['Resumo', 'i-grafico']};
+  const geVista = $g('#geForm'), geBar = document.createElement('div'), gePilha = document.createElement('div');
+  geBar.className = 'dr-abas gfi-abas ge-abas'; geBar.setAttribute('role', 'tablist'); geBar.setAttribute('aria-label', 'Partes da emissão'); gePilha.className = 'gfi-pilha';
+  /* 29/11/2026: na ordem em que a emissão acontece: tipo, quem viaja, o voo, quanto custou, taxas, o código que sai no fim, a cobrança da VEM e o recebimento */
+  const ORDEM = ['Como foi emitida', 'Quem viaja', 'O voo', 'Quanto custaria em dinheiro', 'Quanto o cliente pagou à companhia', 'Pontos do cliente usados', 'Milhas da VEM', 'Taxas da companhia', 'A reserva', 'Para a Torre organizar', 'Taxa VEM', 'Recebimento', 'Resumo'];
+  const tituloDe = sec => sec.querySelector('.ge-bl-cab b').firstChild.textContent.trim();
+  [...geVista.querySelectorAll(':scope > .ge-bl')].sort((x, y) => ORDEM.indexOf(tituloDe(x)) - ORDEM.indexOf(tituloDe(y))).forEach((sec, i) => {
+    const t = sec.querySelector('.ge-bl-cab b').firstChild.textContent.trim(), a = ABA[t] || [t, 'i-documento'];
+    sec.classList.add('gfi-painel'); sec.setAttribute('role', 'tabpanel'); sec.dataset.i = i; sec.hidden = i > 0; gePilha.appendChild(sec);
+    if (t !== 'Resumo') sec.insertAdjacentHTML('beforeend', '<div class="ge-prox"><button type="button" class="bt primario" data-ge-prox>Próximo<svg><use href="#i-seta-d"/></svg></button></div>');
+    geBar.insertAdjacentHTML('beforeend', `<button type="button" role="tab" data-i="${i}" aria-selected="${i === 0}"><svg aria-hidden="true"><use href="#${a[1]}"/></svg><span>${esc(a[0])}</span><i class="ge-st"></i></button>`);
+  });
+  geVista.prepend(gePilha); geVista.prepend(geBar); geVista.classList.add('fla');
+  const geIr = i => { geBar.querySelectorAll('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.i == i)); gePilha.querySelectorAll('.gfi-painel').forEach(p => p.hidden = p.dataset.i != i); const co = d.querySelector('.dr-corpo'); if (co) co.scrollTop = 0; };
+  geBar.addEventListener('click', ev => { const b = ev.target.closest('[role=tab]'); if (b) geIr(b.dataset.i); });
+  gePilha.addEventListener('click', ev => { if (!ev.target.closest('[data-ge-prox]')) return; const vis = [...geBar.querySelectorAll('[role=tab]:not(.ge-oculto)')], at = vis.findIndex(b => b.getAttribute('aria-selected') === 'true'); if (vis[at + 1]) geIr(vis[at + 1].dataset.i); });
+  gfiIrAba._ir = geIr;
+  $g('#geAltAbrir').onclick = () => { $g('#geAltBox').classList.remove('ge-oculto'); $g('#geAltAbrir').hidden = true; $g('#geAltCia').focus(); };
   if (typeof prvCaixa === 'function') try { prvCaixa($g('#gePrintBox'), 'gestao:' + e.id, 'beforeend'); } catch(_){}
   if (typeof prvCaixa === 'function') try { prvCaixa($g('#geAltPrint'), 'gestao-alt:' + e.id, 'beforeend'); } catch(_){}
   gePtsPintar($g('#gePtsBox'), e, c);
@@ -84720,7 +84742,7 @@ function geEditar(cid, eid){
     Object.assign(e, {data:$g('#geData').value, loc:$g('#geLoc').value.trim().toUpperCase(), trecho:$g('#geTrecho').value.trim(), dataVoo:$g('#geVoo').value,
       horaVoo:$g('#geHora').value, horaChegada:$g('#geChegada').value, cia:$g('#geCia').value.trim(), taxaFechada:moedaNum($g('#geTaxaFechada').value) || 0, repCliente:$g('#geRepCliente').checked, alt:(() => { const v = moedaNum($g('#geAltValor').value) || 0, cb = Number(String($g('#geAltCambio').value).replace(/\./g, '').replace(',', '.')) || 0, ci = $g('#geAltCia').value.trim(), mo = $g('#geAltMoeda').value; return v > 0 || ci ? {cia:ci, moeda:mo, valor:v, cambio:mo === 'USD' ? cb : 0} : null; })(), emissor:$g('#geEmissor').value.trim(), locCia:$g('#geLocCia').value.trim().toUpperCase(), sobreRes:$g('#geSobreRes').value.trim().toUpperCase(), tipoTrecho:$g('#geTipoTrecho').value, viagem:$g('#geViagem').value.trim().replace(/\s+/g, ' '), paxNomes:$g('#gePaxNomes').value.trim(), conexao:$g('#geConexao').value.trim(), conexaoTempo:$g('#geConexaoTempo').value.trim(), duracao:$g('#geDuracao').value.trim(),
       classe:$g('#geClasse').value, pax:Math.max(1, parseInt($g('#gePax').value, 10) || 1), trechos:Math.max(1, parseInt($g('#geTrechos').value, 10) || 1), prog:$g('#geProg').value,
-      mercado:moedaNum($g('#geMercado').value) || 0, pagoCia:moedaNum($g('#gePagoCia').value) || 0,
+      mercado:moedaNum($g('#geMercado').value) || 0, pagoCia:moedaNum($g('#gePagoCia').value) || 0, pagoMoeda:$g('#gePagoMoeda').value, pagoUSD:$g('#gePagoMoeda').value === 'USD' ? (moedaNum($g('#gePagoUSD').value) || 0) : 0, pagoCambio:$g('#gePagoMoeda').value === 'USD' ? (parseFloat(String($g('#gePagoCambio').value || '').replace(/\./g, '').replace(',', '.')) || 0) : 0,
       milhas:qtdNum($g('#geMilhas').value) || 0, custoMil:moedaNum($g('#geCustoMil').value) || 0, milheiro:moedaNum($g('#geMilheiro').value) || 0,
       taxaB:moedaNum($g('#geTaxaB').value), taxaA:moedaNum($g('#geTaxaA').value), pct:pct === '' ? '' : (parseFloat(pct.replace(',', '.')) || 0), ambito:$g('#geAmbito').value, minJaCobrado:$g('#geMinJa').checked,
       produto:$g('#geProduto').value, reservas:Math.max(1, parseInt($g('#geReservas').value, 10) || 1), pts:gePtsLer($g('#gePtsBox')),
@@ -84743,7 +84765,16 @@ function geEditar(cid, eid){
     $g('#geTaxaSub').textContent = t === 'A' ? 'taxa de serviço, nunca abaixo do mínimo da viagem' : t === 'C' ? 'percentual da economia, nunca abaixo do mínimo da viagem' : hot ? 'o maior entre os dois' : 'o maior entre os dois, nunca abaixo do mínimo da viagem';
     d.querySelectorAll('.ge-so-usd').forEach(x => x.classList.toggle('ge-oculto', $g('#geRepMoeda').value !== 'USD'));
     /* numeração das partes sem pular número quando uma some */
-    let k = 0; d.querySelectorAll('#geForm .eq-tit').forEach(ti => { if (ti.closest('.ge-oculto')) return; const tn = ti.firstChild; if (tn && tn.nodeType === 3 && /^\s*\d+\s*·/.test(tn.nodeValue)) tn.nodeValue = tn.nodeValue.replace(/^\s*\d+/, String(++k)); });
+    let k = 0; d.querySelectorAll('#geForm .ge-bl').forEach(sec => { const b = d.querySelector(`#geForm .ge-abas [data-i="${sec.dataset.i}"]`), fora = sec.classList.contains('ge-oculto'); if (b) b.classList.toggle('ge-oculto', fora); if (!fora) sec.querySelector('.ge-n').textContent = ++k; });
+    const usd = $g('#gePagoMoeda').value === 'USD';
+    d.querySelectorAll('.ge-so-pagousd').forEach(x => x.classList.toggle('ge-oculto', !usd)); d.querySelectorAll('.ge-so-pagobrl').forEach(x => x.classList.toggle('ge-oculto', usd));
+    /* bolinha em cada aba: vermelha se falta algo obrigatório, verde se já tem algo preenchido */
+    d.querySelectorAll('#geForm .ge-bl').forEach(sec => { const b = d.querySelector(`#geForm .ge-abas [data-i="${sec.dataset.i}"] .ge-st`); if (!b) return;
+      const obr = [...sec.querySelectorAll('.campo')].filter(c => !c.closest('.ge-oculto') && c.querySelector('.ge-obr') && !c.querySelector('.ge-obr').closest('.ge-oculto'));
+      let falta = obr.some(c => { const i = c.querySelector('input, select'); return i && !String(i.value || '').trim(); });
+      if (sec.querySelector('#gePtsBox') && !(Array.isArray(e.pts) && e.pts.some(x => x.prog && geN(x.qtd) > 0))) falta = true;
+      const tem = [...sec.querySelectorAll('input[type=text], input[type=date], input[type=time], input:not([type])')].some(i => String(i.value || '').trim());
+      b.className = 'ge-st' + (sec.querySelector('#geRes') ? '' : falta ? ' falta' : tem ? ' ok' : ''); });
   };
   const pintar = () => {
     ler(); mostrar();
@@ -84787,7 +84818,13 @@ function geEditar(cid, eid){
   /* Câmbio e valor em reais da fatura andam juntos: quem digita um, recebe o
      outro calculado (valor em US$ × câmbio = reais; reais ÷ US$ = câmbio). */
   d.querySelector('#geForm').addEventListener('input', ev => {
-    const id = ev.target && ev.target.id; if (!['geRepCambio', 'geRepReais', 'geRepValor'].includes(id)) return;
+    const id = ev.target && ev.target.id;
+    if (['gePagoUSD', 'gePagoCambio', 'gePagoCia'].includes(id) && $g('#gePagoMoeda').value === 'USD'){
+      const u = moedaNum($g('#gePagoUSD').value) || 0, cb = parseFloat(String($g('#gePagoCambio').value || '').replace(/\./g, '').replace(',', '.')) || 0, r = moedaNum($g('#gePagoCia').value) || 0;
+      if (id === 'gePagoCia'){ if (u > 0 && r > 0) $g('#gePagoCambio').value = (Math.round(r / u * 10000) / 10000).toFixed(4).replace('.', ','); }
+      else if (u > 0 && cb > 0) $g('#gePagoCia').value = moedaTxt(centavos(u * cb));
+      return; }
+    if (!['geRepCambio', 'geRepReais', 'geRepValor'].includes(id)) return;
     const usd = moedaNum($g('#geRepValor').value) || 0;
     const cam = parseFloat(String($g('#geRepCambio').value || '').replace(/\./g, '').replace(',', '.')) || 0;
     const brl = moedaNum($g('#geRepReais').value) || 0;
@@ -84823,7 +84860,8 @@ function geEditar(cid, eid){
     if (e.tipo === 'B' && !(Array.isArray(e.pts) && e.pts.some(x => x.prog && geN(x.qtd) > 0))) faltam.push({sel:'#gePtsBox [data-pt="qtd"]', msg:'Não salvou: informe o programa e quantas milhas (ou pontos) do cliente foram usadas, em "Pontos do cliente usados".'});
     if (e.tipo === 'B' && !(e.mercado > 0)) faltam.push({sel:'#geMercado', msg:'Não salvou: falta o preço em dinheiro do mesmo voo (com o print). Ele mostra ao cliente quanto economizou.'});
     if (e.tipo === 'C' && !(e.mercado > 0)) faltam.push({sel:'#geMercado', msg:'Não salvou: falta o preço em dinheiro (com o print). Ele decide a economia e a comissão.'});
-    if (e.tipo === 'A' && !(e.pagoCia > 0)) faltam.push({sel:'#gePagoCia', msg:'Informe quanto o cliente pagou à companhia.'});
+    if (e.tipo === 'A' && e.pagoMoeda === 'USD' && !(e.pagoUSD > 0)) faltam.push({sel:'#gePagoUSD', msg:'Não salvou: informe o valor em dólar do recibo, na aba "Valor pago".'});
+    if (e.tipo === 'A' && !(e.pagoCia > 0)) faltam.push({sel:'#gePagoCia', msg:e.pagoMoeda === 'USD' ? 'Não salvou: informe o câmbio da fatura (ou o valor em reais da fatura), na aba "Valor pago".' : 'Não salvou: informe quanto o cliente pagou à companhia, na aba "Valor pago".'});
     if (!e.alt) delete e.alt;
     if (e.tipo === 'A' && e.alt && e.alt.valor > 0 && e.alt.moeda === 'USD' && !(e.alt.cambio > 0)) faltam.push({sel:'#geAltCambio', msg:'Não salvou: informe o câmbio da melhor alternativa em dólar.'});
     if (e.repMoeda === 'USD' && e.repValor > 0 && !(e.repCambio > 0)) faltam.push({sel:'#geRepCambio', msg:'Informe o câmbio da fatura para converter as taxas.'});
