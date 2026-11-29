@@ -88993,6 +88993,11 @@ function gpvDados(c, v){
     const curta = x => String(x || '').replace(/\s*\([A-Z]{3}\)\s*/, '').replace(/^Cidade d[oae]s?\s+/i, '').trim();
     const paradas = e.conexao ? '1 parada · ' + curta(e.conexao) : cs.length > 2 ? `1 parada · ${curta(gpvAero(cs[1]).cidade)}` : nVoos > 1 ? (nVoos - 1 === 1 ? '1 conexão' : `${nVoos - 1} conexões`) : 'Voo direto';
     const cod = (typeof VG_CIA !== 'undefined' && VG_CIA[e.cia]) || ((voosTxt.match(/\b([A-Z0-9]{2})\s?\d/) || [])[1]) || '';
+    /* 28/11/2026: um trecho com conexão tem um assento por voo: "GRU → PTY" e "PTY → MIA" */
+    const cxCod = (String(e.conexao || '').match(/\(([A-Z]{3})\)/) || [])[1] || '';
+    const pontos = cs.length > 2 ? cs : e.conexao ? [cs[0], cxCod || curta(e.conexao), cs[cs.length - 1]] : null;
+    const vList = voosTxt ? voosTxt.split('+').map(x => x.trim()).filter(Boolean) : [];
+    const segs = pontos ? pontos.slice(1).map((b, k) => `${pontos[k]} → ${b}`) : vList.length > 1 ? vList : [];
     const tipo = trechoTipo(e, ems);
     const pe = paxDe(e), subconj = pe.length && pe.length < todosPax.length;
     /* volta sem os nomes, com outra volta que tem nomes (a da filha): vão os que não estão na outra */
@@ -89011,7 +89016,7 @@ function gpvDados(c, v){
     return {k:'t' + i, rot, rotDa, rotMin:tipo === 'volta' ? 'volta' : tipo === 'interno' ? 'interno' : 'ida', de, para, partida:zp.ms, chegada,
       chegaDia:gpvDiaCurto(chegada, para.tz) !== gpvDiaCurto(zp.ms, de.tz) ? gpvDiaCurto(chegada, para.tz) : '', dur, paradas,
       voos:voosTxt || (e.cia || ''), cia:e.cia || (CK_CIA[cod] || {}).n || (typeof VG_CIA !== 'undefined' ? Object.keys(VG_CIA).find(k => VG_CIA[k] === cod) : '') || '', ciaCod:cod, ckH:typeof acpCheckinHoras === 'function' ? acpCheckinHoras(e.cia) : 24,
-      site:(CK_CIA[cod] || {}).ck || (CK_CIA[cod] || {}).site || '', loc:e.loc || '', cabine:e.classe || '',
+      site:(CK_CIA[cod] || {}).ck || (CK_CIA[cod] || {}).site || '', loc:e.loc || '', cabine:e.classe || '', segs,
       paxIdx:pe.length ? pe.map(n => todosPax.findIndex(x => mesmo(x, n))).filter(x => x >= 0) : idxSem};
   });
   const locs = [...new Set(ems.map(e => String(e.loc || '').trim()).filter(Boolean))];
@@ -89022,7 +89027,9 @@ function gpvDados(c, v){
   const cab = [...new Set(legs.map(g => g.cabine).filter(Boolean))];
   return {primeiro, primeiroCurto:primeiro, zap:vgZapNum(), ref, loc:locs.length ? locs : [''], emitida:emit ? Date.parse(emit + 'T12:00:00-03:00') : Date.now(),
     doc:intl ? 'Passaporte válido.\nMuitos países pedem 6 meses de validade a partir da chegada; e\nAlguns pedem visto: confira as regras do destino.' : 'RG, CNH ou passaporte válidos, com o nome igual ao da passagem.',
-    bag:'', intl, cabine:cab.length === 1 ? cab[0] : (cab[0] || 'Econômica'), feito:dataBR(hojeISO()), pax, legs, assentos:{}, pdf:null,
+    bag:'', intl, cabine:cab.length === 1 ? cab[0] : (cab[0] || 'Econômica'), feito:dataBR(hojeISO()), pax, legs,
+    /* 28/11/2026: assentos lançados na Torre (Voos e nomes), por pessoa e por voo ("2A/3C"); o cliente vê no passe */
+    assentos:Object.fromEntries(ems.map((e, i) => ['t' + i, todosPax.map(n => (e.assentos || {})[gpvChavePax(n)] || '')]).filter(([k, a]) => a.some(Boolean))), pdf:null,
     extras:VG_EXTRAS.map(x => ({olho:x.olho, t:x.t, s:x.s, ic:x.ic, imgs:x.imgs, creds:x.imgs.map(() => ''), msg:`Olá! Quero saber de ${x.pede} para a viagem ${ref}.`})),
     ecoHtml:gpvEcoHtml(c, v)};
 }
@@ -89049,6 +89056,41 @@ function gpvEcoHtml(c, v){
 /* o modelo das cotações, com os nomes de cada trecho (Ida, Trecho interno, Volta · Bia),
    a classe de cada trecho e só os passageiros daquele trecho */
 let _gpvTpl = null;
+const GPV_ASS_JS = `
+    /* 28/11/2026: assento por voo num trecho com conexão ("2A/3C"); igual nos dois voos fica um só */
+    function assPartes(a){ return String(a || '').split('/').filter(Boolean); }
+    function assDif(p){ return p.length > 1 && p.some(function(x){ return x !== p[0]; }); }
+    function assMulti(g){ return !!(g.segs && g.segs.length > 1); }
+    function assCod(g, a){ var p = assPartes(a); return assDif(p) ? '<b class="ass-cod ass-duo">' + p.map(esc).join('<br>') + '</b>' : '<b class="ass-cod">' + esc(p[0] || a) + '</b>'; }
+    function assTxt(g, a){ if (!a) return 'Assento a definir'; var p = assPartes(a);
+      if (assDif(p)) return 'Assentos ' + p.map(function(x, k){ return esc(x) + (g.segs && g.segs[k] ? ' <i class="ass-seg">' + esc(g.segs[k]) + '</i>' : ''); }).join(' · ');
+      return 'Assento ' + esc(p[0]) + (assMulti(g) ? ' <i class="ass-seg">nos ' + g.segs.length + ' voos</i>' : ''); }
+    function assEd(g, i, a, p){ var nm = esc(p.nome);
+      if (!assMulti(g)) return '<form class="ass-ed" data-ass-ed="' + i + '" hidden><input type="text" maxlength="4" autocomplete="off" placeholder="Ex.: 14C" value="' + esc(a) + '" aria-label="Assento de ' + nm + '"><button type="submit">Salvar</button></form>';
+      var pt = assPartes(a);
+      return '<form class="ass-ed ass-ed-multi" data-ass-ed="' + i + '" hidden>' + g.segs.map(function(sg, k){ return '<label><small>' + esc(sg) + '</small><input type="text" maxlength="4" autocomplete="off" placeholder="Ex.: 14C" value="' + esc(pt[k] || pt[0] || '') + '" aria-label="Assento de ' + nm + ', voo ' + esc(sg) + '"></label>'; }).join('') + '<button type="submit">Salvar</button></form>'; }
+    /* 28/11/2026: sobrenome para o check-in (como a companhia pede: maiúsculas, sem acento), com Copiar */
+    function sobreHTML(g){ var ix = g.paxIdx && g.paxIdx.length ? g.paxIdx : V.pax.map(function(_, k){ return k; }), vs = [];
+      ix.forEach(function(k){ var p = V.pax[k]; if (!p) return; var w = String(p.nome || '').trim().split(/\\s+/); if (w.length < 2) return; var sn = w[w.length - 1].normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase(); if (vs.indexOf(sn) < 0) vs.push(sn); });
+      return vs.map(function(sn){ return '<div class="p-loc p-sob"><div><small>Sobrenome</small><span class="cod">' + esc(sn) + '</span></div><button type="button" data-copiar="' + esc(sn) + '">' + ic('copiar') + 'Copiar</button></div>'; }).join(''); }
+    function assLer(f){ var vs = [].slice.call(f.querySelectorAll('input')).map(function(x){ return x.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 4); });
+      if (vs.length > 1 && !vs.some(Boolean)) return ''; if (vs.length > 1 && vs.every(function(x){ return x === vs[0]; })) return vs[0];
+      return vs.length > 1 ? vs.map(function(x){ return x || '?'; }).join('/') : vs[0]; }
+    `;
+const GPV_ASS_CSS = `.sj-sub .sj-l{ display:block; }
+@media (min-width:700px){ .sj-sub{ max-width:none !important; } .sj-sub .sj-l{ white-space:nowrap; } }
+@media (max-width:699px){ .sj-sub .sj-m{ display:block; } }
+.p-sob{ margin-top:10px; flex-wrap:nowrap !important; }
+.p-sob > div{ min-width:0; }
+.p-sob .cod{ display:block; font-size:21px !important; letter-spacing:.06em !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.p-sob button{ flex:0 0 auto; margin-top:0 !important; }
+.assento .ass-duo{ font-size:12.5px; line-height:1.2; text-align:center; }
+.assento:has(.ass-duo) svg{ display:none; }
+.ass-seg{ font-style:normal; opacity:.75; font-size:.92em; }
+.ass-ed-multi{ flex-wrap:wrap; align-items:flex-end; }
+.ass-ed-multi label{ flex:1 1 110px; display:grid; gap:5px; min-width:0; }
+.ass-ed-multi label small{ font:700 10.5px/1 var(--sans); letter-spacing:.12em; text-transform:uppercase; color:#E6BE62; }
+.ass-ed-multi button{ flex:0 0 auto; }`;
 const GPV_ABAS_CSS = `.abas{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; width:100%; padding:0; background:none; border:0; border-radius:0; margin:36px 0 16px; }
 .abas button{ display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; text-align:left; padding:13px 16px 14px; border-radius:18px; background:var(--card); border:1px solid var(--line); color:var(--ink); box-shadow:0 1px 0 rgba(255,255,255,.6) inset, 0 8px 22px -18px rgba(14,21,48,.45); transition:transform .2s, box-shadow .2s, background .2s; -webkit-tap-highlight-color:transparent; }
 .abas button:active{ transform:scale(.98); }
@@ -89065,11 +89107,22 @@ function gpvModelo(){
   const troca = (a, b) => { if (!t.includes(a)) throw new Error('O modelo do Passe mudou: ' + a.slice(0, 40)); t = t.split(a).join(b); };
   /* 28/11/2026: abas dos trechos em cartões (tipo, siglas e dia), 2 por linha no celular */
   troca("(g.k === 'volta' ? 'Volta' : 'Ida') + ' · ' + esc(diaCurto(g.partida, g.de.tz))", "'<small>' + esc(g.rot || (g.k === 'volta' ? 'Volta' : 'Ida')) + '</small><b>' + esc(g.de.iata) + '<i>→</i>' + esc(g.para.iata) + '</b><span>' + esc(diaCurto(g.partida, g.de.tz)) + '</span>'");
-  troca(".passe{ position:relative;", GPV_ABAS_CSS + "\n.pax > span > b{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.passe{ position:relative;");
+  troca("function assento(g, i){", GPV_ASS_JS + "function assento(g, i){");
+  troca("(a ? '<b class=\"ass-cod\">' + esc(a) + '</b>' : '')", "(a ? assCod(g, a) : '')");
+  troca("(a ? 'Assento ' + esc(a) : 'Assento a definir')", "assTxt(g, a)");
+  troca("'<form class=\"ass-ed\" data-ass-ed=\"' + i + '\" hidden><input type=\"text\" maxlength=\"4\" autocomplete=\"off\" placeholder=\"Ex.: 14C\" value=\"' + esc(a) + '\" aria-label=\"Assento de ' + esc(p.nome) + '\"><button type=\"submit\">Salvar</button></form>'", "assEd(g, i, a, p)");
+  troca("v = f.querySelector('input').value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 4)", "v = assLer(f)");
+  troca("+ '<div class=\"p-docs\">'", "+ sobreHTML(g) + '<div class=\"p-docs\">'");
+  /* 28/11/2026: "Sua jornada": 2 linhas no computador, 4 no celular */
+  troca('<p class="sec-sub centro revela">A página sabe em que momento da viagem você está. O próximo passo aparece aqui, e o que já passou se marca sozinho.</p>',
+    '<p class="sec-sub centro revela sj-sub"><span class="sj-l">A página sabe em que momento <span class="sj-m">da viagem você está.</span></span> <span class="sj-l">O próximo passo aparece aqui, <span class="sj-m">e o que já passou se marca sozinho.</span></span></p>');
+  troca("avisar(v ? 'Assento ' + v + ' guardado.' : 'Assento apagado.')", "avisar(v ? (v.indexOf('/') >= 0 ? 'Assentos ' + v.split('/').join(' e ') + ' guardados.' : 'Assento ' + v + ' guardado.') : 'Assento apagado.')");
+  troca(".passe{ position:relative;", GPV_ASS_CSS + "\n.passe{ position:relative;");
+  troca(".passe{ position:relative;", GPV_ABAS_CSS + "\n.pax > span:not(.assento) > b{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.passe{ position:relative;");
   /* 28/11/2026: nome completo quando cabe numa linha (computador); no celular tira os sobrenomes do meio até caber ("Carla Mirela da Silva Miler Gonçales" → "Carla Gonçales") */
   troca("</body>", "<script>(function(){ var P = /^(da|de|do|das|dos|e)$/i;" +
     "function cands(n){ var w = n.split(/\\s+/), out = [n], meio = w.slice(1, -1); while (meio.length){ meio.pop(); while (meio.length && P.test(meio[meio.length - 1])) meio.pop(); out.push([w[0]].concat(meio, [w[w.length - 1]]).join(' ')); } return out; }" +
-    "/* abreviado = primeiro nome + o sobrenome MENOR (empate: o que vem depois); com 4 palavras ou mais, as 2 primeiras são o nome */function curto(n){ var w = n.split(/\\s+/); if (w.length < 3) return n; var s = w.slice(w.length >= 4 ? 2 : 1).filter(function(x){ return !P.test(x); }); if (!s.length) return n; var m = s[0]; s.forEach(function(x){ if (x.length <= m.length) m = x; }); return w[0] + ' ' + m; }function caber(){ document.querySelectorAll('.pax > span > b').forEach(function(b){ var n = b.getAttribute('data-nome') || b.textContent; b.setAttribute('data-nome', n); b.title = n; var c = cands(n).concat([curto(n)]); if (innerWidth < 600) c = [curto(n)]; for (var i = 0; i < c.length; i++){ b.textContent = c[i]; if (b.scrollWidth <= b.clientWidth + 1) break; } }); }" +
+    "/* abreviado = primeiro nome + o sobrenome MENOR (empate: o que vem depois); com 4 palavras ou mais, as 2 primeiras são o nome */function curto(n){ var w = n.split(/\\s+/); if (w.length < 3) return n; var s = w.slice(w.length >= 4 ? 2 : 1).filter(function(x){ return !P.test(x); }); if (!s.length) return n; var m = s[0]; s.forEach(function(x){ if (x.length <= m.length) m = x; }); return w[0] + ' ' + m; }function caber(){ document.querySelectorAll('.pax > span:not(.assento) > b').forEach(function(b){ var n = b.getAttribute('data-nome') || b.textContent; b.setAttribute('data-nome', n); b.title = n; var c = cands(n).concat([curto(n)]); if (innerWidth < 600) c = [curto(n)]; for (var i = 0; i < c.length; i++){ b.textContent = c[i]; if (b.scrollWidth <= b.clientWidth + 1) break; } }); }" +
     "var t; new MutationObserver(function(){ clearTimeout(t); t = setTimeout(caber, 30); }).observe(document.body, {childList:true, subtree:true}); addEventListener('resize', function(){ clearTimeout(t); t = setTimeout(caber, 60); }); if (document.fonts) document.fonts.ready.then(caber); caber(); })();<\/script></body>");
   troca("(g.k === 'volta' ? 'Volta' : 'Ida')", "(g.rot || (g.k === 'volta' ? 'Volta' : 'Ida'))");
   troca("(g.k === 'volta' ? 'da volta' : 'da ida')", "(g.rotDa || (g.k === 'volta' ? 'da volta' : 'da ida'))");
@@ -89203,6 +89256,9 @@ async function gpvPublicar(cid, chave, repintar){
 .gpvc-solta small{ color:var(--grafite); font-size:calc(12.5px * var(--esc)); }
 .gpvc-lidos{ font-size:calc(12.5px * var(--esc)); color:var(--grafite); display:grid; gap:4px; }
 .gpvc-lidos .ok{ color:var(--jade); }
+.gpvc-ass{ display:grid; gap:6px; padding-top:8px; border-top:1px dashed var(--linha); }
+.gpvc-ass > small{ font-weight:700; font-size:calc(12px * var(--esc)); color:var(--giz); }
+.gpvc-ass > small i{ font-style:normal; font-weight:500; color:var(--grafite); margin-left:6px; }
 .gpvc-tr{ border:1px solid var(--linha); border-radius:14px; padding:12px 14px; background:var(--sup-2); display:grid; gap:10px; }
 .gpvc-tr header{ display:flex; flex-wrap:wrap; gap:6px 10px; align-items:baseline; }
 .gpvc-tr header b{ font-size:calc(14.5px * var(--esc)); }
@@ -89292,6 +89348,7 @@ function gpvCompletar(cid, chave){
   let d = document.getElementById('dlgGpvComp');
   if (!d){ d = document.createElement('dialog'); d.id = 'dlgGpvComp'; document.body.appendChild(d); }
   const rascunho = {}; v.ems.forEach(e => rascunho[e.id] = {trecho:e.trecho || '', horaVoo:e.horaVoo || '', horaChegada:e.horaChegada || '', duracao:e.duracao || '', loc:e.loc || '', conexao:e.conexao || ''});
+  const assRas = {}; v.ems.forEach(e => assRas[e.id] = Object.assign({}, e.assentos || {}));
   const lidos = {};
   /* 28/11/2026: nomes completos dos passageiros (como no passaporte), trocados em todas as emissões da viagem */
   const paxLista = []; v.ems.forEach(e => gcardPassageiros(c, e).forEach(n => { const i = paxLista.findIndex(x => nomeMesmo(x, n)); if (i < 0) paxLista.push(n); else if (n.split(/\s+/).length > paxLista[i].split(/\s+/).length) paxLista[i] = n; }));
@@ -89309,7 +89366,10 @@ function gpvCompletar(cid, chave){
       const cp = (k, rot, tipo, ph, dica) => `<div class="campo${f.includes(k) ? ' falta' : ''}${L[k] ? ' lido' : ''}"><label>${rot}${dica ? ` <small>${dica}</small>` : ''}</label><input type="${tipo === 'time' ? 'text' : tipo}"${tipo === 'time' ? ' inputmode="numeric" maxlength="5" autocomplete="off" data-hora="1"' : ''} data-e="${esc(e.id)}" data-k="${k}" value="${esc(r[k])}"${tipo === 'time' ? ' placeholder="ex.: 21:40"' : ph ? ` placeholder="${esc(ph)}"` : ''}></div>`;
       return `<div class="gpvc-tr"><header><b>${esc(String(r.trecho).split(',')[0] || 'Trecho')}</b><small>${gcDataTxt(e.dataVoo)}${e.cia ? ' · ' + esc(e.cia) : ''}${f.length ? '' : ' · completo'}</small></header>
         <div class="gpvc-campos">${cp('horaVoo', 'Hora do voo', 'time', '', 'hora local da saída')}${cp('horaChegada', 'Hora de chegada', 'time', '', 'hora local')}${cp('duracao', 'Duração total', 'text', 'ex.: 8h40', 'opcional')}${cp('loc', 'Localizador', 'text', 'ex.: 2PT3KQ', '')}${cp('conexao', 'Conexão em', 'text', 'ex.: Bogotá (BOG)', 'se tiver')}</div>
-        ${f.includes('trecho') ? `<div class="gpvc-campos">${cp('trecho', 'Trecho com as siglas', 'text', 'Nova York (JFK) → São Paulo (GRU), AV 211')}</div>` : ''}</div>`; }).join('');
+        ${f.includes('trecho') ? `<div class="gpvc-campos">${cp('trecho', 'Trecho com as siglas', 'text', 'Nova York (JFK) → São Paulo (GRU), AV 211')}</div>` : ''}
+        ${(() => { const ps = gcardPassageiros(c, e); if (!ps.length) return ''; const x = Object.assign({}, e, r), cs = gpvCodigos(x), cx = (String(x.conexao || '').match(/\(([A-Z]{3})\)/) || [])[1] || '';
+          const dois = cs.length > 2 || !!x.conexao || String(x.trecho || '').split(',').slice(1).join(',').split('+').length > 1;
+          return `<div class="gpvc-ass"><small>Assentos${dois ? ` <i>com conexão: um por voo, ex.: 2A/3C${cs.length >= 2 && (cs.length > 2 || cx) ? ` (${cs[0]} → ${cs.length > 2 ? cs[1] : cx} / ${cs.length > 2 ? cs[1] : cx} → ${cs[cs.length - 1]})` : ''}; igual nos dois, só 2A</i>` : ''}</small><div class="gpvc-campos">${ps.map(n => `<div class="campo"><label>${esc(n.split(/\s+/)[0])}</label><input type="text" maxlength="9" autocomplete="off" data-ass-e="${esc(e.id)}" data-ass-p="${esc(gpvChavePax(n))}" value="${esc(assRas[e.id][gpvChavePax(n)] || '')}" placeholder="${dois ? 'ex.: 2A/3C' : 'ex.: 14C'}"></div>`).join('')}</div></div>`; })()}</div>`; }).join('');
     const pend = v.ems.reduce((s, e) => s + faltaDe(e, rascunho[e.id]).length, 0);
     d.innerHTML = `<div class="gc-cab"><h3>Completar os voos da Página da Viagem</h3><p>${esc(v.nome)} · ${v.ems.length} trechos · ${pend ? `<b style="color:var(--rubi, #b3261e)">${pend} ${pend === 1 ? 'informação faltando' : 'informações faltando'}</b>` : '<b style="color:var(--jade)">tudo completo</b>'}</p></div>
       <div class="gc-corpo">
@@ -89341,6 +89401,7 @@ function gpvCompletar(cid, chave){
     d.querySelectorAll('input[data-k]:not([data-hora])').forEach(i => i.addEventListener('change', atualizar));
     d.querySelectorAll('input[data-k]').forEach(i => i.addEventListener('input', atualizar));
     d.querySelectorAll('input[data-nome]').forEach(i => i.addEventListener('input', () => { nomesNovos[+i.dataset.nome] = i.value.trim(); }));
+    d.querySelectorAll('input[data-ass-e]').forEach(i => i.addEventListener('input', () => { const v = i.value.toUpperCase().replace(/[^0-9A-Z/]/g, '').replace(/\/+/g, '/'); const p = v.split('/').filter(Boolean); assRas[i.dataset.assE][i.dataset.assP] = p.length > 1 && p.every(x => x === p[0]) ? p[0] : p.join('/'); }));
     const cn = d.querySelector('[data-colar-nomes]'); if (cn) cn.addEventListener('input', () => colarNomes(cn.value));
     const solta = d.querySelector('[data-solta]'), arq = d.querySelector('[data-arq]');
     solta.addEventListener('dragover', ev => { ev.preventDefault(); solta.classList.add('sobre'); });
@@ -89372,13 +89433,14 @@ function gpvCompletar(cid, chave){
   const salvar = () => {
     const troca = paxLista.map((n, i) => [n, nomeTitulo(nomesNovos[i] || n)]).filter(([a, b]) => a !== b);
     acpMudar(cid, (pega, l2, cc) => { geDoCliente(cc).forEach(e => { const r = rascunho[e.id]; if (!r) return; Object.entries(r).forEach(([k, val]) => { if ((e[k] || '') !== val) e[k] = val; });
+      { const a = Object.fromEntries(Object.entries(assRas[e.id] || {}).filter(([, x]) => x)); if (JSON.stringify(a) !== JSON.stringify(e.assentos || {})){ if (Object.keys(a).length) e.assentos = a; else delete e.assentos; } }
       if (troca.length && e.paxNomes){ const ns = String(e.paxNomes).split(',').map(x => x.trim()).filter(Boolean).map(n => { const ex = gcardPassageiros(cc, {paxNomes:n})[0] || n, i = paxLista.findIndex(x => x === ex || nomeMesmo(x, ex)); const t = i >= 0 ? troca.find(([a]) => a === paxLista[i]) : null; return t ? t[1] : n; }); const nv = ns.join(', '); if (nv !== e.paxNomes) e.paxNomes = nv; } }); });
     avisar('Voos atualizados.', 'ok');
     const b = document.getElementById('acpBox'); if (b) acpPintar(b, cid);
   };
   d.onpaste = ev => {
     const fs = [...(ev.clipboardData && ev.clipboardData.files || [])], t = ev.clipboardData && ev.clipboardData.getData('text');
-    if (ev.target && ev.target.matches && ev.target.matches('input[data-k], input[data-nome], textarea[data-colar-nomes]') && !fs.length) return;   /* colando num campo: cola normal */
+    if (ev.target && ev.target.matches && ev.target.matches('input[data-k], input[data-nome], input[data-ass-e], textarea[data-colar-nomes]') && !fs.length) return;   /* colando num campo: cola normal */
     ev.preventDefault(); ler(fs, t);
   };
   pintar('');
@@ -89456,6 +89518,7 @@ function nomeMesmo(a, b){
   const A = P(a), B = P(b); if (!A.length || !B.length || A[0] !== B[0]) return false;
   const [cu, lo] = A.length <= B.length ? [A, B] : [B, A]; return cu.every(w => lo.includes(w));
 }
+function gpvChavePax(n){ return semAcento(String(n || '').trim().split(/\s+/)[0].toLowerCase()); }
 function nomeTitulo(n){ return String(n || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, l) => a + l.toUpperCase()).replace(/\b(Da|De|Do|Das|Dos|E)\b(?=\s)/g, w => w.toLowerCase()); }
 function gpvNovoId(n){ const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', u = crypto.getRandomValues(new Uint8Array(n)); return [...u].map(x => A[x % A.length]).join(''); }
 async function gpvLinkTorre(c, v){
