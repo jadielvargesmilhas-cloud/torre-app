@@ -86265,7 +86265,8 @@ function acpPintar(box, cid){
     if (it.etapa === 'depoimento'){ const n = acpNotaDe(c, it); desc = n == null ? 'Aguardando a nota do Pós-viagem.' : n >= 9 ? `Nota ${n}: pedir depoimento e indicação.` : `Nota ${n}: perguntar o que melhorar. Não pedir indicação.`; }
     if (it.etapa === 'ocorrencia') desc = esc([it.tipoOc, it.obs].filter(Boolean).join(' · '));
     const texto = acpSemZap(it) ? '' : acpTexto(c, it);
-    const zap = texto ? (z ? `<a class="bt p fantasma" data-acp="zap" href="https://wa.me/${z}?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener"><svg><use href="#i-link"/></svg>Enviar pelo WhatsApp</a>` : `<span class="fraco">Sem WhatsApp na ficha</span>`) : '';
+    /* 29/11/2026: sem o WhatsApp na ficha, o botão abre o WhatsApp para escolher o contato (a mensagem vai pronta) */
+    const zap = texto ? `<a class="bt p fantasma" data-acp="zap" href="https://wa.me/${z || ''}?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener"${z ? '' : ' title="Sem o WhatsApp na ficha: o WhatsApp abre para você escolher o contato"'}><svg><use href="#i-link"/></svg>Enviar pelo WhatsApp</a>` : '';
     const bts = it.etapa === 'ocorrencia' ? '' : st === 'feito' || st === 'pulado'
       ? `<button type="button" class="bt p fantasma" data-acp="desfazer">Voltar para pendente</button>`
       : it.etapa === 'vigilia'
@@ -89731,6 +89732,35 @@ function prepAbrir(){
   html = html.replace('<head>', '<head><script>window.PR_CFG = ' + JSON.stringify({token:window.__PREP, url:CONTA_SERVIDOR.url, chave:CONTA_SERVIDOR.chave}) + ';<\/script>');
   document.open(); document.write(html); document.close();
 }
+</script>
+<script id="prep2-js">
+/* 29/11/2026: na etapa Preparação, o link "Prepare a sua viagem" à vista: Copiar a mensagem e Ver a página */
+(function(){
+  if (typeof acpPintar !== 'function') return;
+  const st = document.createElement('style'); st.textContent = '.prep-bts{ display:flex; flex-wrap:wrap; gap:8px; } .prep-bts > *{ white-space:nowrap; }'; document.head.appendChild(st);
+  const _p = acpPintar;
+  acpPintar = function(box, cid){
+    const r = _p.apply(this, arguments);
+    try {
+      const c = gcDB().find(x => x.id === cid); if (!c || !box) return r;
+      box.querySelectorAll('.acp-et[data-etapa="preparo"]').forEach(li => {
+        if (li.querySelector('[data-prep-link]')) return;
+        const it = acpItens(c).find(x => x.id === li.dataset.id || x.chave === li.dataset.chave) || acpItens(c).find(x => x.etapa === 'preparo'); if (!it) return;
+        const link = prepLink(c, it.chave), alvo = li.querySelector('.acp-desc') || li.querySelector('.acp-obs') || li.lastElementChild;   /* logo abaixo do título, à vista */
+        alvo.insertAdjacentHTML('beforebegin', `<div class="av-box" data-prep-link style="margin:10px 0"><h5>Link para o cliente marcar a lista</h5>
+          <p class="av-escada" style="margin:0 0 8px">O cliente marca o que já tem e o que falta; a resposta entra aqui sozinha.</p>
+          <div class="prep-bts"><button type="button" class="bt p fantasma" data-prep-copiar><svg><use href="#i-copiar"/></svg>Copiar a mensagem com o link</button>
+          <a class="bt p fantasma" href="${esc(link)}" target="_blank" rel="noopener"><svg><use href="#i-link"/></svg>Ver a página</a></div></div>`);
+        li.querySelector('[data-prep-copiar]').onclick = async () => {
+          const t = acpTexto(c, it);
+          try { await navigator.clipboard.writeText(t); } catch(_){ const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch(__){} ta.remove(); }
+          avisar('Mensagem com o link copiada. Cole na conversa do cliente.', 'ok');
+        };
+      });
+    } catch(_){}
+    return r;
+  };
+})();
 </script>
 <script id="passe-js">
 /* ── Página da Viagem sem a chave do GitHub (28/11/2026) ──────────────────────────
