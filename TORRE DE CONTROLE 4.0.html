@@ -86836,6 +86836,22 @@ function provPintar(box, cid, novo){
 .acx-vgs button{ all:unset; cursor:pointer; flex:0 0 auto; padding:8px 14px; border-radius:999px; border:1px solid var(--linha); background:var(--sup-2); font-weight:600; font-size:calc(13px * var(--esc)); }
 .acx-vgs button[aria-pressed=true]{ border-color:var(--ouro); background:color-mix(in oklab, var(--ouro) 14%, var(--sup-2)); }
 .acx-vgs small{ font-weight:500; color:var(--grafite); margin-left:6px; }
+/* 28/11/2026: etapa aberta numa coluna só: a data numa linha em cima, o título embaixo, selos lado a lado, botões em grade (WhatsApp na largura toda; Feito, Pular e Prints numa linha) */
+.acx .acp-et{ display:block !important; padding:14px 16px 16px; }
+.acx .acp-et .acp-data{ display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; margin:0 0 6px; padding:0; border:0; min-width:0; width:auto; font-size:calc(12px * var(--esc)); font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--grafite); text-align:left; }
+.acx .acp-et .acp-data small{ display:inline; margin:0; font-size:inherit; font-weight:600; letter-spacing:inherit; color:inherit; opacity:.85; }
+.acx .acp-et .acp-data small::before{ content:'· '; }
+.acx .acp-et.atrasado .acp-data{ color:var(--rubi, #b3261e); }
+.acx .acp-et .acp-corpo{ min-width:0; }
+.acx .acp-et .acp-tit{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 6px; }
+.acx .acp-et .acp-tit > b{ flex:1 0 100%; font-size:calc(16px * var(--esc)); line-height:1.3; margin-bottom:2px; }
+.acx .acp-et .acp-tit > span{ margin:0 !important; }
+.acx .acp-et .acp-desc{ margin-top:8px; }
+.acx .acp-et .acp-bts{ display:grid !important; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:12px; }
+.acx .acp-et .acp-bts > *{ margin:0 !important; justify-content:center; text-align:center; white-space:nowrap; min-width:0; padding-left:8px; padding-right:8px; }
+.acx .acp-et .acp-bts > [data-acp="zap"], .acx .acp-et .acp-bts > :only-child{ grid-column:1 / -1; }
+.acx .acp-et .acp-obs{ margin-top:10px; }
+.acx .acp-et .acp-obs input{ width:100%; box-sizing:border-box; }
 /* 28/11/2026: trechos da viagem (um por localizador): Todos + GRU → MIA, MCO → LGA... */
 .acx-tre{ display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; margin:4px 0 14px; padding:2px; }
 .acx-tre::-webkit-scrollbar{ display:none; }
@@ -86920,7 +86936,11 @@ function provPintar(box, cid, novo){
       const geral = it => !it.emissaoId || /\|v:/.test(it.chave || '');
       const vvT = acpViagemDe(c, {viagem:vb.dataset.viagem}), emsT = vvT ? vvT.ems.slice().sort((a, b) => String(a.dataVoo || '').localeCompare(String(b.dataVoo || ''))) : [];
       const tk = 't|' + vb.dataset.viagem;
-      if (!S[tk] || (S[tk] !== 'todos' && !emsT.some(e => e.id === S[tk]))) S[tk] = 'todos';
+      /* 28/11/2026: sem o botão "Todos": começa no primeiro trecho com algo atrasado ou pendente (senão, no primeiro); tocar de novo no trecho escolhido mostra a viagem inteira */
+      if (!S[tk] || (S[tk] !== 'todos' && !emsT.some(e => e.id === S[tk]))){
+        if (emsT.length < 2) S[tk] = 'todos';
+        else { const urg = k => emsT.find(e => L.some(it => it.emissaoId === e.id && !geral(it) && acpStatus(it, h) === k)); const pr = urg('atrasado') || urg('pendente') || emsT[0]; S[tk] = pr.id; }
+      }
       const cards = todasCards.filter(cd => { const it = itemDe(cd); return S[tk] === 'todos' || geral(it) || it.emissaoId === S[tk]; });
       const st = card => ['atrasado', 'pendente', 'feito', 'pulado'].find(k => card.classList.contains(k)) || 'pendente';
       const dataDe = card => { const it = L.find(x => x.id === card.dataset.id); return (it && it.data) || ''; };
@@ -86944,11 +86964,13 @@ function provPintar(box, cid, novo){
         const s = st(cd), b = cd.querySelector('.acp-tit b'), tt = b ? b.textContent.trim() : '', [t1, ...t2] = tt.split(' · ');
         const d = dataDe(cd);
         rows.insertAdjacentHTML('beforeend', `<button type="button" role="option" class="acx-row ${s}" data-id="${esc(cd.dataset.id)}" aria-selected="${ch(cd.dataset.id) === S.sel}">
-          <span class="d">${d ? gcDataTxt(d).slice(0, 5) : ''}<small>${s === 'atrasado' ? 'atrasado' : d ? acpDataTxt(d, h) : ''}</small></span>
+          <span class="d">${d ? gcDataTxt(d).slice(0, 5) : ''}<small>${s === 'atrasado' ? 'atrasado' : d && !/^\d{2}\/\d{2}$/.test(acpDataTxt(d, h)) ? acpDataTxt(d, h) : ''}</small></span>
           <span class="t">${esc(t1.replace(/\s+\d+ de \d+ conferidos$/, ''))}<small>${esc(t2.join(' · ') || ACP_ST[s])}${S[tk] !== 'todos' && geral(itemDe(cd)) ? '<span class="acx-geral">vale para a viagem toda</span>' : ''}</small></span><span class="p ${s}" aria-label="${ACP_ST[s]}"></span></button>`);
       });
       if (!vs.length) rows.innerHTML = `<div class="acx-vazio">${S[chave] === 'feitas' ? 'Nenhuma etapa feita ainda.' : 'Nada para agora. Veja "Pendentes" ou "Tudo".'}</div>`;
-      todasCards.forEach(cd => { cd.hidden = true; det.appendChild(cd); });
+      todasCards.forEach(cd => { cd.hidden = true; det.appendChild(cd);
+        /* a data aparece uma vez só: o "25/11" repetido embaixo sai; fica só quando diz algo a mais (Hoje, Ontem, em 3 dias) */
+        const sm = cd.querySelector('.acp-data small'); if (sm && /^\d{2}\/\d{2}$/.test(sm.textContent.trim())) sm.remove(); });
       const mostrar = id => {
         S.sel = ch(id);
         rows.querySelectorAll('.acx-row').forEach(r => r.setAttribute('aria-selected', r.dataset.id === id));
@@ -86963,10 +86985,10 @@ function provPintar(box, cid, novo){
         const tipoRot = e => { const t = typeof trechoTipo === 'function' ? trechoTipo(e, vvT.ems) : (e.tipoTrecho || ''); return t === 'ida' ? 'Ida' : t === 'volta' ? 'Volta' : 'Interno'; };
         const atrDe = id => L.some(it => it.emissaoId === id && !geral(it) && acpStatus(it, h) === 'atrasado');
         const bar = document.createElement('div'); bar.className = 'acx-tre'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Trechos');
-        bar.innerHTML = `<button type="button" data-t="todos" aria-pressed="${S[tk] === 'todos'}"><small>Viagem</small><b>Todos</b></button>` + emsT.map(e => { const cs = cod(e.trecho);
+        bar.innerHTML = emsT.map(e => { const cs = cod(e.trecho);
           return `<button type="button" data-t="${esc(e.id)}" aria-pressed="${S[tk] === e.id}" title="${esc(String(e.trecho || '').split(',')[0])}${e.loc ? ' · ' + esc(e.loc) : ''}">${atrDe(e.id) ? '<i class="acx-atr" aria-label="atrasado"></i>' : ''}<small>${tipoRot(e)}${e.dataVoo ? ' · ' + gcDataTxt(e.dataVoo).slice(0, 5) : ''}</small><b>${cs ? `${esc(cs[0])}<i>→</i>${esc(cs[1])}` : esc(String(e.trecho || 'Trecho').split(',')[0])}</b></button>`; }).join('');
         acx.before(bar);
-        bar.addEventListener('click', ev => { const b = ev.target.closest('[data-t]'); if (!b) return; S[tk] = b.dataset.t; S.sel = ''; acpPintar(box, cid); });
+        bar.addEventListener('click', ev => { const b = ev.target.closest('[data-t]'); if (!b) return; S[tk] = S[tk] === b.dataset.t ? 'todos' : b.dataset.t; S.sel = ''; acpPintar(box, cid); });
       }
       { const cs = cards.find(cd => ch(cd.dataset.id) === S.sel); if (cs) mostrar(cs.dataset.id); }
       rows.addEventListener('click', ev => { const r = ev.target.closest('.acx-row'); if (!r) return; mostrar(r.dataset.id); if (mob()){ const cd = cards.find(x => x.dataset.id === r.dataset.id); if (cd) cd.scrollIntoView({block:'nearest', behavior:'smooth'}); } });
