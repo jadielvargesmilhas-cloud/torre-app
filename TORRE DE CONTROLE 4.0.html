@@ -84798,10 +84798,12 @@ function geEditar(cid, eid){
       if (!(e.custoMil > 0)) faltam.push({sel:'#geCustoMil', msg:'Informe o custo real do milheiro.'});
       if (!(e.milheiro > 0)) faltam.push({sel:'#geMilheiro', msg:'Informe o milheiro cobrado.'});
     }
-    if ((e.tipo === 'A' || e.tipo === 'C') && !(e.mercado > 0)) faltam.push({sel:'#geMercado', msg:'O preço de mercado decide a economia e a comissão: informe-o (com o print).'});
+    /* 29/11/2026: no tipo A (só dinheiro) o campo do preço de mercado fica escondido: o preço é o que o cliente pagou (antes, Salvar travava sem mostrar o campo) */
+    if (e.tipo === 'A' && !(e.mercado > 0) && e.pagoCia > 0) e.mercado = e.pagoCia;
+    if (e.tipo === 'C' && !(e.mercado > 0)) faltam.push({sel:'#geMercado', msg:'Não salvou: falta o preço em dinheiro (com o print). Ele decide a economia e a comissão.'});
     if (e.tipo === 'A' && !(e.pagoCia > 0)) faltam.push({sel:'#gePagoCia', msg:'Informe quanto o cliente pagou à companhia.'});
     if (e.repMoeda === 'USD' && e.repValor > 0 && !(e.repCambio > 0)) faltam.push({sel:'#geRepCambio', msg:'Informe o câmbio da fatura para converter as taxas.'});
-    if (faltam.length){ faltam.forEach(f => { const el = d.querySelector(f.sel); if (el) erroNoCampo(el, f.msg); }); return; }
+    if (faltam.length){ faltam.forEach(f => { const el = d.querySelector(f.sel); if (el) erroNoCampo(el, /^Não salvou/.test(f.msg) ? f.msg : 'Não salvou: ' + f.msg.charAt(0).toLowerCase() + f.msg.slice(1)); }); return; }
     const lista = geDoClienteCriar(c), i = lista.findIndex(x => x.id === e.id);
     if (i >= 0) lista[i] = e; else lista.push(e);
     { const dp = geCalc(e, c).descontoPlano || 0; if (dp > 0) e.descontoPlano = dp; else delete e.descontoPlano; }
@@ -89895,6 +89897,37 @@ async function passeCifrar(txt, k){
   const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, ch, new TextEncoder().encode(txt)));
   const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return gpvB64(out);
 }
+/* 29/11/2026: assentos informados na página do passe (link curto) vão para o servidor, cifrados com a chave do link, e aparecem em qualquer aparelho */
+async function passeAssRpc(nome, corpo){
+  const r = await fetch(CONTA_SERVIDOR.url + '/rest/v1/rpc/' + nome, {method:'POST', headers:{apikey:CONTA_SERVIDOR.chave, 'Content-Type':'application/json'}, body:JSON.stringify(corpo)});
+  if (!r.ok) throw new Error('servidor ' + r.status); return r.json();
+}
+async function passeAssDecifrar(cif, k){
+  const tudo = vgDe64(cif), ch = await crypto.subtle.importKey('raw', vgDe64(k), 'AES-GCM', false, ['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:tudo.slice(0, 12)}, ch, tudo.slice(12))));
+}
+async function passeAssPuxar(P, ls){
+  try {
+    const cif = await passeAssRpc('vem_passe_ass_ler', {p_id:P.id}); if (!cif) return;
+    const sv = await passeAssDecifrar(cif, P.k); if (!sv || typeof sv !== 'object') return;
+    let f = {}; try { f = JSON.parse(localStorage.getItem(ls) || '{}') || {}; } catch(e){}
+    Object.keys(f).forEach(k => { if (k.indexOf('assento:') === 0) delete f[k]; });
+    Object.keys(sv).forEach(k => { if (k.indexOf('assento:') === 0 && typeof sv[k] === 'string') f[k] = sv[k].slice(0, 12); });
+    localStorage.setItem(ls, JSON.stringify(f));
+  } catch(e){ /* sem internet: fica o que o aparelho já tem */ }
+}
+function passeAssLigar(P, ls){
+  const set = Storage.prototype.setItem; let t = 0, ultimo = null;
+  const enviar = async () => {
+    let f = {}; try { f = JSON.parse(localStorage.getItem(ls) || '{}') || {}; } catch(e){}
+    const a = {}; Object.keys(f).sort().forEach(k => { if (k.indexOf('assento:') === 0) a[k] = f[k]; });
+    const txt = JSON.stringify(a); if (txt === ultimo) return;
+    try { await passeAssRpc('vem_passe_ass_gravar', {p_id:P.id, p_dados:await passeCifrar(txt, P.k)}); ultimo = txt; window.__ASS_OK = (window.__ASS_OK || 0) + 1; }
+    catch(e){ window.__ASS_ERRO = String(e); }
+  };
+  Storage.prototype.setItem = function(k, v){ set.call(this, k, v); if (k === ls){ clearTimeout(t); t = setTimeout(enviar, 300); } };
+  window.__assEnviar = enviar;
+}
 async function passeAbrir(){
   try {
     if (window.__PASSE_P && !window.__PASSE) window.__PASSE = await passeBaixar(window.__PASSE_P);
@@ -89902,9 +89935,13 @@ async function passeAbrir(){
     let h = 0; const t = window.__PASSE; for (let i = 0; i < t.length; i += 7) h = (h * 31 + t.charCodeAt(i)) >>> 0;
     const ea = x => String(x).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     const og = `<title>${ea(V.primeiro)} · Passe de Viagem VEM</title><meta name="robots" content="noindex">`;
-    const dados = JSON.stringify({id:'p' + h.toString(36), v:V}).replace(/</g, '\\u003c');
+    /* 29/11/2026: no link curto o id da página é o do link (não muda quando a VEM atualiza) e os assentos ficam no servidor, para todos verem */
+    const P = window.__PASSE_P, pid = P ? 'p' + P.id : 'p' + h.toString(36);
+    if (P) await passeAssPuxar(P, 'vem-passe-' + pid);
+    const dados = JSON.stringify({id:pid, v:V}).replace(/</g, '\\u003c');
     const html = gpvModelo().replace('__OG__', () => og).replace('__LOGO__', () => window.VEM.assets.logo).replace('__DADOS__', () => dados);
     document.open(); document.write(html); document.close();
+    if (P) passeAssLigar(P, 'vem-passe-' + pid);
   } catch(e){
     document.open(); document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="font-family:system-ui;padding:40px 20px;text-align:center;background:#F5F1E8;color:#0E1430"><h2>Link incompleto</h2><p>O fim do link se perdeu. Abra de novo pelo WhatsApp ou peça um link novo.</p></body>'); document.close();
   }
