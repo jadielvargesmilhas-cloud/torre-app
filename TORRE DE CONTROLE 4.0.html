@@ -89315,7 +89315,7 @@ async function gpvPublicar(cid, chave, repintar){
       if (!r.ok) throw new Error((r.j && (r.j.message || r.j.msg)) || ('servidor ' + r.status));
       const link = passeBase() + '?p=' + pid + '#k=' + pk;
       gpvGuardar(cid, chave, {link, pid, pk, em:new Date().toISOString(), noAr:true, baixada:false, semChave:false, modo:'curto'});
-      avisar('Link da Página da Viagem pronto. Toque em "Enviar no WhatsApp".', 'ok', 6000);
+      avisar('Link da Página da Viagem pronto.<br>Toque em "Enviar no WhatsApp".', 'ok', 6000);
     } catch(e){ avisar('Não deu para montar o link: ' + (e.message || e), 'erro', 7000); }
     repintar(); return;
   }
@@ -89671,6 +89671,44 @@ function avalModelo(){
       .then(function(r){ if (!r.ok) throw new Error(r.status); $('tq').textContent = primeiro + ', obrigado! A sua avaliação foi registrada. Se quiser, me avise pelo WhatsApp.'; $('sStatus').textContent = 'Registrada'; })
       .catch(function(){ $('tq').textContent = primeiro + ', não consegui registrar pela internet agora. Toque no botão abaixo: o WhatsApp abre com as suas respostas prontas. É só enviar.'; $('sStatus').textContent = 'Pelo WhatsApp'; });
   })();`);
+  /* 29/11/2026: "todas as páginas com o mesmo padrão": a avaliação ganha o visual do Passe e do "Prepare a sua viagem"
+     (mesmas fontes e cores, logo com selo, ornamento, título em caligrafia dourada, luz de fundo, claro/escuro conforme o celular) */
+  const T = VG_TPL, cab = T.slice(0, T.indexOf('</head>')).replace(/<title[^>]*>[^<]*<\/title>/, '').replace('<head>', '<head><title>Avaliação VEM</title>').split('__OG__').join('');
+  const orn = (T.match(/<svg class="orn"[\s\S]*?<\/svg>/) || [''])[0];
+  const ok = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const i0 = t.indexOf('<style>'), i1 = t.indexOf('</style>'), i2 = t.indexOf('<div class="brand">'), i3 = t.indexOf('<main class="pass">');
+  if (i0 < 0 || i1 < 0 || i2 < 0 || i3 < 0) throw new Error('O modelo da avaliação mudou: estrutura');
+  const css = t.slice(i0 + 7, i1).split('\n').filter(l => !/^:root\{color-scheme|^:root\[data-theme|^body\{|^\.brand|^\.logo\{|^@media\(prefers-color-scheme:dark\)|^:root\[data-theme=dark\] \.stub/.test(l)).join('\n')
+    .replace(/"Cormorant Garamond",Georgia,serif|"Cormorant Garamond",serif/g, 'var(--serif)').replace(/Montserrat,system-ui,sans-serif|Montserrat,sans-serif/g, 'var(--sans)')
+    .replace(/var\(--soft\)/g, 'var(--ink2)').replace(/var\(--goldink\)/g, '#1A1405').replace(/var\(--navy\)/g, '#0B1128').replace(/#b8890c/g, 'var(--gold)');
+  const novo = `
+.wrap{ position:relative; z-index:1; max-width:760px; padding:24px 18px 56px; }
+.av-topo{ margin-bottom:6px; } .emblema .script{ font-size:clamp(40px, 10.4vw, 66px); white-space:nowrap; }
+.pass{ isolation:isolate; overflow:visible; border:1px solid rgba(255,255,255,.08); color:#F4F1E8;
+  background:radial-gradient(120% 90% at 100% 0%, #24326B 0%, transparent 55%), radial-gradient(90% 70% at 0% 100%, #2A1F47 0%, transparent 60%), linear-gradient(160deg, #111A3C, #0A1029 70%);
+  box-shadow:0 30px 60px -36px rgba(4,8,30,.85), 0 0 0 1px rgba(255,255,255,.06) inset; --line:rgba(255,255,255,.14); --ink:#F4F1E8; --ink2:#AEB4C8; }
+.head::before, .head::after{ border:1px solid var(--line); }
+.head::before{ clip-path:inset(0 0 0 50%); } .head::after{ clip-path:inset(0 50% 0 0); }
+h1{ font-weight:500; letter-spacing:-.01em; } .stub strong{ font-weight:600; } .stub .g{ color:#E6BE62; }
+input[type=text], textarea{ background:rgba(255,255,255,.04); }
+.scale button[aria-pressed=true], .chips button[aria-pressed=true], .btn.gold{ background:linear-gradient(180deg, #F7E2A6, #E6BE62 55%, #B88A2E); border-color:#E6BE62; color:#1A1405; }
+.btn.gold{ box-shadow:0 16px 36px -18px rgba(230,190,98,.7); }
+.scale button:hover, .chips button:hover{ border-color:#E6BE62; }
+.opt input{ accent-color:#E6BE62; }
+.num{ background:rgba(230,190,98,.14); color:#E6BE62; }
+.foot{ color:var(--ink3); }
+@media (prefers-color-scheme: light){
+  .pass{ color:var(--ink); border-color:rgba(150,110,40,.22); --line:rgba(150,110,40,.24); --ink:#0E1430; --ink2:#525A72;
+    background:radial-gradient(42% 150% at 0% 55%, rgba(38,64,160,.20) 0%, rgba(38,64,160,.07) 50%, transparent 100%), radial-gradient(120% 90% at 100% 0%, rgba(230,190,98,.20) 0%, transparent 55%), linear-gradient(160deg, #FFFDF8, #F7F0E3 70%);
+    box-shadow:0 24px 48px -34px rgba(90,60,20,.45), 0 0 0 1px rgba(255,255,255,.7) inset; }
+  .stub .g{ color:#A9781B; } input[type=text], textarea{ background:rgba(255,255,255,.7); }
+  .opt input{ accent-color:#A9781B; } .num{ background:rgba(169,120,27,.12); color:#A9781B; }
+}
+${GPV_LUZ_CSS}`;
+  const topo = `${GPV_LUZ_JS}<header class="topo av-topo"><img src="data:image/webp;base64,${window.VEM.assets.logo}" alt="VEM" width="440" height="248"><span class="selo">${ok}1 minuto</span></header>
+  <div class="emblema">${orn}<span class="script">Avaliação VEM</span><span class="emb-sub">Viagens &amp; Experiências com Milhas</span></div>
+  `;
+  t = cab + '<style>' + css + novo + '</style></head>' + t.slice(t.indexOf('</head>') + 7, i2) + topo + t.slice(i3);
   return t;
 }
 function avalAbrir(){
