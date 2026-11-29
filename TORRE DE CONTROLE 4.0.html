@@ -86637,6 +86637,25 @@ function avalGravar(cid, id, r, bruto){
     box.querySelectorAll('.acp-et').forEach(li => {
       const it = L.find(x => x.id === li.dataset.id); if (!it) return;
       const q = avalQual(it), corpo = li.querySelector('.acp-corpo'), bts = li.querySelector('.acp-bts');
+      /* PIX pendente: um toque marca recebido (valor que falta, data de hoje) */
+      if (corpo && !corpo.querySelector('[data-pix="ok"]')){
+        let emsPix = null;
+        if (it.etapa === 'confirmacao' && it.emissaoId) emsPix = geDoCliente(c).filter(x => x.id === it.emissaoId);
+        else if (q === 1){ const vg = acpViagemDe(c, it); emsPix = vg ? vg.ems : null; }
+        const pendPix = emsPix ? centavos(emsPix.reduce((s, x) => s + Math.max(0, geCalc(x, c).aReceber || 0), 0)) : 0;
+        if (pendPix > 0.004){
+          (bts || corpo.lastElementChild).insertAdjacentHTML(bts ? 'beforebegin' : 'afterend', `<button type="button" class="bt p primario acp-pixbt" data-pix="ok"><svg><use href="#i-ok"/></svg>PIX de ${gcReais(pendPix)} recebido</button>`);
+          corpo.querySelector('[data-pix="ok"]').onclick = () => confirmar(`Marcar o PIX de ${gcReais(pendPix)} como recebido?`,
+            `${emsPix.length > 1 ? `As ${emsPix.length} emissões desta viagem ficam quitadas` : 'A emissão fica quitada'}, com a data de hoje (${gcDataTxt(hojeISO())}). Se o cliente pagou só uma parte, ajuste em Emissões.`,
+            () => {
+              const ids = emsPix.map(x => x.id), hoje = hojeISO();
+              geDoCliente(c).forEach(x => { if (!ids.includes(x.id)) return; const r = geCalc(x, c); if (r.aReceber > 0.004){ x.recebido = centavos(r.precoTotal); x.recebidoEm = hoje; } });
+              acpMudar(cid, () => {});
+              acpPintar(box, cid);
+              avisar('PIX marcado como recebido.', 'ok');
+            }, 'Marcar recebido', false);
+        }
+      }
       if (it.etapa === 'ligar'){
         const d = li.querySelector('.acp-desc'); if (d) d.textContent = `Nota ${it.deNota} na Avaliação ${it.deAval}. Ligar, ouvir e anotar o que melhorar. Não pedir depoimento nem indicação.`;
         return;
@@ -86859,6 +86878,9 @@ function provPintar(box, cid, novo){
 .acx .acp-et .acp-bts{ display:grid !important; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:12px; }
 .acx .acp-et .acp-bts > *{ margin:0 !important; justify-content:center; text-align:center; white-space:nowrap; min-width:0; padding-left:8px; padding-right:8px; }
 .acx .acp-et .acp-bts > [data-acp="zap"], .acx .acp-et .acp-bts > :only-child{ grid-column:1 / -1; }
+.acx .acp-et .acp-bts > *{ overflow:hidden; text-overflow:ellipsis; }
+.acx .acp-et .av-box .acp-bts, .acx .acp-et .av-dep .acp-bts{ grid-template-columns:1fr; }
+.acp-pixbt{ width:100%; justify-content:center; min-height:46px; margin:6px 0 4px; }
 .acx .acp-et .acp-obs{ margin-top:10px; }
 .acx .acp-et .acp-obs input{ width:100%; box-sizing:border-box; }
 /* 28/11/2026: trechos da viagem (um por localizador): Todos + GRU → MIA, MCO → LGA... */
@@ -89122,6 +89144,18 @@ const GPV_ASS_JS = `
       if (vs.length > 1 && !vs.some(Boolean)) return ''; if (vs.length > 1 && vs.every(function(x){ return x === vs[0]; })) return vs[0];
       return vs.length > 1 ? vs.map(function(x){ return x || '?'; }).join('/') : vs[0]; }
     `;
+/* 29/11/2026: a luz colorida do passe também no fundo da página inteira (segue o dedo, o mouse, a inclinação do celular e a rolagem) */
+const GPV_LUZ_CSS = `.luz-pg{ position:fixed; inset:-10%; z-index:0; pointer-events:none; opacity:.42; animation:luzVai 18s ease-in-out infinite alternate; mix-blend-mode:screen; --px:50%; --py:30%; --pang:120deg;
+  background:conic-gradient(from var(--pang) at var(--px) var(--py), rgba(255,215,140,0), rgba(255,215,140,.55), rgba(140,200,255,.45), rgba(255,140,220,.35), rgba(255,215,140,0) 60%);
+  filter:blur(46px); transition:background .25s linear; }
+@media (prefers-color-scheme: light){ .luz-pg{ mix-blend-mode:multiply; opacity:.18; } }
+@keyframes luzVai{ from{ transform:translate(-6%, -4%) scale(1.05); } to{ transform:translate(6%, 5%) scale(1.12); } }
+@media (prefers-reduced-motion: reduce){ .luz-pg{ transition:none; animation:none; } }`;
+const GPV_LUZ_JS = '<div class="luz-pg" id="luzPg" aria-hidden="true"></div><script>(function(){ var l = document.getElementById("luzPg"); if (!l) return; var x = 50, y = 30, a = 120;' +
+  'function pinta(){ [l, document.documentElement].forEach(function(el){ el.style.setProperty("--px", x + "%"); el.style.setProperty("--py", y + "%"); el.style.setProperty("--pang", a + "deg"); }); }' +
+  'addEventListener("pointermove", function(e){ x = e.clientX / innerWidth * 100; y = e.clientY / innerHeight * 100; a = x * 3.6; pinta(); }, {passive:true});' +
+  'addEventListener("deviceorientation", function(e){ if (e.gamma == null) return; x = 50 + Math.max(-45, Math.min(45, e.gamma)); y = 30 + Math.max(-30, Math.min(30, (e.beta || 0) - 40)); pinta(); });' +
+  'addEventListener("scroll", function(){ a = 120 + (scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)) * 240; pinta(); }, {passive:true}); pinta(); })();<\/script>';
 const GPV_ASS_CSS = `.sj-sub .sj-l{ display:block; }
 @media (min-width:700px){ .sj-sub{ max-width:none !important; } .sj-sub .sj-l{ white-space:nowrap; } }
 @media (max-width:699px){ .sj-sub .sj-m{ display:block; } }
@@ -89162,6 +89196,8 @@ function gpvModelo(){
   troca('<p class="sec-sub centro revela">A página sabe em que momento da viagem você está. O próximo passo aparece aqui, e o que já passou se marca sozinho.</p>',
     '<p class="sec-sub centro revela sj-sub"><span class="sj-l">A página sabe em que momento <span class="sj-m">da viagem você está.</span></span> <span class="sj-l">O próximo passo aparece aqui, <span class="sj-m">e o que já passou se marca sozinho.</span></span></p>');
   troca("avisar(v ? 'Assento ' + v + ' guardado.' : 'Assento apagado.')", "avisar(v ? (v.indexOf('/') >= 0 ? 'Assentos ' + v.split('/').join(' e ') + ' guardados.' : 'Assento ' + v + ' guardado.') : 'Assento apagado.')");
+  troca(".passe{ position:relative;", GPV_LUZ_CSS + "\n.passe{ position:relative;");
+  troca('<main class="pg" id="vg">', GPV_LUZ_JS + '<main class="pg" id="vg">');
   troca(".passe{ position:relative;", GPV_ASS_CSS + "\n.qm{ display:none; } @media (max-width:600px){ .qm{ display:inline; } .vgx-q{ display:block; } }\n.passe{ position:relative;");
   troca("<p>' + esc(x.s) + '</p>", "<p>' + esc(x.s).replace(', ', ',<br class=\"qm\"> ') + '</p>");
   troca(".passe{ position:relative;", GPV_ABAS_CSS + "\n.pax > span:not(.assento) > b{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.passe{ position:relative;");
@@ -89677,6 +89713,15 @@ function prepPaginaHTML(){
 .pg-g{ margin:0 0 28px; }
 .pg-t{ margin:0 0 12px; font:600 11.5px/1.3 var(--sans); letter-spacing:.24em; text-transform:uppercase; color:var(--gold); }
 .pi{ position:relative; background:linear-gradient(180deg, var(--card2), var(--card)); border:1px solid var(--line); border-radius:22px; margin:0 0 14px; box-shadow:0 18px 40px -30px rgba(0,0,0,.8); transition:border-color .2s; }
+.pi{ isolation:isolate; overflow:hidden; color:#F4F1E8; border-color:rgba(255,255,255,.08);
+  background:radial-gradient(120% 90% at 100% 0%, #24326B 0%, transparent 55%), radial-gradient(90% 70% at 0% 100%, #2A1F47 0%, transparent 60%), linear-gradient(160deg, #111A3C, #0A1029 70%);
+  box-shadow:0 30px 60px -36px rgba(4,8,30,.85), 0 0 0 1px rgba(255,255,255,.06) inset; }
+.pi .pi-t b, .pi .pi-o button, .pi .pi-aj{ color:#F4F1E8; } .pi .pi-t small, .pi .pi-aj small{ color:#AEB4C8; }
+.pi .pi-o button{ border-color:rgba(255,255,255,.16); background:rgba(255,255,255,.04); } .pi .pi-o button[aria-pressed=true]{ color:#1A1405; }
+.pi .pi-corte{ border-top-color:rgba(255,255,255,.2); }
+.pi::before{ content:""; position:absolute; inset:0; z-index:-1; opacity:.33; mix-blend-mode:screen; pointer-events:none; border-radius:inherit;
+  background:conic-gradient(from var(--pang, 120deg) at var(--px, 70%) var(--py, 20%), rgba(255,215,140,0), rgba(255,215,140,.55), rgba(140,200,255,.45), rgba(255,140,220,.35), rgba(255,215,140,0) 60%); filter:blur(28px); }
+
 .pi-t{ position:relative; padding:18px 18px 16px; }
 .pi-n{ float:right; margin:2px 0 6px 12px; font:600 11px/1 var(--mono); letter-spacing:.12em; color:var(--gold); opacity:.9; }
 .pi-corte{ position:relative; height:0; margin:0 22px; border-top:2px dashed var(--line2); }
@@ -89710,7 +89755,9 @@ function prepPaginaHTML(){
 .pp-fim p{ color:var(--ink2); font-size:17px; max-width:560px; margin:10px auto 0; }
 .pp-fim button{ margin-top:22px; min-height:48px; padding:0 22px; border-radius:99px; border:1px solid var(--line2); background:transparent; color:var(--ink); font:600 15px var(--sans); cursor:pointer; }
 .pp-pe{ margin-top:34px; text-align:center; color:var(--ink3); font-size:13px; }
+${GPV_LUZ_CSS}
 </style></head><body>
+${GPV_LUZ_JS}
 <main class="pp">
   <header class="topo revela"><img src="${logo}" alt="VEM" width="440" height="248"><span class="selo">${ok}2 minutos</span></header>
   <div class="emblema revela">${orn}<span class="script">Prepare a sua viagem</span><span class="emb-sub">Viagens &amp; Experiências com Milhas</span></div>
