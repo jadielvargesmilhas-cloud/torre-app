@@ -84656,7 +84656,15 @@ function geEditar(cid, eid){
         <div class="campo ge-so-c"><label>Programa de milhas</label><select id="geProg"><option value="">escolha</option>${progs.map(p => `<option value="${p}"${e.prog === p ? ' selected' : ''}>${esc(prog(p).n)}</option>`).join('')}</select></div>
       </div>
       <div class="ge-so-a"><div class="eq-tit">3 · Passagens em dinheiro</div>
-      <div class="eq-campos"><div class="campo"><label>Valor das passagens <span class="fraco">todas as pessoas</span></label><input type="text" inputmode="decimal" data-moeda id="gePagoCia" value="${m(e.pagoCia)}" placeholder="36.402,00"></div></div></div>
+      <div class="eq-campos"><div class="campo"><label>Valor das passagens <span class="fraco">todas as pessoas</span></label><input type="text" inputmode="decimal" data-moeda id="gePagoCia" value="${m(e.pagoCia)}" placeholder="36.402,00"></div></div>
+      <div class="eq-tit" style="margin-top:14px">Melhor alternativa do mesmo dia <span class="fraco" style="text-transform:none;letter-spacing:0;font-weight:400">opcional: o preço de outra opção no mesmo dia, para mostrar ao cliente a economia na escolha</span></div>
+      <div class="eq-campos">
+        <div class="campo"><label>Companhia</label><input type="text" id="geAltCia" list="geCiaLista" value="${esc((e.alt || {}).cia || '')}" placeholder="JetBlue"></div>
+        <div class="campo"><label>Moeda</label><select id="geAltMoeda" data-ordem="natural"><option value="BRL"${(e.alt || {}).moeda !== 'USD' ? ' selected' : ''}>Reais (R$)</option><option value="USD"${(e.alt || {}).moeda === 'USD' ? ' selected' : ''}>Dólar (US$)</option></select></div>
+        <div class="campo"><label>Valor <span class="fraco">todas as pessoas</span></label><input type="text" inputmode="decimal" data-moeda id="geAltValor" value="${m((e.alt || {}).valor)}" placeholder="2.113,00"></div>
+        <div class="campo"><label>Câmbio <span class="fraco">só se for em dólar</span></label><input type="text" inputmode="decimal" id="geAltCambio" value="${(e.alt || {}).cambio ? String(e.alt.cambio).replace('.', ',') : ''}" placeholder="5,40"></div>
+      </div>
+      <div id="geAltPrint"></div></div>
       <div class="ge-so-bc"><div class="eq-tit">3 · Preço em dinheiro de referência</div>
       <div class="eq-campos">
         <div class="campo"><label>Preço em dinheiro <span class="fraco">menor preço do dia: mesmo voo (ou hotel), classe e bagagem, em site confiável, com print</span></label><input type="text" inputmode="decimal" data-moeda id="geMercado" value="${m(e.mercado)}" placeholder="28.194,00"></div>
@@ -84697,11 +84705,12 @@ function geEditar(cid, eid){
       <button type="button" class="bt primario" id="geSalvar"><svg><use href="#i-ok"/></svg>Salvar</button></footer></div>`;
   const $g = s => d.querySelector(s);
   if (typeof prvCaixa === 'function') try { prvCaixa($g('#gePrintBox'), 'gestao:' + e.id, 'beforeend'); } catch(_){}
+  if (typeof prvCaixa === 'function') try { prvCaixa($g('#geAltPrint'), 'gestao-alt:' + e.id, 'beforeend'); } catch(_){}
   gePtsPintar($g('#gePtsBox'), e, c);
   const ler = () => {
     const pct = String($g('#gePct').value || '').trim();
     Object.assign(e, {data:$g('#geData').value, loc:$g('#geLoc').value.trim().toUpperCase(), trecho:$g('#geTrecho').value.trim(), dataVoo:$g('#geVoo').value,
-      horaVoo:$g('#geHora').value, horaChegada:$g('#geChegada').value, cia:$g('#geCia').value.trim(), emissor:$g('#geEmissor').value.trim(), locCia:$g('#geLocCia').value.trim().toUpperCase(), tipoTrecho:$g('#geTipoTrecho').value, viagem:$g('#geViagem').value.trim().replace(/\s+/g, ' '), paxNomes:$g('#gePaxNomes').value.trim(), conexao:$g('#geConexao').value.trim(), conexaoTempo:$g('#geConexaoTempo').value.trim(), duracao:$g('#geDuracao').value.trim(),
+      horaVoo:$g('#geHora').value, horaChegada:$g('#geChegada').value, cia:$g('#geCia').value.trim(), alt:(() => { const v = moedaNum($g('#geAltValor').value) || 0, cb = Number(String($g('#geAltCambio').value).replace(/\./g, '').replace(',', '.')) || 0, ci = $g('#geAltCia').value.trim(), mo = $g('#geAltMoeda').value; return v > 0 || ci ? {cia:ci, moeda:mo, valor:v, cambio:mo === 'USD' ? cb : 0} : null; })(), emissor:$g('#geEmissor').value.trim(), locCia:$g('#geLocCia').value.trim().toUpperCase(), tipoTrecho:$g('#geTipoTrecho').value, viagem:$g('#geViagem').value.trim().replace(/\s+/g, ' '), paxNomes:$g('#gePaxNomes').value.trim(), conexao:$g('#geConexao').value.trim(), conexaoTempo:$g('#geConexaoTempo').value.trim(), duracao:$g('#geDuracao').value.trim(),
       classe:$g('#geClasse').value, pax:Math.max(1, parseInt($g('#gePax').value, 10) || 1), trechos:Math.max(1, parseInt($g('#geTrechos').value, 10) || 1), prog:$g('#geProg').value,
       mercado:moedaNum($g('#geMercado').value) || 0, pagoCia:moedaNum($g('#gePagoCia').value) || 0,
       milhas:qtdNum($g('#geMilhas').value) || 0, custoMil:moedaNum($g('#geCustoMil').value) || 0, milheiro:moedaNum($g('#geMilheiro').value) || 0,
@@ -84804,6 +84813,8 @@ function geEditar(cid, eid){
     if (e.tipo === 'A' && !(e.mercado > 0) && e.pagoCia > 0) e.mercado = e.pagoCia;
     if (e.tipo === 'C' && !(e.mercado > 0)) faltam.push({sel:'#geMercado', msg:'Não salvou: falta o preço em dinheiro (com o print). Ele decide a economia e a comissão.'});
     if (e.tipo === 'A' && !(e.pagoCia > 0)) faltam.push({sel:'#gePagoCia', msg:'Informe quanto o cliente pagou à companhia.'});
+    if (!e.alt) delete e.alt;
+    if (e.tipo === 'A' && e.alt && e.alt.valor > 0 && e.alt.moeda === 'USD' && !(e.alt.cambio > 0)) faltam.push({sel:'#geAltCambio', msg:'Não salvou: informe o câmbio da melhor alternativa em dólar.'});
     if (e.repMoeda === 'USD' && e.repValor > 0 && !(e.repCambio > 0)) faltam.push({sel:'#geRepCambio', msg:'Informe o câmbio da fatura para converter as taxas.'});
     if (faltam.length){ faltam.forEach(f => { const el = d.querySelector(f.sel); if (el) erroNoCampo(el, /^Não salvou/.test(f.msg) ? f.msg : 'Não salvou: ' + f.msg.charAt(0).toLowerCase() + f.msg.slice(1)); }); return; }
     const lista = geDoClienteCriar(c), i = lista.findIndex(x => x.id === e.id);
@@ -89113,12 +89124,15 @@ function gpvEcoHtml(c, v){
   const ls = v.ems.map(e => { const d = gcardDados(c, e); return Object.assign(gviagLinha(c, e), {cs:gpvCodigos(e), d}); });
   /* 29/11/2026: milhas da VEM (C) e pontos do cliente (B) ficam juntos na tabela da economia, mesmo sem economia; só dinheiro (A) vai à parte */
   const comMil = ls.filter(l => l.e.tipo === 'B' || l.e.tipo === 'C'), emDin = ls.filter(l => !(l.e.tipo === 'B' || l.e.tipo === 'C')), comEco = comMil.filter(l => l.d.temEco);
-  const tm = centavos(comEco.reduce((a, l) => a + l.merc, 0)), tv = centavos(comEco.reduce((a, l) => a + l.vem, 0)), te = centavos(comEco.reduce((a, l) => a + l.eco, 0));
+  const tm = centavos(comEco.reduce((a, l) => a + l.merc, 0)), tv = centavos(comEco.reduce((a, l) => a + (l.e.tipo === 'B' ? centavos(l.d.r.precoTotal) : l.vem), 0)), te = centavos(comEco.reduce((a, l) => a + l.eco, 0));
   const pts = l => l.e.tipo === 'B' ? geValorPontos(l.e, c) : {qtd:0, valor:0, linhas:[]};
   const progN = k => { try { return prog(k).n; } catch(_){ return k; } };
   const ptsTxt = l => pts(l).linhas.map(x => `${x.qtd.toLocaleString('pt-BR')} pontos ${progN(x.prog)}`).join(' + ');
   const dinDe = l => l.e.tipo === 'B' ? centavos(l.d.r.precoTotal) : centavos(l.e.tipo === 'C' ? l.d.r.precoTotal : l.vem);
-  const detMil = l => l.e.tipo === 'B' ? `${vgEsc(ptsTxt(l))} (valem ${vgEsc(R(pts(l).valor))})${dinDe(l) > 0.004 ? '<br>+ ' + vgEsc(R(dinDe(l))) + ' em dinheiro' : ''}` : 'milhas da VEM, pagas em dinheiro';
+  /* 29/11/2026: no tipo B, "pagou R$ X + N milhas [programa] suas" (o valor das milhas do cliente não aparece como dinheiro) */
+  const milTxt = l => pts(l).linhas.map(x => `${x.qtd.toLocaleString('pt-BR')} milhas ${progN(x.prog)} suas`).join(' + ');
+  const vemDe = l => l.e.tipo === 'B' ? dinDe(l) : l.vem;
+  const detMil = l => l.e.tipo === 'B' ? `pagou ${vgEsc(R(dinDe(l)))} + ${vgEsc(milTxt(l))}` : 'milhas da VEM, pagas em dinheiro';
   const pct = tm > 0 ? Math.round(te / tm * 100) : 0;
   const css = `<style>.vgx{margin:56px 0 0}.vgx h2{font-family:var(--serif);font-weight:400;font-size:clamp(28px,6vw,38px);text-align:center;margin:0 0 6px}.vgx .sub{text-align:center;color:var(--ink2);margin:0 0 18px}
     .vgx-t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;background:var(--card);border:1px solid var(--line);border-radius:var(--raio);overflow:hidden}
@@ -89127,10 +89141,10 @@ function gpvEcoHtml(c, v){
     .vgx-tot{margin:14px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding:18px 22px;border-radius:var(--raio);background:linear-gradient(135deg,var(--gold2),var(--gold));color:#1b1405}
     .vgx-tot b{font:700 clamp(26px,6vw,34px)/1 var(--sans)}.vgx-tot span{font-weight:600}.vgx-av{margin:22px 0 0;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
     .vgx-av a{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line2);color:var(--ink);text-decoration:none;font-weight:600}
-    .vgx h3{font:600 12px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);text-align:center;margin:34px 0 6px}.vgx-3l span{display:block}.vgx-c .t{font-weight:700}.vgx-t .vgx-dm{font-size:11.5px;line-height:1.35;margin-top:3px}.vgx-t td:first-child,.vgx-t td.e,.vgx-t td.t{white-space:nowrap}.vgx-c td:first-child{white-space:nowrap}.vgx-c .vgx-det{display:none;font-weight:400;text-align:right}.vgx-sum{margin:14px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;padding:16px 20px;border-radius:var(--raio);background:var(--card);border:1px solid var(--line2)}.vgx-sum b{font:700 22px/1.1 var(--sans);font-variant-numeric:tabular-nums}.vgx-sum small{display:block;color:var(--ink2);font-size:13px;margin-top:4px}
+    .vgx h3{font:600 12px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);text-align:center;margin:34px 0 6px}.vgx-3l span{display:block}.vgx-esc td .m{color:var(--ink3);text-decoration:line-through}.vgx-esc td small{font-weight:400}.vgx-esc-t{text-align:right;margin:10px 4px 0;color:var(--ink2)}.vgx-esc-t b{color:var(--gold)}.vgx-c .t{font-weight:700}.vgx-t .vgx-dm{font-size:11.5px;line-height:1.35;margin-top:3px}.vgx-t td:first-child,.vgx-t td.e,.vgx-t td.t{white-space:nowrap}.vgx-c td:first-child{white-space:nowrap}.vgx-c .vgx-det{display:none;font-weight:400;text-align:right}.vgx-sum{margin:14px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;padding:16px 20px;border-radius:var(--raio);background:var(--card);border:1px solid var(--line2)}.vgx-sum b{font:700 22px/1.1 var(--sans);font-variant-numeric:tabular-nums}.vgx-sum small{display:block;color:var(--ink2);font-size:13px;margin-top:4px}
     @media (max-width:560px){.vgx-t:not(.vgx-c) th:nth-child(2),.vgx-t:not(.vgx-c) td:nth-child(2){display:none}.vgx-c th:nth-child(2),.vgx-c td:nth-child(2),.vgx-c th:nth-child(3),.vgx-c td:nth-child(3){display:none}.vgx-c .vgx-det{display:block}.vgx-t td{font-size:14px;padding:10px}.vgx-q{display:block}}</style>`;
   const eco = comMil.length ? `<h2>Quanto você economizou</h2><p class="sub">${comMil.length > 1 ? 'Nos trechos emitidos com milhas ou pontos' : 'No trecho emitido com milhas ou pontos'}: o preço em dinheiro e quanto custou pela VEM.</p>
-    <table class="vgx-t"><thead><tr><th>Trecho</th><th>Em dinheiro</th><th>Pela VEM</th><th>Economia</th></tr></thead><tbody>${comMil.map(l => `<tr><td>${nomeT(l)}<small>${diaT(l)}</small></td><td class="${l.d.temEco ? 'm' : ''}">${l.merc > 0.004 && l.d.r.mercado > 0 ? vgEsc(R(l.d.r.mercado)) : '–'}</td><td>${vgEsc(R(l.vem))}<small class="vgx-dm">${detMil(l)}</small></td><td class="e">${l.eco > 0.004 ? vgEsc(R(l.eco)) : '–'}</td></tr>`).join('')}</tbody></table>
+    <table class="vgx-t"><thead><tr><th>Trecho</th><th>Em dinheiro</th><th>Pela VEM</th><th>Economia</th></tr></thead><tbody>${comMil.map(l => `<tr><td>${nomeT(l)}<small>${diaT(l)}</small></td><td class="${l.d.temEco ? 'm' : ''}">${l.merc > 0.004 && l.d.r.mercado > 0 ? vgEsc(R(l.d.r.mercado)) : '–'}</td><td>${vgEsc(R(vemDe(l)))}${l.e.tipo === 'B' ? `<small class="vgx-dm">+ ${vgEsc(milTxt(l))}</small>` : `<small class="vgx-dm">${detMil(l)}</small>`}</td><td class="e">${l.eco > 0.004 ? vgEsc(R(l.eco)) : '–'}</td></tr>`).join('')}</tbody></table>
     ${te > 0.004 ? `<div class="vgx-tot"><span>Você economizou na viagem</span><b>${vgEsc(R(te))}</b><span>${pct}% a menos que em dinheiro <span class="vgx-q">(${vgEsc(R(tm))} por ${vgEsc(R(tv))})</span></span></div>` : ''}` : '';
   const dinPas = l => centavos(l.d.r.passagens + (l.d.r.repasse || 0)), dinTaxa = l => centavos(l.d.r.precoTotal - l.d.r.passagens - (l.d.r.repasse || 0));
   const td = centavos(emDin.reduce((a, l) => a + l.vem, 0));
@@ -89140,10 +89154,18 @@ function gpvEcoHtml(c, v){
   const totDin = centavos(ls.reduce((a, l) => a + dinDe(l), 0)), usoPts = comMil.filter(l => l.e.tipo === 'B' && pts(l).qtd > 0);
   const ptsTot = {}; usoPts.forEach(l => pts(l).linhas.forEach(x => { ptsTot[x.prog] = (ptsTot[x.prog] || 0) + x.qtd; }));
   const ptsLinha = Object.keys(ptsTot).map(k => `${ptsTot[k].toLocaleString('pt-BR')} pontos ${progN(k)}`).join(' + ');
-  const tot = ls.length > 1 || usoPts.length ? `<div class="vgx-sum"><span>Você pagou em dinheiro na viagem<small>${ls.length > 1 ? 'Todos os trechos: passagens, taxas e a taxa da VEM.' : 'Taxas e a taxa da VEM.'}${ptsLinha ? `<br>E usou dos seus pontos: ${vgEsc(ptsLinha)} (valem ${vgEsc(R(centavos(usoPts.reduce((a, l) => a + pts(l).valor, 0))))}).` : ''}</small></span><b>${vgEsc(R(totDin))}</b></div>` : '';
+  /* 29/11/2026: "Economia na escolha": nos trechos em dinheiro com a melhor alternativa do mesmo dia informada; fica à parte, não soma na economia com milhas */
+  const altBRL = l => { const a = l.e.alt; if (!a || !(a.valor > 0)) return 0; return centavos(a.moeda === 'USD' ? (a.cambio > 0 ? a.valor * a.cambio : 0) : a.valor); };
+  const comAlt = emDin.filter(l => altBRL(l) > dinPas(l) + 0.004);
+  const tEsc = centavos(comAlt.reduce((a, l) => a + altBRL(l) - dinPas(l), 0));
+  const altOrig = l => l.e.alt.moeda === 'USD' ? 'US$ ' + Number(l.e.alt.valor).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' × ' + String(l.e.alt.cambio).replace('.', ',') : '';
+  const esc2 = comAlt.length ? `<h3>Economia na escolha</h3><p class="sub vgx-3l"><span>Nos trechos em dinheiro: a melhor alternativa do mesmo dia e o que você pagou.</span><span>Fica à parte: não entra na economia com milhas.</span></p>
+    <table class="vgx-t vgx-c vgx-esc"><thead><tr><th>Trecho</th><th>Alternativa</th><th>Você pagou</th><th>Economia</th></tr></thead><tbody>${comAlt.map(l => `<tr><td>${nomeT(l)}<small>${diaT(l)}</small></td><td><span class="m">${vgEsc(R(altBRL(l)))}</span><small>${vgEsc(l.e.alt.cia || 'outra companhia')}${altOrig(l) ? ' · ' + vgEsc(altOrig(l)) : ''}</small></td><td>${vgEsc(R(dinPas(l)))}<small>passagem</small></td><td class="e">${vgEsc(R(centavos(altBRL(l) - dinPas(l))))}<small class="vgx-det">alternativa ${vgEsc(R(altBRL(l)))} (${vgEsc(l.e.alt.cia || 'outra')})<br>você pagou ${vgEsc(R(dinPas(l)))}</small></td></tr>`).join('')}</tbody></table>
+    ${comAlt.length > 1 ? `<p class="vgx-esc-t">Economia na escolha: <b>${vgEsc(R(tEsc))}</b></p>` : ''}` : '';
+  const tot = ls.length > 1 || usoPts.length ? `<div class="vgx-sum"><span>Você pagou em dinheiro na viagem<small>${ls.length > 1 ? 'Todos os trechos: passagens, taxas e a taxa da VEM.' : 'Taxas e a taxa da VEM.'}${ptsLinha ? `<br>E usou das suas milhas: ${vgEsc(ptsLinha.replace(/ pontos /g, ' milhas '))}.` : ''}</small></span><b>${vgEsc(R(totDin))}</b></div>` : '';
   const posCh = (() => { const vv = acpViagens(c).find(x => x.chave === v.chave) || v; const pr = vv.principal || (vv.voltas || [])[0]; return pr ? 'pos|' + pr.e.id : 'pos|' + v.ems[v.ems.length - 1].id; })();
   const av = `<div class="vgx-av"><a href="${vgEsc(avalLink(1, c, 'av1|' + v.chave))}" target="_blank" rel="noopener">Avaliar a emissão</a><a href="${vgEsc(avalLink(2, c, posCh))}" target="_blank" rel="noopener">Depois da volta: avaliar a viagem</a></div>`;
-  return `${css}<section class="vgx revela">${eco}${din}${tot}${av}</section>`;
+  return `${css}<section class="vgx revela">${eco}${din}${esc2}${tot}${av}</section>`;
 }
 /* o modelo das cotações, com os nomes de cada trecho (Ida, Trecho interno, Volta · Bia),
    a classe de cada trecho e só os passageiros daquele trecho */
@@ -89232,7 +89254,10 @@ function gpvModelo(){
   troca("(a ? 'Assento ' + esc(a) : 'Assento a definir')", "assTxt(g, a)");
   troca("'<form class=\"ass-ed\" data-ass-ed=\"' + i + '\" hidden><input type=\"text\" maxlength=\"4\" autocomplete=\"off\" placeholder=\"Ex.: 14C\" value=\"' + esc(a) + '\" aria-label=\"Assento de ' + esc(p.nome) + '\"><button type=\"submit\">Salvar</button></form>'", "assEd(g, i, a, p)");
   troca("v = f.querySelector('input').value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 4)", "v = assLer(f)");
-  troca("+ '<div class=\"p-docs\">'", "+ locCiaHTML(g) + sobreHTML(g) + '<div class=\"p-docs\">'");
+  troca("+ '<div class=\"p-docs\">'", "+ locCiaHTML(g) + sobreHTML(g) + '</div><div class=\"p-docs\">'");
+  /* 29/11/2026: localizador e sobrenome lado a lado (50% cada), com só o ícone de copiar */
+  troca("+ '<div class=\"p-loc\"><div><small>Localizador", "+ '<div class=\"p-locs\"><div class=\"p-loc\"><div><small>Localizador");
+  troca(".p-doc.ouro{", ".p-locs{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin:20px 24px 0; } .p-locs .p-loc{ margin:0 !important; flex-wrap:nowrap !important; gap:10px; padding:14px 14px 14px 16px; align-items:center; } .p-locs .p-loc > div{ min-width:0; flex:1 1 auto; } .p-locs .p-loc .cod{ display:block; font-size:clamp(17px, 4.6vw, 26px) !important; letter-spacing:.1em !important; line-height:1.15 !important; white-space:normal; overflow-wrap:normal; word-break:normal; } .p-locs .p-loc small{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .p-locs .p-loc > button{ font-size:0 !important; gap:0 !important; padding:0 !important; width:42px; height:42px; justify-content:center; flex:0 0 42px; margin-left:auto; } .p-locs .p-loc > button svg{ width:18px !important; height:18px !important; } .p-locs > :last-child:nth-child(odd){ grid-column:1 / -1; } @media (max-width:560px){ .p-locs{ margin:18px 18px 0; gap:10px; } .p-locs .p-loc{ position:relative; display:block !important; padding:12px 12px 13px; } .p-locs .p-loc > div{ padding-right:0; } .p-locs .p-loc small{ font-size:9.5px !important; letter-spacing:.12em !important; overflow:visible; text-overflow:clip; padding-right:34px; min-height:28px; display:flex !important; align-items:center; margin-bottom:4px !important; } .p-locs .p-loc .cod{ font-size:16px !important; letter-spacing:.06em !important; } .p-locs .p-loc > button{ position:absolute; right:8px; top:8px; width:34px; height:34px; } } .p-doc.ouro{");
   /* 29/11/2026: cada trecho mostra o SEU localizador; o de outro trecho não serve (o GRU → MIA da Copa mostrava o da American). Sem localizador: "a confirmar", sem Copiar */
   troca("g.loc || V.loc[0] || ''", "g.loc || (V.loc.length === 1 ? V.loc[0] : '') || ''");
   troca("(g.loc || V.loc[0])", "(g.loc || (V.loc.length === 1 ? V.loc[0] : '') || 'a confirmar')");
