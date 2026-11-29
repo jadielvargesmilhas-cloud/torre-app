@@ -89138,7 +89138,8 @@ const GPV_ASS_JS = `
       return '<form class="ass-ed ass-ed-multi" data-ass-ed="' + i + '" hidden>' + g.segs.map(function(sg, k){ return '<label><small>' + esc(sg) + '</small><input type="text" maxlength="4" autocomplete="off" placeholder="Ex.: 14C" value="' + esc(pt[k] || pt[0] || '') + '" aria-label="Assento de ' + nm + ', voo ' + esc(sg) + '"></label>'; }).join('') + '<button type="submit">Salvar</button></form>'; }
     /* 28/11/2026: sobrenome para o check-in (como a companhia pede: maiúsculas, sem acento), com Copiar */
     function sobreHTML(g){ var ix = g.paxIdx && g.paxIdx.length ? g.paxIdx : V.pax.map(function(_, k){ return k; }), vs = [];
-      ix.forEach(function(k){ var p = V.pax[k]; if (!p) return; var w = String(p.nome || '').trim().split(/\\s+/); if (w.length < 2) return; var sn = w[w.length - 1].normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase(); if (vs.indexOf(sn) < 0) vs.push(sn); });
+      /* 29/11/2026: o sobrenome inteiro do primeiro passageiro do trecho (com 4 nomes ou mais, os 2 primeiros são o nome: Rodrigo Antonio Nardoni Gonçales = NARDONI GONCALES) */
+      ix.some(function(k){ var p = V.pax[k]; if (!p) return false; var w = String(p.nome || '').trim().split(/\\s+/); if (w.length < 2) return false; var sn = w.slice(w.length >= 4 ? 2 : 1).join(' ').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase(); vs.push(sn); return true; });
       return vs.map(function(sn){ return '<div class="p-loc p-sob"><div><small>Sobrenome</small><span class="cod">' + esc(sn) + '</span></div><button type="button" data-copiar="' + esc(sn) + '">' + ic('copiar') + 'Copiar</button></div>'; }).join(''); }
     function assLer(f){ var vs = [].slice.call(f.querySelectorAll('input')).map(function(x){ return x.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 4); });
       if (vs.length > 1 && !vs.some(Boolean)) return ''; if (vs.length > 1 && vs.every(function(x){ return x === vs[0]; })) return vs[0];
@@ -89161,7 +89162,7 @@ const GPV_ASS_CSS = `.sj-sub .sj-l{ display:block; }
 @media (max-width:699px){ .sj-sub .sj-m{ display:block; } }
 .p-sob{ margin-top:10px; flex-wrap:nowrap !important; }
 .p-sob > div{ min-width:0; }
-.p-sob .cod{ display:block; font-size:21px !important; letter-spacing:.06em !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.p-sob .cod{ display:block; font-size:clamp(17px, 5vw, 21px) !important; line-height:1.2 !important; letter-spacing:.05em !important; white-space:normal; overflow-wrap:anywhere; }
 .p-sob button{ flex:0 0 auto; margin-top:0 !important; }
 .assento .ass-duo{ font-size:12.5px; line-height:1.2; text-align:center; }
 .assento:has(.ass-duo) svg{ display:none; }
