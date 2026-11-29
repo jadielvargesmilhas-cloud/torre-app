@@ -88188,7 +88188,7 @@ function gcardPassageiros(c, e){
   return nomes.map(n => {
     const k = semAcento(n.toLowerCase());
     const achou = n.split(/\s+/).length > 1 ? n : pessoas.find(p => semAcento(String(p || '').toLowerCase()).split(/\s+/)[0] === k);
-    return tit(achou || n);
+    return typeof nomeTitulo === 'function' ? nomeTitulo(achou || n) : tit(achou || n);
   });
 }
 /* ícones de linha, no traço dourado da marca (24 × 24) */
@@ -89012,7 +89012,12 @@ function gpvModelo(){
   const troca = (a, b) => { if (!t.includes(a)) throw new Error('O modelo do Passe mudou: ' + a.slice(0, 40)); t = t.split(a).join(b); };
   /* 28/11/2026: abas dos trechos em cartões (tipo, siglas e dia), 2 por linha no celular */
   troca("(g.k === 'volta' ? 'Volta' : 'Ida') + ' · ' + esc(diaCurto(g.partida, g.de.tz))", "'<small>' + esc(g.rot || (g.k === 'volta' ? 'Volta' : 'Ida')) + '</small><b>' + esc(g.de.iata) + '<i>→</i>' + esc(g.para.iata) + '</b><span>' + esc(diaCurto(g.partida, g.de.tz)) + '</span>'");
-  troca(".passe{ position:relative;", GPV_ABAS_CSS + "\n.passe{ position:relative;");
+  troca(".passe{ position:relative;", GPV_ABAS_CSS + "\n.pax > span > b{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.passe{ position:relative;");
+  /* 28/11/2026: nome completo quando cabe numa linha (computador); no celular tira os sobrenomes do meio até caber ("Carla Mirela da Silva Miler Gonçales" → "Carla Gonçales") */
+  troca("</body>", "<script>(function(){ var P = /^(da|de|do|das|dos|e)$/i;" +
+    "function cands(n){ var w = n.split(/\\s+/), out = [n], meio = w.slice(1, -1); while (meio.length){ meio.pop(); while (meio.length && P.test(meio[meio.length - 1])) meio.pop(); out.push([w[0]].concat(meio, [w[w.length - 1]]).join(' ')); } return out; }" +
+    "/* abreviado = primeiro nome + o sobrenome MENOR (empate: o que vem depois); com 4 palavras ou mais, as 2 primeiras são o nome */function curto(n){ var w = n.split(/\\s+/); if (w.length < 3) return n; var s = w.slice(w.length >= 4 ? 2 : 1).filter(function(x){ return !P.test(x); }); if (!s.length) return n; var m = s[0]; s.forEach(function(x){ if (x.length <= m.length) m = x; }); return w[0] + ' ' + m; }function caber(){ document.querySelectorAll('.pax > span > b').forEach(function(b){ var n = b.getAttribute('data-nome') || b.textContent; b.setAttribute('data-nome', n); b.title = n; var c = cands(n).concat([curto(n)]); if (innerWidth < 600) c = [curto(n)]; for (var i = 0; i < c.length; i++){ b.textContent = c[i]; if (b.scrollWidth <= b.clientWidth + 1) break; } }); }" +
+    "var t; new MutationObserver(function(){ clearTimeout(t); t = setTimeout(caber, 30); }).observe(document.body, {childList:true, subtree:true}); addEventListener('resize', function(){ clearTimeout(t); t = setTimeout(caber, 60); }); if (document.fonts) document.fonts.ready.then(caber); caber(); })();<\/script></body>");
   troca("(g.k === 'volta' ? 'Volta' : 'Ida')", "(g.rot || (g.k === 'volta' ? 'Volta' : 'Ida'))");
   troca("(g.k === 'volta' ? 'da volta' : 'da ida')", "(g.rotDa || (g.k === 'volta' ? 'da volta' : 'da ida'))");
   troca("(i ? 'da volta' : 'da ida')", "(V.legs[i].rotDa || (i ? 'da volta' : 'da ida'))");
@@ -89105,14 +89110,14 @@ async function gpvPublicar(cid, chave, repintar){
       const pv = (c.paginasViagem || {})[v.chave], st = gpvEstado[v.chave] || '', falta = gpvFalta(c, v);
       /* 28/11/2026: mensagem pronta (negrito e itálico do WhatsApp), igual para todo cliente, só muda o nome */
       const nomeMsg = gcPrimeiro(c.nome) ? acpNome(c.nome) : '';
-      const msg = pv ? `*${nomeMsg ? nomeMsg + ', aqui' : 'Aqui'} está o seu Passe de Viagem* ✈️\n\nTodos os voos, os localizadores, o check-in de cada trecho e o que fazer até a volta, num só lugar. Sempre que algo mudar, eu atualizo e você vê no _mesmo link_.\n\n👇\n${pv.link}` : '';
+      const msg = pv ? `*${nomeMsg ? nomeMsg + ', aqui' : 'Aqui'} está o seu Passe de Viagem* ✈️\n\nTodos os voos, os localizadores, o check-in de cada trecho e o que fazer até a volta, num só lugar.\nSempre que algo mudar, eu atualizo e você vê no _mesmo link_.\n👇\n${pv.link}` : '';
       const naoNoAr = pv && !pv.noAr && (pv.baixada || pv.semChave);
       const sub = st === 'indo' ? 'Subindo a página...' : st === 'esperando' ? 'Entrando no ar (leva até 2 minutos)...' : st.startsWith('erro:') ? 'Não subiu: ' + esc(st.slice(5))
         : naoNoAr ? `<span class="gpv-falta">Ainda não está no ar. ${cqPodePublicar() ? 'Toque em "Publicar agora".' : 'Este aparelho não tem a chave de publicação: abra a Torre no computador e toque em "Publicar agora". O link não muda.'}</span>`
         : pv ? `${pv.noAr ? 'No ar' : 'Enviada ao GitHub'} · feita em ${gcDataTxt(String(pv.em || '').slice(0, 10))}. Só abre com o link completo.`
         : falta.length ? `<span class="gpv-falta">Para montar: ${esc(falta[0])}${falta.length > 1 ? ` (e mais ${falta.length - 1})` : ''}.</span>` : `O link para o cliente com os ${v.ems.length} trechos, os localizadores, o check-in e a jornada até a volta.`;
       cab.insertAdjacentHTML('beforeend', `<div class="gpv" data-gpv="${esc(v.chave)}"><div class="gpv-t"><b><svg><use href="#i-bilhete"/></svg>Página da Viagem</b><small>${sub}</small></div>
-        <div class="acp-bts">${naoNoAr ? `<button type="button" class="bt p primario" data-gpv-gerar${st === 'indo' || st === 'esperando' ? ' disabled' : ''}><svg><use href="#i-subir"/></svg>Publicar agora</button>` : pv ? `${z ? `<a class="bt p primario" target="_blank" rel="noopener" href="https://wa.me/${z}?text=${encodeURIComponent(msg)}" data-gpv-zap><svg><use href="#i-link"/></svg>Enviar no WhatsApp</a>` : ''}
+        <div class="acp-bts">${naoNoAr ? `<button type="button" class="bt p primario" data-gpv-gerar${st === 'indo' || st === 'esperando' ? ' disabled' : ''}><svg><use href="#i-subir"/></svg>Publicar agora</button>` : pv ? `<a class="bt p primario" target="_blank" rel="noopener" href="https://wa.me/${z || ''}?text=${encodeURIComponent(msg)}" data-gpv-zap title="${z ? 'Abre a conversa do cliente com a mensagem pronta' : 'Sem o WhatsApp na ficha: o WhatsApp abre para você escolher o contato'}"><svg><use href="#i-link"/></svg>Enviar no WhatsApp</a>
           <button type="button" class="bt p fantasma" data-gpv-copiar><svg><use href="#i-copiar"/></svg>Copiar a mensagem</button>
           <a class="bt p fantasma" href="${esc(pv.link)}" target="_blank" rel="noopener"><svg><use href="#i-link"/></svg>Ver a página</a>
           <button type="button" class="bt p fantasma" data-gpv-gerar${st === 'indo' || st === 'esperando' ? ' disabled' : ''}><svg><use href="#i-atualizar"/></svg>Atualizar</button>`
@@ -89235,6 +89240,14 @@ function gpvCompletar(cid, chave){
   if (!d){ d = document.createElement('dialog'); d.id = 'dlgGpvComp'; document.body.appendChild(d); }
   const rascunho = {}; v.ems.forEach(e => rascunho[e.id] = {trecho:e.trecho || '', horaVoo:e.horaVoo || '', horaChegada:e.horaChegada || '', duracao:e.duracao || '', loc:e.loc || '', conexao:e.conexao || ''});
   const lidos = {};
+  /* 28/11/2026: nomes completos dos passageiros (como no passaporte), trocados em todas as emissões da viagem */
+  const paxLista = []; v.ems.forEach(e => gcardPassageiros(c, e).forEach(n => { const i = paxLista.findIndex(x => nomeMesmo(x, n)); if (i < 0) paxLista.push(n); else if (n.split(/\s+/).length > paxLista[i].split(/\s+/).length) paxLista[i] = n; }));
+  const nomesNovos = paxLista.slice();
+  const colarNomes = txt => { String(txt || '').split(/[\n;]+/).map(x => x.trim()).filter(x => x.split(/\s+/).length > 1).forEach(l => {
+      const nl = nomeTitulo(l); let i = paxLista.findIndex(x => nomeMesmo(x, nl));
+      if (i < 0){ const pr = w => semAcento(String(w).split(/\s+/)[0].toLowerCase()), m = paxLista.map((x, k) => pr(x) === pr(nl) ? k : -1).filter(k => k >= 0); if (m.length === 1) i = m[0]; }
+      if (i >= 0) nomesNovos[i] = nl; });
+    d.querySelectorAll('input[data-nome]').forEach(i => { const nv = nomesNovos[+i.dataset.nome]; if (i.value !== nv){ i.value = nv; i.closest('.campo').classList.add('lido'); } }); };
   const faltaDe = (e, r) => { const x = Object.assign({}, e, r); const cs = gpvCodigos(x), f = [];
     if (cs.length < 2) f.push('trecho'); if (!x.horaVoo) f.push('horaVoo'); if (!x.horaChegada && !gpvMin(x.duracao)) f.push('horaChegada'); return f; };
   const pintar = (msg) => {
@@ -89251,6 +89264,9 @@ function gpvCompletar(cid, chave){
           <input type="file" multiple accept="image/*,.pdf,application/pdf,.docx,.txt,text/plain" hidden data-arq></label>
         ${msg ? `<div class="gpvc-lidos">${msg}</div>` : ''}
         ${linhas}
+        ${paxLista.length ? `<div class="gpvc-tr gpvc-nomes"><header><b>Nomes completos dos passageiros</b><small>como no passaporte · no celular o passe abrevia sozinho</small></header>
+          <textarea data-colar-nomes rows="2" placeholder="Cole aqui os nomes completos, um por linha (a Torre acha cada pessoa pelo primeiro nome)"></textarea>
+          <div class="gpvc-campos">${paxLista.map((n, i) => `<div class="campo"><label>Passageiro ${i + 1}</label><input type="text" data-nome="${i}" value="${esc(nomesNovos[i])}" autocomplete="off"></div>`).join('')}</div></div>` : ''}
       </div>
       <div class="gc-pe"><button type="button" class="bt perigo" data-f>Fechar</button><button type="button" class="bt fantasma" data-s>Salvar</button><button type="button" class="bt primario" data-sc${pend ? ' disabled' : ''}><svg><use href="#i-bilhete"/></svg>Salvar e criar a página</button></div>`;
     /* hora digitada: 2140 → 21:40; 930 → 09:30; 9 → 09:00 */
@@ -89271,6 +89287,8 @@ function gpvCompletar(cid, chave){
     d.querySelectorAll('input[data-hora]').forEach(i => i.addEventListener('change', () => { if (normHora(i)) atualizar(); }));
     d.querySelectorAll('input[data-k]:not([data-hora])').forEach(i => i.addEventListener('change', atualizar));
     d.querySelectorAll('input[data-k]').forEach(i => i.addEventListener('input', atualizar));
+    d.querySelectorAll('input[data-nome]').forEach(i => i.addEventListener('input', () => { nomesNovos[+i.dataset.nome] = i.value.trim(); }));
+    const cn = d.querySelector('[data-colar-nomes]'); if (cn) cn.addEventListener('input', () => colarNomes(cn.value));
     const solta = d.querySelector('[data-solta]'), arq = d.querySelector('[data-arq]');
     solta.addEventListener('dragover', ev => { ev.preventDefault(); solta.classList.add('sobre'); });
     solta.addEventListener('dragleave', () => solta.classList.remove('sobre'));
@@ -89299,13 +89317,15 @@ function gpvCompletar(cid, chave){
     } catch(e){ pintar(`<span style="color:var(--rubi, #b3261e)">${esc(e.message || String(e))}</span>`); }
   };
   const salvar = () => {
-    acpMudar(cid, (pega, l2, cc) => { geDoCliente(cc).forEach(e => { const r = rascunho[e.id]; if (!r) return; Object.entries(r).forEach(([k, val]) => { if ((e[k] || '') !== val) e[k] = val; }); }); });
+    const troca = paxLista.map((n, i) => [n, nomeTitulo(nomesNovos[i] || n)]).filter(([a, b]) => a !== b);
+    acpMudar(cid, (pega, l2, cc) => { geDoCliente(cc).forEach(e => { const r = rascunho[e.id]; if (!r) return; Object.entries(r).forEach(([k, val]) => { if ((e[k] || '') !== val) e[k] = val; });
+      if (troca.length && e.paxNomes){ const ns = String(e.paxNomes).split(',').map(x => x.trim()).filter(Boolean).map(n => { const ex = gcardPassageiros(cc, {paxNomes:n})[0] || n, i = paxLista.findIndex(x => x === ex || nomeMesmo(x, ex)); const t = i >= 0 ? troca.find(([a]) => a === paxLista[i]) : null; return t ? t[1] : n; }); const nv = ns.join(', '); if (nv !== e.paxNomes) e.paxNomes = nv; } }); });
     avisar('Voos atualizados.', 'ok');
     const b = document.getElementById('acpBox'); if (b) acpPintar(b, cid);
   };
   d.onpaste = ev => {
     const fs = [...(ev.clipboardData && ev.clipboardData.files || [])], t = ev.clipboardData && ev.clipboardData.getData('text');
-    if (ev.target && ev.target.matches && ev.target.matches('input[data-k]') && !fs.length) return;   /* colando num campo: cola normal */
+    if (ev.target && ev.target.matches && ev.target.matches('input[data-k], input[data-nome], textarea[data-colar-nomes]') && !fs.length) return;   /* colando num campo: cola normal */
     ev.preventDefault(); ler(fs, t);
   };
   pintar('');
@@ -89317,6 +89337,9 @@ function gpvCompletar(cid, chave){
   acpPintar = function(box, cid){
     const r = _p.apply(this, arguments);
     if (!box) return r;
+    box.querySelectorAll('.gpv .acp-bts').forEach(bts => { if (bts.querySelector('[data-gpv-editar]')) return;
+      const ch = bts.closest('.gpv').dataset.gpv, b = document.createElement('button'); b.type = 'button'; b.className = 'bt p fantasma'; b.dataset.gpvEditar = '1';
+      b.innerHTML = '<svg><use href="#i-lapis"/></svg>Voos e nomes'; b.onclick = () => gpvCompletar(cid, ch); bts.appendChild(b); });
     box.querySelectorAll('.gpv .gpv-falta').forEach(sp => {
       const ch = sp.closest('.gpv').dataset.gpv;
       const b = document.createElement('button'); b.type = 'button'; b.className = 'gpv-falta-bt';
@@ -89374,6 +89397,13 @@ async function avalPublicar(aoMudar){
 const gpvB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 async function gpvZip(txt){ const b = await new Response(new Blob([new TextEncoder().encode(txt)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer(); return gpvB64(new Uint8Array(b)); }
 async function gpvUnzip(b64){ return await new Response(new Blob([vgDe64(b64)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
+/* mesmo passageiro? "Beatriz" = "Beatriz Miler Goncales"; "Rodrigo Nardoni" = "Rodrigo Antonio Nardoni Gonçales" (todas as palavras do nome curto estão no longo, primeiro nome igual) */
+function nomeMesmo(a, b){
+  const P = x => semAcento(String(x || '').toLowerCase()).replace(/[^a-z\s]/g, ' ').trim().split(/\s+/).filter(w => !/^(da|de|do|das|dos|e)$/.test(w));
+  const A = P(a), B = P(b); if (!A.length || !B.length || A[0] !== B[0]) return false;
+  const [cu, lo] = A.length <= B.length ? [A, B] : [B, A]; return cu.every(w => lo.includes(w));
+}
+function nomeTitulo(n){ return String(n || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, l) => a + l.toUpperCase()).replace(/\b(Da|De|Do|Das|Dos|E)\b(?=\s)/g, w => w.toLowerCase()); }
 function gpvNovoId(n){ const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', u = crypto.getRandomValues(new Uint8Array(n)); return [...u].map(x => A[x % A.length]).join(''); }
 async function gpvLinkTorre(c, v){
   const V = gpvDados(c, v);
