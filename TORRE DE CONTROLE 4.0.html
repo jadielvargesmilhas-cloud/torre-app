@@ -89090,10 +89090,10 @@ function gpvEcoHtml(c, v){
     .vgx-tot{margin:14px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding:18px 22px;border-radius:var(--raio);background:linear-gradient(135deg,var(--gold2),var(--gold));color:#1b1405}
     .vgx-tot b{font:700 clamp(26px,6vw,34px)/1 var(--sans)}.vgx-tot span{font-weight:600}.vgx-av{margin:22px 0 0;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
     .vgx-av a{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line2);color:var(--ink);text-decoration:none;font-weight:600}
-    @media (max-width:560px){.vgx-t th:nth-child(2),.vgx-t td:nth-child(2){display:none}.vgx-t td{font-size:14px;padding:10px}}</style>`;
+    @media (max-width:560px){.vgx-t th:nth-child(2),.vgx-t td:nth-child(2){display:none}.vgx-t td{font-size:14px;padding:10px}.vgx-q{display:block}}</style>`;
   const eco = te > 0.004 ? `<h2>Quanto você economizou</h2><p class="sub">Cada trecho: o preço em dinheiro e o que você pagou com a VEM.</p>
     <table class="vgx-t"><thead><tr><th>Trecho</th><th>Em dinheiro</th><th>Pela VEM</th><th>Economia</th></tr></thead><tbody>${ls.map(l => `<tr><td>${vgEsc(l.cs.length > 1 ? l.cs[0] + ' → ' + l.cs[l.cs.length - 1] : l.rota)}<small>${vgEsc(l.e.dataVoo ? gcDataTxt(l.e.dataVoo) : '')}</small></td><td class="m">${vgEsc(R(l.merc))}</td><td>${vgEsc(R(l.vem))}</td><td class="e">${l.eco > 0.004 ? vgEsc(R(l.eco)) : '–'}</td></tr>`).join('')}</tbody></table>
-    <div class="vgx-tot"><span>Você economizou na viagem</span><b>${vgEsc(R(te))}</b><span>${pct}% a menos que em dinheiro (${vgEsc(R(tm))} por ${vgEsc(R(tv))})</span></div>` : '';
+    <div class="vgx-tot"><span>Você economizou na viagem</span><b>${vgEsc(R(te))}</b><span>${pct}% a menos que em dinheiro <span class="vgx-q">(${vgEsc(R(tm))} por ${vgEsc(R(tv))})</span></span></div>` : '';
   const posCh = (() => { const vv = acpViagens(c).find(x => x.chave === v.chave) || v; const pr = vv.principal || (vv.voltas || [])[0]; return pr ? 'pos|' + pr.e.id : 'pos|' + v.ems[v.ems.length - 1].id; })();
   const av = `<div class="vgx-av"><a href="${vgEsc(avalLink(1, c, 'av1|' + v.chave))}" target="_blank" rel="noopener">Avaliar a emissão</a><a href="${vgEsc(avalLink(2, c, posCh))}" target="_blank" rel="noopener">Depois da volta: avaliar a viagem</a></div>`;
   return `${css}<section class="vgx revela">${eco}${av}</section>`;
@@ -89162,12 +89162,13 @@ function gpvModelo(){
   troca('<p class="sec-sub centro revela">A página sabe em que momento da viagem você está. O próximo passo aparece aqui, e o que já passou se marca sozinho.</p>',
     '<p class="sec-sub centro revela sj-sub"><span class="sj-l">A página sabe em que momento <span class="sj-m">da viagem você está.</span></span> <span class="sj-l">O próximo passo aparece aqui, <span class="sj-m">e o que já passou se marca sozinho.</span></span></p>');
   troca("avisar(v ? 'Assento ' + v + ' guardado.' : 'Assento apagado.')", "avisar(v ? (v.indexOf('/') >= 0 ? 'Assentos ' + v.split('/').join(' e ') + ' guardados.' : 'Assento ' + v + ' guardado.') : 'Assento apagado.')");
-  troca(".passe{ position:relative;", GPV_ASS_CSS + "\n.passe{ position:relative;");
+  troca(".passe{ position:relative;", GPV_ASS_CSS + "\n.qm{ display:none; } @media (max-width:600px){ .qm{ display:inline; } .vgx-q{ display:block; } }\n.passe{ position:relative;");
+  troca("<p>' + esc(x.s) + '</p>", "<p>' + esc(x.s).replace(', ', ',<br class=\"qm\"> ') + '</p>");
   troca(".passe{ position:relative;", GPV_ABAS_CSS + "\n.pax > span:not(.assento) > b{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.passe{ position:relative;");
   /* 28/11/2026: nome completo quando cabe numa linha (computador); no celular tira os sobrenomes do meio até caber ("Carla Mirela da Silva Miler Gonçales" → "Carla Gonçales") */
   troca("</body>", "<script>(function(){ var P = /^(da|de|do|das|dos|e)$/i;" +
     "function cands(n){ var w = n.split(/\\s+/), out = [n], meio = w.slice(1, -1); while (meio.length){ meio.pop(); while (meio.length && P.test(meio[meio.length - 1])) meio.pop(); out.push([w[0]].concat(meio, [w[w.length - 1]]).join(' ')); } return out; }" +
-    "/* abreviado = primeiro nome + o sobrenome MENOR (empate: o que vem depois); com 4 palavras ou mais, as 2 primeiras são o nome */function curto(n){ var w = n.split(/\\s+/); if (w.length < 3) return n; var s = w.slice(w.length >= 4 ? 2 : 1).filter(function(x){ return !P.test(x); }); if (!s.length) return n; var m = s[0]; s.forEach(function(x){ if (x.length <= m.length) m = x; }); return w[0] + ' ' + m; }function caber(){ document.querySelectorAll('.pax > span:not(.assento) > b').forEach(function(b){ var n = b.getAttribute('data-nome') || b.textContent; b.setAttribute('data-nome', n); b.title = n; var c = cands(n).concat([curto(n)]); if (innerWidth < 600) c = [curto(n)]; for (var i = 0; i < c.length; i++){ b.textContent = c[i]; if (b.scrollWidth <= b.clientWidth + 1) break; } }); }" +
+    "/* abreviado = primeiro nome + o sobrenome MENOR (empate: o que vem depois); com 4 palavras ou mais, as 2 primeiras são o nome */function curto(n){ var w = n.split(/\\s+/); if (w.length < 3) return n; var s = w.slice(w.length >= 4 ? 2 : 1).filter(function(x){ return !P.test(x); }); if (!s.length) return n; var m = s[0]; s.forEach(function(x){ if (x.length <= m.length) m = x; }); return w[0] + ' ' + m; }function caber(){ document.querySelectorAll('.vgx-tot > span:last-child').forEach(function(s){ if (s.querySelector('.vgx-q')) return; var i = s.textContent.indexOf(' ('); if (i < 0) return; var a = s.textContent.slice(0, i), b = s.textContent.slice(i + 1); s.textContent = a + ' '; var q = document.createElement('span'); q.className = 'vgx-q'; q.textContent = b; s.appendChild(q); }); document.querySelectorAll('.pax > span:not(.assento) > b').forEach(function(b){ var n = b.getAttribute('data-nome') || b.textContent; b.setAttribute('data-nome', n); b.title = n; var c = cands(n).concat([curto(n)]); if (innerWidth < 600) c = [curto(n)]; for (var i = 0; i < c.length; i++){ b.textContent = c[i]; if (b.scrollWidth <= b.clientWidth + 1) break; } }); }" +
     "var t; new MutationObserver(function(){ clearTimeout(t); t = setTimeout(caber, 30); }).observe(document.body, {childList:true, subtree:true}); addEventListener('resize', function(){ clearTimeout(t); t = setTimeout(caber, 60); }); if (document.fonts) document.fonts.ready.then(caber); caber(); })();<\/script></body>");
   troca("(g.k === 'volta' ? 'Volta' : 'Ida')", "(g.rot || (g.k === 'volta' ? 'Volta' : 'Ida'))");
   troca("(g.k === 'volta' ? 'da volta' : 'da ida')", "(g.rotDa || (g.k === 'volta' ? 'da volta' : 'da ida'))");
@@ -89659,10 +89660,12 @@ function prepPaginaHTML(){
   const orn = (T.match(/<svg class="orn"[\s\S]*?<\/svg>/) || [''])[0];
   const e = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const ok = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  let num = 0;
+  /* 29/11/2026: cada pergunta num cartão de embarque: em cima a pergunta, a linha picotada com os recortes, embaixo as respostas */
   const grupos = ACP_PREP.map(g => `<section class="pg-g revela"><p class="pg-t">${e(g.g)}</p>${g.itens.map(x => `
-    <div class="pi" data-k="${x.k}"><div class="pi-t"><b>${e(x.n)}</b><small>${e(x.d)}</small></div>
+    <div class="pi" data-k="${x.k}"><div class="pi-t"><span class="pi-n">Nº ${String(++num).padStart(2, '0')}</span><b>${e(x.n)}</b><small>${e(x.d)}</small></div><div class="pi-corte" aria-hidden="true"></div><div class="pi-b">
       <div class="pi-o" role="group" aria-label="${e(x.n)}"><button type="button" data-st="tem">${e(acpPrepRot(x, 'tem') || 'Já tenho')}</button><button type="button" data-st="nao">${e(acpPrepRot(x, 'nao') || 'Não tenho')}</button>${x.r && x.r[2] === null ? '' : `<button type="button" data-st="na">${e(acpPrepRot(x, 'na') || 'Não se aplica')}</button>`}</div>
-      ${x.venda ? `<label class="pi-aj" hidden><input type="checkbox"><span>Quero que a VEM cuide disso${x.pontos ? '<small>às vezes dá para usar milhas ou pontos</small>' : ''}</span></label>` : ''}</div>`).join('')}</section>`).join('');
+      ${x.venda ? `<label class="pi-aj" hidden><input type="checkbox"><span>Quero que a VEM cuide disso${x.pontos ? '<small>às vezes dá para usar milhas ou pontos</small>' : ''}</span></label>` : ''}</div></div>`).join('')}</section>`).join('');
   return cab + `<style>
 .pp{ position:relative; z-index:1; max-width:760px; margin:0 auto; padding:24px 18px 56px; }
 .pp .ola{ margin-top:6px; }
@@ -89673,11 +89676,18 @@ function prepPaginaHTML(){
 .pp-barra i{ display:block; height:100%; width:0; border-radius:inherit; background:linear-gradient(90deg, var(--gold3), var(--gold), var(--gold2)); transition:width .35s ease; }
 .pg-g{ margin:0 0 28px; }
 .pg-t{ margin:0 0 12px; font:600 11.5px/1.3 var(--sans); letter-spacing:.24em; text-transform:uppercase; color:var(--gold); }
-.pi{ background:linear-gradient(180deg, var(--card2), var(--card)); border:1px solid var(--line); border-radius:20px; padding:16px 16px 14px; margin:0 0 12px; box-shadow:0 18px 40px -30px rgba(0,0,0,.8); transition:border-color .2s; }
+.pi{ position:relative; background:linear-gradient(180deg, var(--card2), var(--card)); border:1px solid var(--line); border-radius:22px; margin:0 0 14px; box-shadow:0 18px 40px -30px rgba(0,0,0,.8); transition:border-color .2s; }
+.pi-t{ position:relative; padding:18px 18px 16px; }
+.pi-n{ float:right; margin:2px 0 6px 12px; font:600 11px/1 var(--mono); letter-spacing:.12em; color:var(--gold); opacity:.9; }
+.pi-corte{ position:relative; height:0; margin:0 22px; border-top:2px dashed var(--line2); }
+.pi-corte::before, .pi-corte::after{ content:""; position:absolute; top:-12px; width:22px; height:22px; border-radius:50%; background:var(--bg); border:1px solid var(--line); }
+.pi-corte::before{ left:-34px; clip-path:inset(0 0 0 50%); } .pi-corte::after{ right:-34px; clip-path:inset(0 50% 0 0); }
+.pi.ok .pi-corte::before, .pi.ok .pi-corte::after{ border-color:color-mix(in srgb, var(--gold) 45%, transparent); }
+.pi-b{ padding:14px 18px 18px; }
 .pi.ok{ border-color:color-mix(in srgb, var(--gold) 45%, transparent); }
 .pi-t b{ display:block; font:600 17px/1.3 var(--sans); color:var(--ink); }
 .pi-t small{ display:block; margin-top:4px; font-size:14px; line-height:1.5; color:var(--ink2); }
-.pi-o{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:12px; }
+.pi-o{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
 .pi-o:has(> :nth-child(2):last-child){ grid-template-columns:repeat(2, minmax(0, 1fr)); }
 @media (max-width:600px){ .pi-o{ grid-template-columns:repeat(2, minmax(0, 1fr)); } .pi-o > :nth-child(3){ grid-column:1 / -1; } }
 .pi-o button{ min-height:46px; padding:0 10px; border-radius:14px; border:1px solid var(--line2); background:rgba(255,255,255,.03); color:var(--ink); font:600 14px/1 var(--sans); white-space:nowrap; cursor:pointer; transition:background .2s, border-color .2s, color .2s; }
