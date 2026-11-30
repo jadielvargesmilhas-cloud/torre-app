@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR" data-theme="breu">
 <head>
-<meta name="torre-versao" content="2026-11-30T11:01:36">
+<meta name="torre-versao" content="2026-11-30T12:15:39">
 <script>/* 28/11/2026: link da Página da Viagem aberto no celular sem a chave do GitHub (#passe=...): a Torre não inicia, só mostra o passe */ if (/[?&]pr=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__PREP = location.search.match(/[?&]pr=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/[?&]av=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__AVAL = location.search.match(/[?&]av=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/^#passe=/.test(location.hash)){ window.__PASSE = location.hash.slice(7); document.documentElement.classList.add('modo-passe'); } else { var _pp = location.search.match(/[?&]p=([A-Za-z0-9]{8,16})/), _pk = location.hash.match(/k=([A-Za-z0-9_-]{16,64})/); if (_pp && _pk){ window.__PASSE_P = {id:_pp[1], k:_pk[1]}; document.documentElement.classList.add('modo-passe'); } }</script><style>html.modo-passe body{ visibility:hidden; }</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -89954,12 +89954,20 @@ ${GPV_LUZ_CSS}`;
   t = cab + '<style>' + css + novo + '</style></head>' + t.slice(t.indexOf('</head>') + 7, i2) + topo + t.slice(i3);
   return t;
 }
+/* 30/11/2026: as páginas do cliente (Passe, Avaliação, Prepare) são escritas por cima da Torre; antes de escrever,
+   a Torre para os seus relógios e avisos (os avisos da Lista de desejos apareciam sem formatação no fim do Passe) */
+function torreParar(){
+  window.__EM_PASSE = 1;
+  try { const t = setTimeout(() => {}, 0); for (let i = 0; i <= t + 50; i++){ clearTimeout(i); clearInterval(i); } } catch(_){}
+  try { window.mostrarAvisosRenovacao = function(){}; } catch(_){}
+  try { mostrarAvisosRenovacao = function(){}; } catch(_){}
+}
 function avalAbrir(){
   let html;
   try { html = avalModelo(); } catch(e){ document.body.innerHTML = '<p style="font:16px system-ui;padding:24px">Não foi possível abrir a avaliação. Fale com a VEM pelo WhatsApp.</p>'; return; }
   const cfg = `<script>window.AV_CFG = ${JSON.stringify({token:window.__AVAL, url:CONTA_SERVIDOR.url, chave:CONTA_SERVIDOR.chave})};<\/script>`;
   html = html.replace('<head>', '<head>' + cfg);
-  document.open(); document.write(html); document.close();
+  torreParar(); document.open(); document.write(html); document.close();
 }
 /* a Torre puxa as respostas e grava na etapa certa (sem colar nada) */
 let _avalUlt = 0, _avalIndo = false;
@@ -90148,7 +90156,7 @@ ${GPV_LUZ_JS}
 function prepAbrir(){
   let html; try { html = prepPaginaHTML(); } catch(e){ document.body.innerHTML = '<p style="font:16px system-ui;padding:24px">Não foi possível abrir a página. Fale com a VEM pelo WhatsApp.</p>'; return; }
   html = html.replace('<head>', '<head><script>window.PR_CFG = ' + JSON.stringify({token:window.__PREP, url:CONTA_SERVIDOR.url, chave:CONTA_SERVIDOR.chave}) + ';<\/script>');
-  document.open(); document.write(html); document.close();
+  torreParar(); document.open(); document.write(html); document.close();
 }
 </script>
 <script id="prep2-js">
@@ -90267,7 +90275,7 @@ async function passeAbrir(){
     if (P) await passeAssPuxar(P, 'vem-passe-' + pid);
     const dados = JSON.stringify({id:pid, v:V}).replace(/</g, '\\u003c');
     const html = gpvModelo().replace('__OG__', () => og).replace('__LOGO__', () => window.VEM.assets.logo).replace('__DADOS__', () => dados);
-    document.open(); document.write(html); document.close();
+    torreParar(); document.open(); document.write(html); document.close();
     if (P) passeAssLigar(P, 'vem-passe-' + pid);
   } catch(e){
     document.open(); document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="font-family:system-ui;padding:40px 20px;text-align:center;background:#F5F1E8;color:#0E1430"><h2>Link incompleto</h2><p>O fim do link se perdeu. Abra de novo pelo WhatsApp ou peça um link novo.</p></body>'); document.close();
