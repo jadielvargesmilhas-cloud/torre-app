@@ -84446,6 +84446,15 @@ label.chk > span{ flex:1; min-width:0; }
 #dlgGestao .ge-qual-i{ display:inline-flex; align-items:center; gap:8px; font-size:calc(14px * var(--esc)); color:var(--giz); }
 #dlgGestao .ge-qual-i.forte{ font-size:calc(16px * var(--esc)); font-weight:700; }
 #dlgGestao .ge-qual-i svg{ width:16px; height:16px; flex:none; fill:none; stroke:var(--ouro); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#dlgGestao .acp-rec-bt{ all:unset; box-sizing:border-box; cursor:pointer; display:block; }
+#dlgGestao .acp-rec-bt em{ display:block; margin-top:6px; font-style:normal; font-size:calc(11.5px * var(--esc)); color:var(--grafite); }
+#dlgGestao .acp-rec-bt:focus-visible{ outline:2px solid var(--anil-claro); outline-offset:2px; }
+#dlgGestao .acp-rec-lista{ margin:14px 0 20px; padding:16px 18px; border:1px solid var(--fio); border-radius:14px; background:var(--sup-1); }
+#dlgGestao .acp-rec-tit{ margin:0 0 12px; font-weight:700; }
+#dlgGestao .acp-rec-l{ display:grid; grid-template-columns:minmax(0, 1fr) auto auto; gap:8px 16px; align-items:center; padding:12px 0; border-top:1px solid var(--fio); }
+#dlgGestao .acp-rec-l b{ display:block; } #dlgGestao .acp-rec-l small{ display:block; margin-top:3px; color:var(--grafite); line-height:1.45; }
+#dlgGestao .acp-rec-v{ font-weight:700; color:var(--brasa); white-space:nowrap; }
+@media (max-width:560px){ #dlgGestao .acp-rec-l{ grid-template-columns:minmax(0, 1fr) auto; } #dlgGestao .acp-rec-l .bt{ grid-column:1 / -1; justify-self:start; } }
 #geForm .ge-dica{ display:block; margin-top:6px; font-size:calc(12px * var(--esc)); color:var(--grafite); line-height:1.45; }
 #dlgGestao .ge-abas [role=tab] svg{ width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
 .ge-st{ margin-left:auto; width:8px; height:8px; border-radius:50%; flex:none; }
@@ -84577,6 +84586,7 @@ function geCalc(e, c){
     r.economia = mercado > 0 ? centavos(mercado - r.valorMilhas - din) : 0;
   } else if (t === 'A'){
     r.passagens = r.pagoCia = centavos(geN(e.pagoCia));
+    r.pagoCliente = e.pagoCliente ? r.passagens : 0;   /* 29/11/2026: passagem paga pelo cliente direto à companhia: não entra no que a VEM tem a receber */
   } else {
     r.pontos = geValorPontos(e, c);
     r.valorPontos = r.pontos.valor;
@@ -84633,7 +84643,7 @@ function geCalc(e, c){
   r.precoSemTaxas = centavos(r.valorMilhas + r.passagens + r.taxa);
   /* 29/11/2026: taxas pagas pelo cliente direto à companhia (no cartão dele) não passam pela VEM: fora do total a receber */
   r.repasseCliente = e.repCliente ? repasse : 0;
-  r.precoTotal = centavos(r.precoSemTaxas + repasse - r.repasseCliente + din - r.dinCliente);
+  r.precoTotal = centavos(r.precoSemTaxas + repasse - r.repasseCliente + din - r.dinCliente - (r.pagoCliente || 0));
   r.lucroMilha = centavos(r.valorMilhas - r.custo);
   r.lucroTaxa = r.taxa;
   r.lucro = centavos(r.lucroMilha + r.lucroTaxa);
@@ -84747,6 +84757,7 @@ function geEditar(cid, eid){
       <section class="ge-bl ge-so-a"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Quanto o cliente pagou à companhia</b><small>O total da compra, de todas as pessoas, como está no recibo.</small></div></div>
         <div class="eq-campos"><div class="campo"><label>Moeda da compra</label><select id="gePagoMoeda" data-ordem="natural"><option value="BRL"${e.pagoMoeda !== 'USD' ? ' selected' : ''}>Reais (R$)</option><option value="USD"${e.pagoMoeda === 'USD' ? ' selected' : ''}>Dólar (US$)</option></select></div><div class="campo ge-so-pagousd"><label>Valor em dólar <em class="ge-obr">obrigatório</em> <span class="fraco">o total do recibo</span></label><input type="text" inputmode="decimal" data-moeda id="gePagoUSD" value="${m(e.pagoUSD)}" placeholder="digite o valor"></div><div class="campo ge-so-pagousd"><label>Câmbio da fatura</label><input type="text" inputmode="decimal" id="gePagoCambio" value="${e.pagoCambio ? String(e.pagoCambio).replace('.', ',') : ''}" placeholder="digite o câmbio"></div><div class="campo"><label><span class="ge-so-pagobrl">Valor pago em reais <em class="ge-obr">obrigatório</em></span><span class="ge-so-pagousd ge-oculto">Valor em reais da fatura</span> <span class="fraco">todas as pessoas, como no recibo ou na fatura</span></label><input type="text" inputmode="decimal" data-moeda id="gePagoCia" value="${m(e.pagoCia)}" placeholder="digite o valor"></div></div>
         <small class="fraco ge-so-pagousd" style="display:block;margin-top:6px">Preencha o câmbio OU o valor em reais da fatura: o outro se calcula sozinho.</small>
+        <label class="chk"><input type="checkbox" id="gePagoCliente"${e.pagoCliente ? ' checked' : ''}><span>O cliente pagou a passagem direto à companhia, no cartão dele (a VEM recebe só a taxa de serviço)</span></label>
         <button type="button" class="bt p fantasma ge-alt-bt" id="geAltAbrir"${e.alt && e.alt.valor > 0 ? ' hidden' : ''}><svg><use href="#i-mais"/></svg>Comparar com outra opção mais cara (opcional)</button>
         <div class="ge-alt${e.alt && e.alt.valor > 0 ? '' : ' ge-oculto'}" id="geAltBox"><div class="ge-alt-cab"><b>Outra opção do mesmo dia</b><small>Só para mostrar ao cliente quanto ele economizou na escolha. Não é o valor pago.</small></div>        <div class="eq-campos"><div class="campo"><label>Companhia</label><input type="text" id="geAltCia" list="geCiaLista" value="${esc((e.alt || {}).cia || '')}" placeholder="ex.: JetBlue"></div><div class="campo"><label>Moeda</label><select id="geAltMoeda" data-ordem="natural"><option value="BRL"${(e.alt || {}).moeda !== 'USD' ? ' selected' : ''}>Reais (R$)</option><option value="USD"${(e.alt || {}).moeda === 'USD' ? ' selected' : ''}>Dólar (US$)</option></select></div><div class="campo"><label>Valor da outra opção <span class="fraco">todas as pessoas</span></label><input type="text" inputmode="decimal" data-moeda id="geAltValor" value="${m((e.alt || {}).valor)}" placeholder="digite o valor"></div><div class="campo"><label>Câmbio <span class="fraco">só se for em dólar</span></label><input type="text" inputmode="decimal" id="geAltCambio" value="${(e.alt || {}).cambio ? String(e.alt.cambio).replace('.', ',') : ''}" placeholder="digite o valor"></div></div><div id="geAltPrint"></div></div>
       </section>
@@ -84840,7 +84851,7 @@ function geEditar(cid, eid){
     Object.assign(e, {data:$g('#geData').value, loc:$g('#geLoc').value.trim().toUpperCase(), trecho:$g('#geTrecho').value.trim(), dataVoo:$g('#geVoo').value,
       horaVoo:$g('#geHora').value, horaChegada:$g('#geChegada').value, cia:$g('#geCia').value.trim(), taxaFechada:moedaNum($g('#geTaxaFechada').value) || 0, repCliente:$g('#geRepCliente').checked, alt:(() => { const v = moedaNum($g('#geAltValor').value) || 0, cb = Number(String($g('#geAltCambio').value).replace(/\./g, '').replace(',', '.')) || 0, ci = $g('#geAltCia').value.trim(), mo = $g('#geAltMoeda').value; return v > 0 || ci ? {cia:ci, moeda:mo, valor:v, cambio:mo === 'USD' ? cb : 0} : null; })(), emissor:$g('#geEmissor').value.trim(), locCia:$g('#geLocCia').value.trim().toUpperCase(), sobreRes:$g('#geSobreRes').value.trim().toUpperCase(), tipoTrecho:$g('#geTipoTrecho').value, viagem:$g('#geViagem').value.trim().replace(/\s+/g, ' '), paxNomes:$g('#gePaxNomes').value.trim(), conexao:$g('#geConexao').value.trim(), conexaoTempo:$g('#geConexaoTempo').value.trim(), duracao:$g('#geDuracao').value.trim(),
       classe:$g('#geClasse').value, pax:Math.max(1, parseInt($g('#gePax').value, 10) || 1), paxAd:parseInt($g('#gePaxAd').value, 10) || 0, paxCri:parseInt($g('#gePaxCri').value, 10) || 0, paxBeb:parseInt($g('#gePaxBeb').value, 10) || 0, paxNomes:$g('#gePaxNomes').value.trim(), trechos:Math.max(1, parseInt($g('#geTrechos').value, 10) || 1), prog:$g('#geProg').value,
-      mercado:moedaNum($g('#geMercado').value) || 0, pagoCia:moedaNum($g('#gePagoCia').value) || 0, pagoMoeda:$g('#gePagoMoeda').value, pagoUSD:$g('#gePagoMoeda').value === 'USD' ? (moedaNum($g('#gePagoUSD').value) || 0) : 0, pagoCambio:$g('#gePagoMoeda').value === 'USD' ? (parseFloat(String($g('#gePagoCambio').value || '').replace(/\./g, '').replace(',', '.')) || 0) : 0,
+      mercado:moedaNum($g('#geMercado').value) || 0, pagoCia:moedaNum($g('#gePagoCia').value) || 0, pagoMoeda:$g('#gePagoMoeda').value, pagoCliente:$g('#gePagoCliente').checked, pagoUSD:$g('#gePagoMoeda').value === 'USD' ? (moedaNum($g('#gePagoUSD').value) || 0) : 0, pagoCambio:$g('#gePagoMoeda').value === 'USD' ? (parseFloat(String($g('#gePagoCambio').value || '').replace(/\./g, '').replace(',', '.')) || 0) : 0,
       milhas:qtdNum($g('#geMilhas').value) || 0, custoMil:moedaNum($g('#geCustoMil').value) || 0, milheiro:moedaNum($g('#geMilheiro').value) || 0,
       taxaB:moedaNum($g('#geTaxaB').value), taxaA:moedaNum($g('#geTaxaA').value), pct:pct === '' ? '' : (parseFloat(pct.replace(',', '.')) || 0), ambito:$g('#geAmbito').value, minJaCobrado:$g('#geMinJa').checked,
       produto:$g('#geProduto').value, reservas:Math.max(1, parseInt($g('#geReservas').value, 10) || 1), pts:gePtsLer($g('#gePtsBox')),
@@ -84908,6 +84919,7 @@ function geEditar(cid, eid){
     if (r.descontoIndicacao > 0) h += L('Desconto por indicação', '− ' + gcReais(r.descontoIndicacao), '', `crédito de indicação abatido da ${e.tipo === 'B' ? 'taxa da gestão' : 'comissão'} (${gcReais(r.taxaBruta)} − ${gcReais(r.descontoIndicacao)})`);
     h += L(e.tipo === 'A' ? 'Passagens + taxa de serviço' : e.tipo === 'B' ? 'A VEM recebe, sem taxas' : 'Preço ao cliente, sem taxas', gcReais(r.precoSemTaxas), 'forte sep');
     h += L('Taxas de repasse', gcReais(r.repasse), '', e.repMoeda === 'USD' ? `US$ ${moedaTxt(e.repValor)} × ${String(e.repCambio || 0).replace('.', ',')}` : 'pelo valor real');
+    if (r.pagoCliente > 0) h += L('Passagens pagas pelo cliente direto à companhia', gcReais(r.pagoCliente), '', 'não passam pela VEM');
     h += L('Total a receber do cliente', gcReais(r.precoTotal), 'forte');
     if (e.tipo === 'C') h += L('Custo das milhas', '− ' + gcReais(r.custo), 'sep', `${nBR(geN(e.milhas))} ÷ 1.000 × ${gcReais(e.custoMil)}`);
     h += L('Repasse à companhia', '− ' + gcReais(r.repasse), e.tipo === 'C' ? '' : 'sep');
@@ -85223,7 +85235,7 @@ function giDisponivel(c, e){
       if (r.descontoIndicacao > 0){
         r.taxa = centavos(r.taxa - r.descontoIndicacao);
         r.precoSemTaxas = centavos(r.valorMilhas + (r.passagens || 0) + r.taxa);
-        r.precoTotal = centavos(r.precoSemTaxas + r.repasse - (r.repasseCliente || 0) + (r.din || 0) - (r.dinCliente || 0));
+        r.precoTotal = centavos(r.precoSemTaxas + r.repasse - (r.repasseCliente || 0) + (r.din || 0) - (r.dinCliente || 0) - (r.pagoCliente || 0));
         r.lucroTaxa = r.taxa;
         r.lucro = centavos(r.lucroMilha + r.lucroTaxa);
         r.aReceber = centavos(r.precoTotal - r.recebido);
@@ -86055,7 +86067,7 @@ function gdiExportar(cid){
 <style id="acp-css">
 /* ── Acompanhamento até a volta (28/11/2026) ─────────────────────────────── */
 .acp-topo{ display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin:0 0 14px; }
-.acp-topo > div{ background:var(--sup-2); border:1px solid var(--linha); border-radius:14px; padding:10px 12px; display:grid; gap:2px; min-width:0; }
+.acp-topo > div, .acp-topo > .acp-rec-bt{ background:var(--sup-2); border:1px solid var(--linha); border-radius:14px; padding:10px 12px; display:grid; gap:2px; min-width:0; }
 .acp-topo small{ font-size:calc(11px * var(--esc)); color:var(--grafite); text-transform:uppercase; letter-spacing:.06em; }
 .acp-topo b{ font-size:calc(17px * var(--esc)); font-variant-numeric:tabular-nums; }
 .acp-topo .ruim b{ color:var(--rubi, #b3261e); }
@@ -86486,14 +86498,22 @@ function acpPintar(box, cid){
       <div><small>Próximo contato</small><b id="acpProx">${ind.proximo ? `${acpDataTxt(ind.proximo.data, h)} · ${esc((ACP_ETAPAS[ind.proximo.it.etapa] || {}).n || '')}` : '–'}</b></div>
       <div class="${ind.atrasados ? 'ruim' : ''}"><small>Atrasados</small><b id="acpAtr">${ind.atrasados}</b></div>
       <div><small>Nota pós-viagem</small><b>${ind.media == null ? '–' : String(ind.media).replace('.', ',')}</b></div>
-      <div class="${ind.receber > 0 ? 'ruim' : ''}"><small>Taxa VEM a receber</small><b id="acpRec">${gcReais(ind.receber)}</b></div>
+      <button type="button" class="acp-rec-bt${ind.receber > 0 ? ' ruim' : ''}" data-acp-rec aria-expanded="false"><small>Falta receber</small><b id="acpRec">${gcReais(ind.receber)}</b><em>${ind.receber > 0 ? 'toque para ver de quê' : 'tudo recebido'}</em></button>
     </div>
+    <div class="acp-rec-lista" data-acp-rec-lista hidden>${(() => {
+      /* 29/11/2026: de onde vem o "Falta receber": cada emissão com o que foi cobrado, o que já entrou e o que falta */
+      const ls = vs.flatMap(v => v.ems).map(e => ({e, r:geCalc(e, c)})).filter(x => x.r.aReceber > 0.004);
+      return ls.length ? `<p class="acp-rec-tit">De onde vem o que falta receber</p>` + ls.map(({e, r}) => `<div class="acp-rec-l"><div><b>${esc(e.trecho || 'Emissão')}</b><small>${e.dataVoo ? gcDataTxt(e.dataVoo) + ' · ' : ''}cobrado ${gcReais(r.precoTotal)} · recebido ${gcReais(r.recebido)}${r.passagens > 0 && !r.pagoCliente ? ` · inclui passagens de ${gcReais(r.passagens)}` : ''}</small></div><span class="acp-rec-v">${gcReais(r.aReceber)}</span><button type="button" class="bt p" data-acp-rec-abrir="${esc(e.id)}">Corrigir</button></div>`).join('') + `<p class="acp-hist">Se o cliente pagou alguma passagem direto à companhia, abra a emissão, aba "Valor pago", e marque "O cliente pagou a passagem direto à companhia". Se ele já pagou à VEM, informe na aba "Recebimento".</p>` : '';
+    })()}</div>
     ${vs.map(viagemHTML).join('')}
     ${L.filter(x => x.orfa).length ? `<p class="acp-hist">Etapas feitas de emissões que não existem mais: ${L.filter(x => x.orfa).map(x => `${(ACP_ETAPAS[x.etapa] || {}).n} (${gcDataTxt(x.data)})`).join(', ')}.</p>` : ''}
     ${cias.length ? `<details style="margin-top:6px"><summary class="fraco" style="cursor:pointer">Abertura do check-in por companhia</summary>
       <div class="acp-ci" style="margin-top:10px">${cias.map(ci => `<span>${esc(ci)}</span><label class="fraco"><input type="text" inputmode="numeric" data-acp-ci="${esc(ci)}" value="${acpCheckinHoras(ci)}" style="width:56px"> h antes</label>`).join('')}</div>
       <p class="acp-hist">Padrão: ${ACP_CHECKIN_PADRAO} horas antes do voo. Confira o prazo de cada companhia e ajuste aqui.</p></details>` : ''}`;
   const repintar = () => acpPintar(box, cid);
+  { const bt = box.querySelector('[data-acp-rec]'), ls = box.querySelector('[data-acp-rec-lista]');
+    if (bt && ls) bt.onclick = () => { if (!ls.innerHTML.trim()) return; ls.hidden = !ls.hidden; bt.setAttribute('aria-expanded', String(!ls.hidden)); };
+    box.querySelectorAll('[data-acp-rec-abrir]').forEach(b => b.onclick = () => geEditar(cid, b.dataset.acpRecAbrir)); }
   const muda = (id, fn) => acpMudar(cid, (pega, l2) => { const it = pega(id); if (it) fn(it, l2); });
   const marca = (it, st, motivo) => { if ((it.status || 'pendente') === st) return; it.status = st; if (st === 'pendente'){ delete it.feitoEm; delete it.feitoDia; delete it.motivo; } else { it.feitoEm = Date.now(); it.feitoDia = hojeISO(); } if (motivo) it.motivo = motivo; (it.hist = it.hist || []).push(Object.assign({status:st, em:Date.now()}, motivo ? {motivo} : {})); };
   box.querySelectorAll('.acp-et').forEach(li => {
@@ -88224,8 +88244,8 @@ function gePtsLer(box){
       r.clienteEconomiza = centavos(r.mercado - r.custoReal);
       r.linhaCliente = `Você paga ${gcReais(r.custoReal)} no total e economiza ${gcReais(r.clienteEconomiza)}.`;
     } else if (r.tipo === 'A'){
-      r.custoReal = r.precoTotal;
-      r.linhaCliente = `Você paga ${gcReais(r.precoTotal)} no total: passagens ${gcReais(r.passagens)} + taxa de serviço ${gcReais(r.taxa)}.`;
+      r.custoReal = centavos(r.precoTotal + (r.pagoCliente || 0));
+      r.linhaCliente = r.pagoCliente ? `Você paga ${gcReais(r.precoTotal)} à VEM (taxa de serviço${r.repasse - (r.repasseCliente || 0) > 0.004 ? ' e taxas' : ''}); as passagens, ${gcReais(r.passagens)}, você pagou direto à companhia.` : `Você paga ${gcReais(r.precoTotal)} no total: passagens ${gcReais(r.passagens)} + taxa de serviço ${gcReais(r.taxa)}.`;
     }
     return r;
   };
@@ -88467,7 +88487,7 @@ function gcardDados(c, e){
   d.temEco = (e.tipo === 'B' || e.tipo === 'C') && r.mercado > 0 && r.custoReal > 0 && r.clienteEconomiza > 0.004;
   if (e.tipo === 'C'){ d.rot = 'Com milhas, pela VEM'; d.linhas = [['Passagem em milhas', r.valorMilhas], ['Parte em dinheiro', r.din || 0], ['Taxa VEM', centavos(r.precoSemTaxas - r.valorMilhas)], ['Taxas de embarque', r.repasse]]; d.pago = r.custoReal; }
   else if (e.tipo === 'B'){ d.rot = 'Com os seus pontos, pela VEM'; d.linhas = [['Seus pontos, pelo valor', r.valorPontos], ['Parte em dinheiro', r.din || 0], ['Taxa VEM', r.taxa], ['Taxas de embarque', r.repasse]]; d.pago = r.custoReal || r.precoTotal; }
-  else { d.rot = 'Passagens com a VEM'; d.linhas = [['Passagens', r.passagens], ['Taxa de serviço VEM', centavos(r.precoTotal - r.passagens - r.repasse)], ['Taxas de embarque', r.repasse]]; d.pago = r.precoTotal; }
+  else { d.rot = 'Passagens com a VEM'; d.linhas = [['Passagens', r.passagens], ['Taxa de serviço VEM', centavos(r.precoTotal + (r.pagoCliente || 0) - r.passagens - r.repasse)], ['Taxas de embarque', r.repasse]]; d.pago = centavos(r.precoTotal + (r.pagoCliente || 0)); }
   d.linhas = d.linhas.filter(l => l[1] > 0.004);
   d.eco = d.temEco ? r.clienteEconomiza : 0;
   d.pct = d.temEco ? Math.round(d.eco / r.mercado * 100) : 0;
@@ -89317,7 +89337,7 @@ function gpvEcoHtml(c, v){
   const eco = comMil.length ? `<h2>Quanto você economizou</h2><p class="sub">${comMil.length > 1 ? 'Nos trechos emitidos com milhas ou pontos' : 'No trecho emitido com milhas ou pontos'}: o preço em dinheiro e o que você pagou.</p>
     <table class="vgx-t"><thead><tr><th>Trecho</th><th>Em dinheiro</th><th>Você pagou</th><th>Economia</th></tr></thead><tbody>${comMil.map(l => `<tr><td>${nomeT(l)}<small>${diaT(l)}</small></td><td class="${l.d.temEco ? 'm' : ''}">${l.merc > 0.004 && l.d.r.mercado > 0 ? vgEsc(R(l.d.r.mercado)) : '–'}</td><td>${l.e.tipo === 'B' ? pagoTxt([l]) : vgEsc(R(vemDe(l)))}${l.e.tipo === 'B' ? `<small class="vgx-dm">${detB(l)}${milTxt(l) ? `<br>+ <span class="vgx-nw">${vgEsc(milTxt(l))}</span>` : ''}</small>` : `<small class="vgx-dm">${detMil(l)}</small>`}</td><td class="e">${l.eco > 0.004 ? vgEsc(R(l.eco)) : '–'}</td></tr>`).join('')}</tbody></table>
     ${te > 0.004 ? `<div class="vgx-tot"><span>Você economizou na viagem</span><b>${vgEsc(R(te))}</b><span>${pct}% a menos que em dinheiro <span class="vgx-q">(${V(vgEsc(R(tm)))} por ${pagoTxt(comEco)}${(() => { const q = {}; comEco.filter(l => l.e.tipo === 'B').forEach(l => pts(l).linhas.forEach(x => { q[x.prog] = (q[x.prog] || 0) + x.qtd; })); const t = Object.keys(q).map(k => `${q[k].toLocaleString('pt-BR')} milhas ${progN(k)}`).join(' + '); return t ? ' + ' + vgEsc(t) + ' suas' : ''; })()})</span></span></div>` : ''}` : '';
-  const dinPas = l => centavos(l.d.r.passagens + (l.d.r.repasse || 0)), dinTaxa = l => centavos(l.d.r.precoTotal - l.d.r.passagens - (l.d.r.repasse || 0));
+  const dinPas = l => centavos(l.d.r.passagens + (l.d.r.repasse || 0)), dinTaxa = l => centavos(l.d.r.precoTotal + (l.d.r.pagoCliente || 0) - l.d.r.passagens - (l.d.r.repasse || 0));
   const td = centavos(emDin.reduce((a, l) => a + l.vem, 0));
   const din = emDin.length ? `${comMil.length ? '<h3>Pago em dinheiro</h3>' : '<h2>Os valores da viagem</h2>'}<p class="sub vgx-3l"><span>${emDin.length > 1 ? 'Trechos comprados em dinheiro' : 'Trecho comprado em dinheiro'}, pela tarifa da companhia:</span><span>aqui não entra economia com milhas.</span><span>A VEM cuidou da compra.</span></p>
     <table class="vgx-t vgx-c"><thead><tr><th>Trecho</th><th>Passagem</th><th>Taxa VEM</th><th>Total</th></tr></thead><tbody>${emDin.map(l => `<tr><td>${nomeT(l)}<small>${diaT(l)}</small></td><td>${vgEsc(R(dinPas(l)))}</td><td>${vgEsc(R(dinTaxa(l)))}</td><td class="t">${vgEsc(R(l.vem))}<small class="vgx-det">passagem ${vgEsc(R(dinPas(l)))}<br>+ taxa VEM ${vgEsc(R(dinTaxa(l)))}</small></td></tr>`).join('')}</tbody></table>` : '';
