@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR" data-theme="breu">
 <head>
-<meta name="torre-versao" content="2026-11-30T12:15:39">
+<meta name="torre-versao" content="2026-12-03T13:14:58">
 <script>/* 28/11/2026: link da Página da Viagem aberto no celular sem a chave do GitHub (#passe=...): a Torre não inicia, só mostra o passe */ if (/[?&]pr=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__PREP = location.search.match(/[?&]pr=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/[?&]av=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__AVAL = location.search.match(/[?&]av=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/^#passe=/.test(location.hash)){ window.__PASSE = location.hash.slice(7); document.documentElement.classList.add('modo-passe'); } else { var _pp = location.search.match(/[?&]p=([A-Za-z0-9]{8,16})/), _pk = location.hash.match(/k=([A-Za-z0-9_-]{16,64})/); if (_pp && _pk){ window.__PASSE_P = {id:_pp[1], k:_pk[1]}; document.documentElement.classList.add('modo-passe'); } }</script><style>html.modo-passe body{ visibility:hidden; }</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -86131,6 +86131,15 @@ function gdiExportar(cid){
 /* Painel inicial: Contatos de hoje */
 #acpHoje{ margin:22px 0 0; }
 #acpHoje .acp-hj-lista{ display:grid; gap:6px; margin-top:12px; }
+#anivHoje{ margin-top:18px; }
+#anivHoje .ani-lista{ display:grid; gap:8px; margin-top:12px; }
+#anivHoje .ani-l{ display:grid; grid-template-columns:92px minmax(0, 1fr) auto; gap:6px 14px; align-items:center; padding:12px 14px; border-radius:12px; border:1px solid var(--linha); background:var(--sup-2); }
+#anivHoje .ani-l.hoje{ border-color:color-mix(in srgb, var(--ouro) 60%, transparent); background:linear-gradient(110deg, color-mix(in srgb, var(--ouro) 14%, var(--sup-2)), var(--sup-2)); }
+#anivHoje .ani-d b{ display:block; } #anivHoje .ani-d small, #anivHoje .ani-t small{ display:block; color:var(--grafite); margin-top:2px; }
+#anivHoje .ani-t b{ display:block; overflow-wrap:anywhere; }
+#anivHoje .ani-ok{ display:inline-flex; align-items:center; gap:6px; color:var(--jade); font-weight:600; white-space:nowrap; }
+#anivHoje .ani-ok svg{ width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.2; }
+@media (max-width:560px){ #anivHoje .ani-l{ grid-template-columns:84px minmax(0, 1fr); } #anivHoje .ani-d b{ white-space:nowrap; } #anivHoje .ani-l > :last-child{ grid-column:1 / -1; justify-self:stretch; text-align:center; } }
 #acpHoje .acp-hj{ all:unset; box-sizing:border-box; display:grid; grid-template-columns:92px minmax(0, 1fr) auto; gap:4px 12px; align-items:center; padding:10px 14px; border-radius:12px; border:1px solid var(--linha); background:var(--sup-2); cursor:pointer; transition:background .18s, box-shadow .18s; }
 #acpHoje .acp-hj:hover, #acpHoje .acp-hj:focus-visible{ background:color-mix(in oklab, var(--anil) 7%, var(--sup-2)); box-shadow:inset 3px 0 0 var(--anil); }
 #acpHoje .acp-hj.atrasado{ border-color:color-mix(in oklab, var(--rubi, #b3261e) 55%, transparent); }
@@ -86610,7 +86619,53 @@ function acpAbrirCliente(cid){
   }, 60);
 }
 /* Painel inicial: "Contatos de hoje" (hoje + 7 dias, atrasados em vermelho) */
+/* 03/12/2026: Aniversários no Painel. Quem já comprou com a VEM (passageiros cadastrados e clientes da gestão) recebe
+   os parabéns no dia: a Torre lembra hoje e nos próximos 7 dias, com a mensagem pronta no WhatsApp (quem envia é você). */
+function aniLista(h){
+  h = h || hojeISO();
+  const ano = +h.slice(0, 4), norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+  const proximo = nasc => { const m = String(nasc || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return null;
+    const bis = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    const dia = (y) => `${y}-${m[2]}-${m[2] === '02' && m[3] === '29' && !bis(y) ? '28' : m[3]}`;
+    let d = dia(ano); if (d < h) d = dia(ano + 1); return {data:d, idade:+m[1] > 1900 ? +d.slice(0, 4) - +m[1] : null}; };
+  const vistos = new Set(), out = [];
+  const pega = (chave, nome, nasc, fone, extra) => { const k = norm(nome); if (!k || vistos.has(k)) return; const pr = proximo(nasc); if (!pr) return; vistos.add(k);
+    const dias = Math.round((new Date(pr.data + 'T12:00:00') - new Date(h + 'T12:00:00')) / 864e5); if (dias > 7) return;
+    out.push(Object.assign({chave, nome, data:pr.data, idade:pr.idade, dias, fone:String(fone || '').replace(/\D/g, '')}, extra || {})); };
+  (DB.pessoas || []).forEach(p => { const ct = typeof contatoDe === 'function' ? contatoDe(p) : {fone:p.fone};
+    pega('p:' + p.id, p.nome, p.nasc, ct.fone, {sexo:p.sexo, titular:ct.titular && ct.titular.id !== p.id && !p.fone ? ct.titular.nome : '', pid:p.id}); });
+  (typeof gcDB === 'function' ? gcDB() : []).filter(c => c.ativo !== false).forEach(c => pega('g:' + c.id, c.nome, (c.perfil || {}).niver, c.zap, {cid:c.id}));
+  return out.sort((a, b) => a.dias - b.dias || a.nome.localeCompare(b.nome));
+}
+function aniMensagem(x){
+  const nm = typeof nomeCurto === 'function' ? nomeCurto(x.nome).split(' ')[0] : String(x.nome).split(' ')[0], ela = x.sexo === 'F';
+  if (x.titular){ const t = String(x.titular).split(' ')[0];
+    return `Olá, ${t}! Hoje é aniversário ${ela ? 'da' : 'do'} ${nm} 🎉\n\nA VEM deseja ${ela ? 'a ela' : 'a ele'} um novo ano cheio de saúde, alegria e viagens inesquecíveis. Mande um abraço nosso! ✈️\n\nJadiel · VEM Viagens & Experiências com Milhas`; }
+  return `Feliz aniversário, ${nm}! 🎉\n\nHoje é o seu dia, e a VEM deseja um novo ano cheio de saúde, alegria e viagens inesquecíveis. Que venham muitos destinos pela frente! ✈️\n\nUm abraço,\nJadiel · VEM Viagens & Experiências com Milhas`;
+}
+function aniPintar(){
+  const alvo = document.getElementById('mpn') || document.getElementById('mesaHeroi'); let el = document.getElementById('anivHoje');
+  const h = hojeISO(), L = aniLista(h), env = (DB.cfg && DB.cfg.anivEnviados) || {};
+  if (!alvo || !L.length){ if (el) el.remove(); return; }
+  const fone = f => { if (f.length === 10 || f.length === 11) f = '55' + f; return f.length >= 12 ? f : ''; };
+  const quando = x => x.dias === 0 ? 'Hoje' : x.dias === 1 ? 'Amanhã' : `Em ${x.dias} dias`;
+  const hoje = L.filter(x => x.dias === 0).length;
+  const html = `<div class="fxs fxs-cab"><div class="fxs-txt"><span class="fxs-olho">Aniversários</span>
+      <span class="fxs-sub">${hoje ? `${hoje} ${hoje === 1 ? 'aniversariante hoje' : 'aniversariantes hoje'}` : 'Ninguém faz aniversário hoje'}${L.length - hoje ? `; ${L.length - hoje} nos próximos 7 dias` : ''}.</span></div></div>
+    <div class="ani-lista">${L.map(x => { const ok = env[x.chave + ':' + x.data.slice(0, 4)], f = fone(x.fone);
+      return `<div class="ani-l${x.dias === 0 ? ' hoje' : ''}"><span class="ani-d"><b>${quando(x)}</b><small>${x.data.slice(8, 10)}/${x.data.slice(5, 7)}</small></span>
+        <span class="ani-t"><b>${esc(x.nome)}</b><small>${x.idade && x.idade < 120 ? `faz ${x.idade} anos` : 'aniversário'}${x.titular ? ` · mensagem para ${esc(String(x.titular).split(' ')[0])}` : ''}</small></span>
+        ${ok ? `<span class="ani-ok"><svg aria-hidden="true"><use href="#i-ok"/></svg>Parabéns enviado</span>`
+          : f ? `<a class="bt p${x.dias === 0 ? ' primario' : ''}" target="_blank" rel="noopener" href="https://wa.me/${f}?text=${encodeURIComponent(aniMensagem(x))}" data-ani="${esc(x.chave + ':' + x.data.slice(0, 4))}">Mandar parabéns</a>`
+          : `<button type="button" class="bt p" data-ani-completar="${esc(x.pid || '')}" data-ani-cid="${esc(x.cid || '')}">Falta o WhatsApp</button>`}</div>`; }).join('')}</div>`;
+  if (!el){ el = document.createElement('section'); el.id = 'anivHoje'; el.setAttribute('aria-label', 'Aniversários'); }
+  const ref = document.getElementById('acpHoje') || alvo; if (el.previousElementSibling !== ref) ref.after(el);
+  if (el._h !== html){ el.innerHTML = html; el._h = html; }
+  el.querySelectorAll('[data-ani]').forEach(a => a.onclick = () => { DB.cfg = DB.cfg || {}; DB.cfg.anivEnviados = DB.cfg.anivEnviados || {}; DB.cfg.anivEnviados[a.dataset.ani] = hojeISO(); salvar(); setTimeout(aniPintar, 300); });
+  el.querySelectorAll('[data-ani-completar]').forEach(b => b.onclick = () => { if (b.dataset.aniCompletar) editarPessoa(b.dataset.aniCompletar); else if (b.dataset.aniCid) acpAbrirCliente(b.dataset.aniCid); });
+}
 function acpPainelPintar(){
+  try { aniPintar(); } catch(e){ console.error(e); }
   const alvo = document.getElementById('mpn');
   let el = document.getElementById('acpHoje');
   const lista = (typeof gcDB === 'function' ? gcDB() : []).filter(c => c.ativo !== false);
