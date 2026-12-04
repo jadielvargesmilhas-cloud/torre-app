@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR" data-theme="breu">
 <head>
-<meta name="torre-versao" content="2026-12-04T08:37:21">
+<meta name="torre-versao" content="2026-12-04T12:53:09">
 <script>/* 28/11/2026: link da Página da Viagem aberto no celular sem a chave do GitHub (#passe=...): a Torre não inicia, só mostra o passe */ if (/[?&]pr=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__PREP = location.search.match(/[?&]pr=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/[?&]av=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__AVAL = location.search.match(/[?&]av=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/^#passe=/.test(location.hash)){ window.__PASSE = location.hash.slice(7); document.documentElement.classList.add('modo-passe'); } else { var _pp = location.search.match(/[?&]p=([A-Za-z0-9]{8,16})/), _pk = location.hash.match(/k=([A-Za-z0-9_-]{16,64})/); if (_pp && _pk){ window.__PASSE_P = {id:_pp[1], k:_pk[1]}; document.documentElement.classList.add('modo-passe'); } }</script><style>html.modo-passe body{ visibility:hidden; }</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -15628,14 +15628,46 @@ function irParaAba(grupo, aba){
    milheiro saía calculado sobre um estoque que ainda não existia. */
 const jaAconteceu = l => !l || !l.data || String(l.data) <= hojeISO();
 
+/* MARCO ZERO DO CUSTO (04/12/2026). Quando o histórico de uma conta ficou sem
+   lançar, o Jadiel informa um milheiro estimado e, naquele momento, o custo do
+   que está na conta passa a ser saldo × milheiro estimado. Fica em DB.cfg.marcoCusto,
+   'conta|programa' → {data, em, milheiro}. Entra na ordem dos lançamentos como um
+   marcador: o que foi lançado antes dele é substituído pela estimativa; o que vier
+   depois soma o custo exato, como sempre. */
+function marcosCusto(){ return (DB.cfg && DB.cfg.marcoCusto) || {}; }
+function marcadoresCusto(contas){
+  const M = marcosCusto(), out = [];
+  for (const k in M){
+    const [c, p] = k.split('|'), m = M[k];
+    if (!c || !p || !m || !(Number(m.milheiro) >= 0) || (contas && !contas.has(c))) continue;
+    out.push({__marco:true, contaId:c, prog:p, data:m.data, criadoEm:Number(m.em) || 0, milheiro:Number(m.milheiro) || 0});
+  }
+  return out;
+}
 function estoqueMedio(lancamentos){
+  const L = lancamentos || [];
+  const temMarco = Object.keys(marcosCusto()).length > 0;
+  if (temMarco){
+    const contas = new Set(L.map(l => l.contaId || '_'));
+    if (contas.size > 1){
+      /* várias contas juntas: cada conta com o seu marco, e o programa é a soma */
+      const g = {}; L.forEach(l => { const k = l.contaId || '_'; (g[k] = g[k] || []).push(l); });
+      const tot = {};
+      for (const k in g){ const e = estoqueMedio(g[k]); for (const p in e){ const t = tot[p] = tot[p] || {qtd:0, custo:0, n:0}; t.qtd += e[p].qtd; t.custo += e[p].custo; t.n += e[p].n; } }
+      return tot;
+    }
+  }
   const acc = {};
-  [...(lancamentos || [])].filter(jaAconteceu)
+  const conta = L.length ? (L[0].contaId || '_') : null;
+  const marc = temMarco && conta && conta !== '_' ? marcadoresCusto(new Set([conta])) : [];
+  [...L.filter(jaAconteceu), ...marc.filter(jaAconteceu)]
     .sort((a, b) => String(a.data || '').localeCompare(String(b.data || ''))
                  || (Number(a.criadoEm) || 0) - (Number(b.criadoEm) || 0))
     .forEach(l => {
       const p = l.prog; if (!p) return;
+      if (l.__marco && !acc[p]) return;
       const e = acc[p] = acc[p] || {qtd:0, custo:0, n:0};
+      if (l.__marco){ e.custo = Math.max(0, e.qtd) * l.milheiro / 1000; e.marco = l.milheiro; return; }
       const q = Number(l.qtd) || 0;
       e.n++;
 
@@ -15662,12 +15694,14 @@ function estoqueMedio(lancamentos){
    ela leva o custo do que estava na conta. */
 function custosDasSaidas(){
   const acc = {}, out = {};
-  [...(DB.lancamentos || [])].filter(jaAconteceu)
+  [...(DB.lancamentos || []), ...marcadoresCusto()].filter(jaAconteceu)
     .sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')) || (Number(a.criadoEm) || 0) - (Number(b.criadoEm) || 0))
     .forEach(l => {
       const p = l.prog; if (!p) return;
       const chave = p + '|' + (l.contaId || '_');
+      if (l.__marco && !acc[chave]) return;
       const e = acc[chave] = acc[chave] || {qtd:0, custo:0};
+      if (l.__marco){ e.custo = Math.max(0, e.qtd) * l.milheiro / 1000; return; }
       const q = Number(l.qtd) || 0;
       if (q >= 0){ e.qtd += q; e.custo += Number(l.custo) || 0; return; }
       const sai = Math.min(Math.abs(q), e.qtd), medio = e.qtd > 0 ? e.custo / e.qtd : 0;
@@ -90548,6 +90582,165 @@ function grPlanilha(ls, nome){
     const v = _dl.apply(this, arguments);
     try { grQuadroPintar(d); } catch(e){ console.error(e); }
     return v;
+  };
+})();
+</script>
+<style id="mc-css">
+/* ══ MARCO ZERO DO CUSTO (04/12/2026) ═══════════════════════════════════════ */
+.mc-intro{ margin:0 0 12px; color:var(--grafite); font-size:calc(13px * var(--esc)); line-height:1.5; }
+.mc-prog{ border:1px solid var(--fio); border-radius:14px; margin-bottom:12px; overflow:hidden; }
+.mc-prog-cab{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; padding:10px 14px; background:var(--sup-1); border-bottom:1px solid var(--fio); }
+.mc-prog-cab b{ font-size:calc(14px * var(--esc)); color:var(--giz); }
+.mc-prog-cab .mc-todas{ display:flex; align-items:center; gap:6px; }
+.mc-prog-cab .mc-todas input{ width:110px; }
+.mc-lin{ display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 150px; gap:10px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--fio-suave); }
+.mc-lin:last-child{ border-bottom:0; }
+.mc-lin b{ display:block; color:var(--giz); font-size:calc(14px * var(--esc)); }
+.mc-lin small{ display:block; color:var(--grafite); font-size:calc(12px * var(--esc)); line-height:1.45; }
+.mc-lin small.alerta{ color:var(--brasa); }
+.mc-lin small.ok{ color:var(--jade); }
+.mc-lin input{ width:100%; }
+.mc-lin .mc-tirar{ all:unset; cursor:pointer; color:var(--brasa); font-size:calc(12px * var(--esc)); text-decoration:underline; margin-top:4px; display:inline-block; }
+.mc-res{ margin-top:6px; }
+@media (max-width:640px){
+  .mc-lin{ grid-template-columns:1fr 1fr; }
+  .mc-lin > div:first-child{ grid-column:1 / -1; }
+  .mc-prog-cab .mc-todas{ width:100%; } .mc-prog-cab .mc-todas input{ flex:1; }
+}
+</style>
+<script id="mc-js">
+/* As linhas: cada conta × programa com pontos hoje. */
+function mcLinhas(){
+  const porConta = {};
+  (DB.lancamentos || []).forEach(l => { if (l.contaId) (porConta[l.contaId] = porConta[l.contaId] || []).push(l); });
+  const M = marcosCusto(), out = [];
+  for (const c in porConta){
+    if (!(DB.contas || []).some(x => x.id === c)) continue;
+    const ls = porConta[c].filter(jaAconteceu);
+    const e = estoqueMedio(porConta[c]);
+    for (const p in e){
+      const q = Math.round(Number(e[p].qtd) || 0); if (q < 1) continue;
+      const doP = ls.filter(l => l.prog === p);
+      const comCusto = doP.filter(l => Number(l.qtd) > 0 && Number(l.custo) > 0);
+      const semCusto = doP.filter(l => Number(l.qtd) > 0 && !(Number(l.custo) > 0) && (l.tipo === 'inicial' || l.tipo === 'ajusteEntrada' || impEhAcertoSeguro(l)));
+      const qc = soma(comCusto.map(l => Number(l.qtd))), cc = soma(comCusto.map(l => Number(l.custo)));
+      out.push({c, p, chave:c + '|' + p, qtd:q, custo:Number(e[p].custo) || 0, mil:q ? (Number(e[p].custo) || 0) / q * 1000 : 0,
+        semCusto:Math.round(soma(semCusto.map(l => Number(l.qtd)))), pagoQ:qc, pagoC:cc, marco:M[c + '|' + p] || null});
+    }
+  }
+  /* sugestão: o que você pagou nessa conta; senão, nas outras contas do programa; senão, o alvo de compra */
+  const porProg = {};
+  out.forEach(x => { const t = porProg[x.p] = porProg[x.p] || {q:0, c:0}; t.q += x.pagoQ; t.c += x.pagoC; });
+  out.forEach(x => {
+    if (x.pagoQ >= 1000 && x.pagoC > 0) x.sug = {v:x.pagoC / x.pagoQ * 1000, de:'o que você pagou nesta conta'};
+    else if (porProg[x.p].q >= 1000 && porProg[x.p].c > 0) x.sug = {v:porProg[x.p].c / porProg[x.p].q * 1000, de:'o que você pagou nas outras contas'};
+    else { const f = faixasDe(x.p) || {}; x.sug = Number(f.alvo) > 0 ? {v:Number(f.alvo), de:'o alvo de compra do programa'} : null; }
+    if (x.sug) x.sug.v = Math.round(x.sug.v * 100) / 100;
+  });
+  return out.sort((a, b) => prog(a.p).n.localeCompare(prog(b.p).n) || nomeConta(a.c).localeCompare(nomeConta(b.c)));
+}
+function impEhAcertoSeguro(l){ try { return impEhAcerto(l); } catch(_){ return false; } }
+function mcPendentes(){ return mcLinhas().filter(x => !x.marco && x.semCusto >= 1000); }
+const mcNum = v => { const t = String(v == null ? '' : v).replace(/[R$\s]/g, '').trim(); if (!t) return null; const n = Number(t.replace(/\./g, '').replace(',', '.')); return isFinite(n) && n >= 0 ? n : null; };
+const mcFmt = v => (Number(v) || 0).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+
+function marcoCustoAbrir(){
+  const L = mcLinhas();
+  if (!L.length){ avisar('Nenhuma conta com pontos para estimar o custo.', 'alerta'); return; }
+  const grupos = {}; L.forEach(x => (grupos[x.p] = grupos[x.p] || []).push(x));
+  const linha = x => {
+    const dica = x.marco
+      ? `<small class="ok">Estimado em ${dataBR(x.marco.data)}: ${brl2(x.marco.milheiro)} o milheiro</small><button type="button" class="mc-tirar" data-mc-tirar="${esc(x.chave)}">Tirar a estimativa</button>`
+      : x.semCusto >= 1 ? `<small class="alerta">${nBR(x.semCusto)} pontos entraram sem custo (saldo anterior e acertos)</small>` : '';
+    return `<div class="mc-lin" data-mc="${esc(x.chave)}">
+      <div><b>${esc(nomeCurto(nomeConta(x.c)))}</b><small>${nBR(x.qtd)} pontos · hoje na Torre: ${x.mil > 0 ? brl2(x.mil) + ' o milheiro' : 'sem custo'}</small>${dica}</div>
+      <div><small>${x.sug ? `Sugestão: <b style="display:inline">${brl2(x.sug.v)}</b>, ${esc(x.sug.de)}` : 'Sem sugestão: informe o seu'}</small></div>
+      <input class="mc-v" inputmode="decimal" placeholder="digite o milheiro" aria-label="Milheiro estimado de ${esc(nomeConta(x.c))} na ${esc(prog(x.p).n)}" value="${x.marco ? '' : x.semCusto >= 1 && x.sug ? mcFmt(x.sug.v) : ''}">
+    </div>`;
+  };
+  abrirFolha({ largura:'larga', titulo:'Custo estimado dos pontos',
+    corpo:`<p class="mc-intro">Quando muita coisa entrou e saiu sem lançar, o milheiro da Torre fica errado (os pontos do saldo anterior e dos acertos entram como se fossem de graça). Aqui você recomeça do zero: informe o <b>milheiro estimado</b> de cada conta. A partir de hoje, o custo do saldo passa a ser <b>saldo × milheiro estimado</b>, e tudo o que você lançar daqui para frente entra com o custo exato. Deixe em branco o que não quiser mudar.</p>
+      ${Object.keys(grupos).map(p => `<section class="mc-prog"><div class="mc-prog-cab"><b>${esc(prog(p).n)}</b>
+        <div class="mc-todas"><input class="mc-todas-v" inputmode="decimal" placeholder="milheiro" aria-label="Milheiro para todas as contas da ${esc(prog(p).n)}" data-mc-prog="${esc(p)}"><button type="button" class="bt p fantasma" data-mc-todas="${esc(p)}">Usar em todas</button></div></div>
+        ${grupos[p].map(linha).join('')}</section>`).join('')}
+      <div class="nota mc-res" id="mcRes"><svg><use href="#i-info"/></svg><div></div></div>`,
+    pe:`<button class="bt perigo" onclick="fecharFolha()">Fechar</button><div class="esticar"></div><button class="bt primario" id="mcSalvar"><svg><use href="#i-ok"/></svg>Salvar o custo estimado</button>` });
+  const raiz = document.getElementById('folha') || document;
+  const resumo = () => {
+    let antes = 0, depois = 0, n = 0;
+    L.forEach(x => {
+      antes += x.custo;
+      const el = raiz.querySelector(`.mc-lin[data-mc="${CSS.escape(x.chave)}"] .mc-v`), v = el ? mcNum(el.value) : null;
+      if (v != null){ n++; depois += x.qtd * v / 1000; } else depois += x.custo;
+    });
+    const box = raiz.querySelector('#mcRes div');
+    if (box) box.innerHTML = n ? `<b>${n} ${n === 1 ? 'conta' : 'contas'} com milheiro estimado.</b> O custo dos pontos que estão nas contas passa de <b>${brl2(antes)}</b> para <b>${brl2(depois)}</b>.` : 'Nenhum milheiro informado ainda.';
+  };
+  raiz.querySelectorAll('.mc-v').forEach(i => i.addEventListener('input', resumo));
+  raiz.querySelectorAll('[data-mc-todas]').forEach(b => b.onclick = () => {
+    const p = b.dataset.mcTodas, v = mcNum(raiz.querySelector(`.mc-todas-v[data-mc-prog="${CSS.escape(p)}"]`).value);
+    if (v == null){ avisar('Digite o milheiro ao lado de "Usar em todas".', 'alerta'); return; }
+    L.filter(x => x.p === p).forEach(x => { const el = raiz.querySelector(`.mc-lin[data-mc="${CSS.escape(x.chave)}"] .mc-v`); if (el) el.value = mcFmt(v); });
+    resumo();
+  });
+  const tirarPend = {};
+  raiz.querySelectorAll('[data-mc-tirar]').forEach(b => b.onclick = () => {
+    const k = b.dataset.mcTirar;
+    if (!tirarPend[k]){ tirarPend[k] = 1; b.textContent = 'Toque de novo para tirar'; setTimeout(() => { if (tirarPend[k]){ delete tirarPend[k]; b.textContent = 'Tirar a estimativa'; } }, 5000); return; }
+    delete (DB.cfg.marcoCusto || {})[k]; salvar();
+    try { aplicarTudo(); } catch(_){}
+    avisar('Estimativa tirada. O custo volta a ser só o que foi lançado.', 'ok');
+    marcoCustoAbrir();
+  });
+  resumo();
+  raiz.querySelector('#mcSalvar').onclick = () => {
+    const M = DB.cfg.marcoCusto = DB.cfg.marcoCusto || {};
+    let n = 0; const agora = Date.now(), hoje = hojeISO();
+    L.forEach(x => {
+      const el = raiz.querySelector(`.mc-lin[data-mc="${CSS.escape(x.chave)}"] .mc-v`), v = el ? mcNum(el.value) : null;
+      if (v == null) return;
+      M[x.chave] = {data:hoje, em:agora, milheiro:Math.round(v * 100) / 100, antes:Math.round(x.mil * 100) / 100};
+      n++;
+    });
+    if (!n){ avisar('Nenhum milheiro informado. Nada mudou.', 'alerta'); return; }
+    salvar(); fecharFolha();
+    try { aplicarTudo(); } catch(_){}
+    try { mostrarAvisosRenovacao(); } catch(_){}
+    avisar(`Custo estimado salvo em ${n} ${n === 1 ? 'conta' : 'contas'}. Daqui para frente, lance tudo na hora para o custo seguir certo.`, 'ok', 6000);
+  };
+}
+
+/* botão na aba Saldos e aviso de prioridade quando há pontos sem custo */
+(function(){
+  const porBt = () => {
+    const ref = document.getElementById('btConferirSaldo'); if (!ref || document.getElementById('btMarcoCusto')) return;
+    ref.insertAdjacentHTML('beforebegin', '<button class="bt fantasma" id="btMarcoCusto"><svg><use href="#i-dinheiro"/></svg>Custo estimado</button>');
+    document.getElementById('btMarcoCusto').onclick = () => marcoCustoAbrir();
+  };
+  porBt(); document.addEventListener("DOMContentLoaded", porBt);
+  if (typeof mostrarAvisosRenovacao !== 'function') return;
+  let depois = false;
+  const mr = mostrarAvisosRenovacao;
+  mostrarAvisosRenovacao = function(){
+    const r = mr.apply(this, arguments);
+    try {
+      const pilha = document.getElementById('rnPilha'); if (!pilha) return r;
+      pilha.querySelectorAll('[data-mc-aviso]').forEach(e => e.remove());
+      if (depois || window.__EM_PASSE) return r;
+      const P = mcPendentes(); if (!P.length) return r;
+      const pontos = soma(P.map(x => x.semCusto));
+      const el = document.createElement('div');
+      el.className = 'rn-card rl-card dp-card'; el.setAttribute('role', 'alert'); el.dataset.mcAviso = '1';
+      el.innerHTML = `<div class="rn-topo"><div class="rn-sino"><svg><use href="#i-sino"/></svg></div>
+        <div class="rn-txt"><div class="rn-olho">Prioridade alta</div><b>Pontos sem custo</b>
+        <p><b style="display:inline">${nBR(pontos)} pontos</b> em ${P.length === 1 ? '1 conta entraram' : P.length + ' contas entraram'} sem custo (saldo anterior e acertos). O milheiro da Torre está mais baixo que o real.</p></div></div>
+        <div class="rn-acoes"><button type="button" class="rl-ver">Estimar o custo</button><button type="button" class="rl-depois">Depois</button></div>`;
+      const sair = () => { el.classList.add('saindo'); setTimeout(() => el.remove(), 280); };
+      el.querySelector('.rl-ver').onclick = () => { sair(); marcoCustoAbrir(); };
+      el.querySelector('.rl-depois').onclick = () => { depois = true; sair(); };
+      pilha.appendChild(el);
+    } catch(e){ console.error(e); }
+    return r;
   };
 })();
 </script>
