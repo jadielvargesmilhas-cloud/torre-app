@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR" data-theme="breu">
 <head>
-<meta name="torre-versao" content="2026-12-04T17:40:05">
+<meta name="torre-versao" content="2026-12-04T19:16:50">
 <script>/* 28/11/2026: link da Página da Viagem aberto no celular sem a chave do GitHub (#passe=...): a Torre não inicia, só mostra o passe */ if (/[?&]pr=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__PREP = location.search.match(/[?&]pr=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/[?&]av=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__AVAL = location.search.match(/[?&]av=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/^#passe=/.test(location.hash)){ window.__PASSE = location.hash.slice(7); document.documentElement.classList.add('modo-passe'); } else { var _pp = location.search.match(/[?&]p=([A-Za-z0-9]{8,16})/), _pk = location.hash.match(/k=([A-Za-z0-9_-]{16,64})/); if (_pp && _pk){ window.__PASSE_P = {id:_pp[1], k:_pk[1]}; document.documentElement.classList.add('modo-passe'); } }</script><style>html.modo-passe body{ visibility:hidden; }</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -7108,6 +7108,11 @@ body.folha-aberta{
 .aviso.erro{ border-left:3px solid var(--brasa); } .aviso.erro svg{ color:var(--brasa); }
 .aviso.alerta{ border-left:3px solid var(--ouro); } .aviso.alerta svg{ color:var(--ouro); }
 .aviso.info{ border-left:3px solid var(--aco); } .aviso.info svg{ color:var(--aco); }
+.aviso.av-aviso{ align-items:flex-start; }
+.av-av-txt{ flex:1; min-width:0; }
+.av-av-bts{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.av-av-bts .bt{ pointer-events:auto; }
+#avNovas{ animation:deslizar .32s var(--mola) both; }
 
 /* ── paleta de comandos ───────────────────────────────────────────────────── */
 .paleta{ position:fixed; inset:0; z-index:250; display:none; justify-content:center; align-items:flex-start; padding:11vh 20px 20px; background:color-mix(in oklab,#000 58%,transparent); backdrop-filter:blur(7px); }
@@ -90185,6 +90190,43 @@ function avalAbrir(){
   html = html.replace('<head>', '<head>' + cfg);
   torreParar(); document.open(); document.write(html); document.close();
 }
+/* 04/12/2026: o aviso de resposta traz o botão que abre a avaliação na ficha do cliente,
+   já na etapa (fica 30 segundos, ou até fechar) */
+function avalVer(cid, itId){
+  try { acpAbrirCliente(cid); if (itId) setTimeout(() => { try { acxIr(cid, itId); } catch(_){}
+    /* leva a tela até a avaliação aberta (no celular ela fica mais abaixo) */
+    setTimeout(() => { try { const e = [...document.querySelectorAll('#acpBox .acp-et')].find(x => !x.hidden); if (e) e.scrollIntoView({block:'start', behavior:'smooth'}); } catch(_){} }, 250);
+  }, 160); } catch(e){ console.error(e); }
+}
+/* fica na tela até ser aberta (também depois de recarregar e nos outros aparelhos):
+   a lista fica em DB.cfg.avalNovas e sai quando você toca em "Ver" */
+function avalAvisarComBotao(n, nomes, abrir){
+  DB.cfg = DB.cfg || {}; const L = DB.cfg.avalNovas = DB.cfg.avalNovas || [];
+  abrir.forEach(x => { if (!L.some(y => y.cid === x.cid && y.it === x.it)) L.push({cid:x.cid, it:x.it || '', nome:x.nome, em:Date.now()}); });
+  salvar(); avalNovasPintar();
+}
+function avalNovasPintar(){
+  if (window.__EM_PASSE) return;
+  const host = $('#avisos'); if (!host) return;
+  let L = ((DB.cfg || {}).avalNovas || []).filter(x => gcDB().some(c => c.id === x.cid));
+  let el = document.getElementById('avNovas');
+  if (!L.length){ if (el) el.remove(); return; }
+  const chave = JSON.stringify(L.map(x => x.cid + '|' + x.it));
+  if (el && el.dataset.k === chave) return;
+  if (!el){ el = document.createElement('div'); el.id = 'avNovas'; el.className = 'aviso ok av-aviso'; host.appendChild(el); }
+  el.dataset.k = chave;
+  el.setAttribute('role', 'alert');
+  el.innerHTML = `<svg><use href="#i-ok"/></svg><div class="av-av-txt"><div>${L.length === 1 ? `Resposta de avaliação recebida: <b>${esc(L[0].nome)}</b>.` : `<b>${L.length} respostas</b> de avaliação para abrir.`}</div>
+    <div class="av-av-bts">${L.slice(0, 4).map((x, i) => `<button type="button" class="bt p primario" data-av-ver="${i}">${L.length === 1 ? 'Ver a avaliação' : 'Ver: ' + esc(x.nome)}</button>`).join('')}${L.length > 4 ? `<small class="fraco">e mais ${L.length - 4}</small>` : ''}</div></div>`;
+  el.querySelectorAll('[data-av-ver]').forEach(b => b.onclick = () => {
+    const x = L[+b.dataset.avVer];
+    DB.cfg.avalNovas = (DB.cfg.avalNovas || []).filter(y => !(y.cid === x.cid && y.it === x.it)); salvar();
+    avalNovasPintar(); avalVer(x.cid, x.it);
+  });
+}
+setTimeout(() => { try { avalNovasPintar(); } catch(_){} }, 2500);
+setInterval(() => { try { avalNovasPintar(); } catch(_){} }, 20000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') try { avalNovasPintar(); } catch(_){} });
 /* a Torre puxa as respostas e grava na etapa certa (sem colar nada) */
 let _avalUlt = 0, _avalIndo = false;
 async function avalSincronizar(forcar){
@@ -90197,7 +90239,7 @@ async function avalSincronizar(forcar){
     const toks = Object.keys(mapa); if (!toks.length) return 0;
     const r = await contaRest('POST', '/rest/v1/rpc/vem_aval_ler', {p_tokens:toks});
     if (!r.ok || !Array.isArray(r.j)) return 0;
-    let n = 0; const nomes = [];
+    let n = 0; const nomes = [], abrir = [];
     r.j.forEach(row => {
       const m = mapa[row.token]; if (!m) return;
       const it = (gcDB().find(x => x.id === m.cid) || {}).acompanhamento || [];
@@ -90209,17 +90251,17 @@ async function avalSincronizar(forcar){
         acpMudar(m.cid, pega => { const x = pega(m.chave); if (!x) return; x.itens = x.itens || {};
           Object.entries(d.itens || {}).forEach(([k, v]) => { if (!acpPrepTodos().some(y => y.k === k) || !v || !['tem', 'nao', 'na'].includes(v.st)) return; x.itens[k] = {st:v.st, em:Date.now(), cliente:true, ...(v.st === 'nao' && v.ajuda ? {ajuda:true} : {})}; });
           if (d.obs) x.obsCliente = String(d.obs).slice(0, 1000); x.prepSrv = row.id; });
-        n++; nomes.push((acpNome(m.nome) || 'cliente') + ' (preparação da viagem)'); return;
+        n++; nomes.push((acpNome(m.nome) || 'cliente') + ' (preparação da viagem)'); abrir.push({cid:m.cid, it:m.it && m.it.id, nome:(acpNome(m.nome) || 'cliente') + ' · preparação'}); return;
       }
       const res = {nome:d.nome || '', nota:Number.isFinite(+d.nota) && d.nota !== '' && d.nota != null ? Math.max(0, Math.min(10, Math.round(+d.nota))) : null, dif:d.q2 || '', melhorar:d.q3 || '', perm,
         permK:/iniciais/i.test(perm) ? 'iniciais' : /^sim/i.test(perm) ? 'nome' : /^n[aã]o/i.test(perm) ? 'nao' : '', proxima:d.prox || ''};
       avalGravar(m.cid, m.chave, res, d.txt || '');
       acpMudar(m.cid, pega => { const x = pega(m.chave); if (x && x.resp){ x.resp.srv = row.id; x.resp.viaLink = true; if (x.hist && x.hist.length){ const h = x.hist[x.hist.length - 1]; if (h.motivo === 'resposta da avaliação colada') h.motivo = 'resposta da avaliação pelo link'; } } });
-      n++; nomes.push(res.nome || 'cliente');
+      n++; nomes.push(res.nome || 'cliente'); abrir.push({cid:m.cid, it:m.it && m.it.id, nome:(res.nome || acpNome(m.nome) || 'cliente') + (res.nota != null ? ' · nota ' + res.nota : '')});
     });
     if (n){
       salvar();
-      avisar(n === 1 ? `Resposta recebida: ${nomes[0]}. Já está na ficha.` : `${n} respostas de clientes recebidas. Já estão nas fichas.`, 'ok', 7000);
+      avalAvisarComBotao(n, nomes, abrir);
       const b = document.getElementById('acpBox'); const cid = b && b.closest('dialog[open]') && _gcEd && _gcEd.id; if (b && cid) acpPintar(b, cid);
       try { if (typeof acpPainelPintar === 'function') acpPainelPintar(); } catch(_){}
     }
