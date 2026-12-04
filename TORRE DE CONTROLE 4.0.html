@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR" data-theme="breu">
 <head>
-<meta name="torre-versao" content="2026-12-04T19:16:50">
+<meta name="torre-versao" content="2026-12-04T20:36:43">
 <script>/* 28/11/2026: link da Página da Viagem aberto no celular sem a chave do GitHub (#passe=...): a Torre não inicia, só mostra o passe */ if (/[?&]pr=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__PREP = location.search.match(/[?&]pr=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/[?&]av=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__AVAL = location.search.match(/[?&]av=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/^#passe=/.test(location.hash)){ window.__PASSE = location.hash.slice(7); document.documentElement.classList.add('modo-passe'); } else { var _pp = location.search.match(/[?&]p=([A-Za-z0-9]{8,16})/), _pk = location.hash.match(/k=([A-Za-z0-9_-]{16,64})/); if (_pp && _pk){ window.__PASSE_P = {id:_pp[1], k:_pk[1]}; document.documentElement.classList.add('modo-passe'); } }</script><style>html.modo-passe body{ visibility:hidden; }</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -90198,34 +90198,49 @@ function avalVer(cid, itId){
     setTimeout(() => { try { const e = [...document.querySelectorAll('#acpBox .acp-et')].find(x => !x.hidden); if (e) e.scrollIntoView({block:'start', behavior:'smooth'}); } catch(_){} }, 250);
   }, 160); } catch(e){ console.error(e); }
 }
-/* fica na tela até ser aberta (também depois de recarregar e nos outros aparelhos):
-   a lista fica em DB.cfg.avalNovas e sai quando você toca em "Ver" */
-function avalAvisarComBotao(n, nomes, abrir){
-  DB.cfg = DB.cfg || {}; const L = DB.cfg.avalNovas = DB.cfg.avalNovas || [];
-  abrir.forEach(x => { if (!L.some(y => y.cid === x.cid && y.it === x.it)) L.push({cid:x.cid, it:x.it || '', nome:x.nome, em:Date.now()}); });
-  salvar(); avalNovasPintar();
+/* fica na tela até ser aberta: vale para toda resposta que chegou pelo link e ainda
+   não foi vista (inclusive as que chegaram antes desta versão). Recarregou, mexeu,
+   trocou de tela: continua. Some só quando você toca em "Ver" (marca resp.visto,
+   que vai para a conta e vale nos outros aparelhos). */
+function avalAvisarComBotao(){ avalNovasPintar(); }
+function avalPendentes(){
+  const out = [];
+  try {
+    gcDB().forEach(c => (c.acompanhamento || []).forEach(x => {
+      const aval = x.resp && x.resp.viaLink && !x.resp.visto;
+      const prep = x.prepSrv && !x.prepVisto;
+      if (!aval && !prep) return;
+      let it = ''; try { const v = acpItens(c).find(y => y.chave === x.chave); it = v ? v.id : ''; } catch(_){}
+      const nota = x.resp && x.resp.nota != null ? x.resp.nota : (x.nota != null ? x.nota : null);
+      out.push({cid:c.id, chave:x.chave, it, prep:!aval && prep,
+        nome:aval ? ((x.resp.nome || acpNome(c.nome) || 'cliente') + (nota != null && nota !== '' ? ' · nota ' + nota : '')) : (acpNome(c.nome) || 'cliente') + ' · preparação da viagem'});
+    }));
+  } catch(e){ console.error(e); }
+  return out;
 }
 function avalNovasPintar(){
   if (window.__EM_PASSE) return;
   const host = $('#avisos'); if (!host) return;
-  let L = ((DB.cfg || {}).avalNovas || []).filter(x => gcDB().some(c => c.id === x.cid));
+  const L = avalPendentes();
   let el = document.getElementById('avNovas');
   if (!L.length){ if (el) el.remove(); return; }
-  const chave = JSON.stringify(L.map(x => x.cid + '|' + x.it));
-  if (el && el.dataset.k === chave) return;
-  if (!el){ el = document.createElement('div'); el.id = 'avNovas'; el.className = 'aviso ok av-aviso'; host.appendChild(el); }
+  const chave = JSON.stringify(L.map(x => x.cid + '|' + x.chave));
+  if (el && el.dataset.k === chave && el.parentNode === host && host.lastElementChild === el) return;
+  if (!el){ el = document.createElement('div'); el.id = 'avNovas'; el.className = 'aviso ok av-aviso'; }
+  host.appendChild(el);   /* sempre o último: fica por cima dos outros avisos */
   el.dataset.k = chave;
   el.setAttribute('role', 'alert');
-  el.innerHTML = `<svg><use href="#i-ok"/></svg><div class="av-av-txt"><div>${L.length === 1 ? `Resposta de avaliação recebida: <b>${esc(L[0].nome)}</b>.` : `<b>${L.length} respostas</b> de avaliação para abrir.`}</div>
-    <div class="av-av-bts">${L.slice(0, 4).map((x, i) => `<button type="button" class="bt p primario" data-av-ver="${i}">${L.length === 1 ? 'Ver a avaliação' : 'Ver: ' + esc(x.nome)}</button>`).join('')}${L.length > 4 ? `<small class="fraco">e mais ${L.length - 4}</small>` : ''}</div></div>`;
+  el.innerHTML = `<svg><use href="#i-ok"/></svg><div class="av-av-txt"><div>${L.length === 1 ? `${L[0].prep ? 'Resposta recebida' : 'Avaliação recebida'}: <b>${esc(L[0].nome)}</b>.` : `<b>${L.length} respostas</b> de clientes para abrir.`}</div>
+    <div class="av-av-bts">${L.slice(0, 4).map((x, i) => `<button type="button" class="bt p primario" data-av-ver="${i}">${L.length === 1 ? (x.prep ? 'Ver a resposta' : 'Ver a avaliação') : 'Ver: ' + esc(x.nome)}</button>`).join('')}${L.length > 4 ? `<small class="fraco">e mais ${L.length - 4}</small>` : ''}</div></div>`;
   el.querySelectorAll('[data-av-ver]').forEach(b => b.onclick = () => {
     const x = L[+b.dataset.avVer];
-    DB.cfg.avalNovas = (DB.cfg.avalNovas || []).filter(y => !(y.cid === x.cid && y.it === x.it)); salvar();
-    avalNovasPintar(); avalVer(x.cid, x.it);
+    acpMudar(x.cid, pega => { const y = pega(x.chave); if (!y) return; if (x.prep) y.prepVisto = Date.now(); else if (y.resp) y.resp.visto = Date.now(); });
+    salvar(); el.remove(); avalNovasPintar(); avalVer(x.cid, x.it);
   });
 }
 setTimeout(() => { try { avalNovasPintar(); } catch(_){} }, 2500);
-setInterval(() => { try { avalNovasPintar(); } catch(_){} }, 20000);
+try { const _ap = aplicarTudo; aplicarTudo = function(){ const r = _ap.apply(this, arguments); setTimeout(() => { try { avalNovasPintar(); } catch(_){} }, 50); return r; }; } catch(_){}
+setInterval(() => { try { avalNovasPintar(); } catch(_){} }, 5000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') try { avalNovasPintar(); } catch(_){} });
 /* a Torre puxa as respostas e grava na etapa certa (sem colar nada) */
 let _avalUlt = 0, _avalIndo = false;
