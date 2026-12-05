@@ -42158,6 +42158,17 @@ function viagensComDatas(textos){
      Comprar Escolher Escolher / TERESINHA COUTINHO / bagagem assento assento / FERREIRA
    O nome começa antes de "Comprar" (ou na linha depois de "Comprar Escolher Escolher") e continua
    na linha depois de "bagagem assento assento". */
+/* 05/12/2026, pedido do Jadiel ("Sim"): sem nome do cliente, a Torre sugere o 1º passageiro do
+   bilhete no campo da saudação, escrito como nome de gente ("CELINO CAETANO DA SILVA" vira
+   "Celino Caetano da Silva"). Só quando o campo está vazio; ele confirma ou troca. */
+function cqNomeDeGente(n){
+  return String(n || '').toLowerCase().split(/\s+/).filter(Boolean)
+    .map((p, i) => i && /^(da|de|do|das|dos|e)$/.test(p) ? p : p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+}
+function cqSugerirCliente(nomes){
+  const c = vemEst && vemEst.comum; if (!c || String(c.cliente || '').trim() || !(nomes || []).length) return '';
+  c.cliente = cqNomeDeGente(nomes[0]); return c.cliente;
+}
 function nomesDoBilheteSmiles(textos){
   const nomes = [], NOME = /^[A-ZÀ-Ú]{2,}(?:\s+[A-ZÀ-Ú]{1,})*$/;
   const COL = /^(?:Comprar|Escolher)(?:\s+(?:Comprar|Escolher))*$/i, LIN2 = /^(?:bagagem|assento)(?:\s+(?:bagagem|assento))*$/i;
@@ -49357,7 +49368,8 @@ function vemCompletarDoLeitor(r, d){
   const milhasLidas = Number(pg.pontos || mi.pontos) || Number((achados.find(a => a.sentido === 'IDA') || {}).milhas) || 0;
   /* 05/12: os nomes dos passageiros do bilhete */
   const nomesLidos = ((r && r.nomes) || []).length ? r.nomes : (d.nomesPax || []);
-  if (nomesLidos.length){ const ja = vemEst.paxNomes || []; if (nomesLidos.some(n => !ja.includes(n))){ vemEst.paxNomes = [...new Set(ja.concat(nomesLidos))]; feitos.push('passageiros: ' + nomesLidos.join(', ')); } }
+  if (nomesLidos.length){ const ja = vemEst.paxNomes || []; if (nomesLidos.some(n => !ja.includes(n))){ vemEst.paxNomes = [...new Set(ja.concat(nomesLidos))]; feitos.push('passageiros: ' + nomesLidos.join(', ')); }
+    const sug = cqSugerirCliente(nomesLidos); if (sug) feitos.push(`nome do cliente: ${sug} (o 1º passageiro; troque se quem compra for outra pessoa)`); }
   if (!ida.length && !volta.length && !(taxaLida > 0) && !milhasLidas) return {feitos, avisos, motivo:(r && r.faltou) ? `Faltou ${r.faltou}.` : 'Nenhum voo nem valor reconhecido.'};
   const vazio = v => !String(v == null ? '' : v).trim();
   vemEst.ops.forEach((o, oi) => {
@@ -49910,7 +49922,7 @@ function cqJuntar(res, fonte){
   st.achados = st.achados.concat(novos);
   if (res.pax && qtdNum(st.comum.adultos) <= 1 && !qtdNum(st.comum.criancas)) st.comum.adultos = res.pax;
   if (res.cabine){ const m = {Y:'Econômica', W:'Premium Economy', C:'Executiva', J:'Executiva', F:'Primeira classe'}; if (m[res.cabine]) st.comum.cabine = m[res.cabine]; }
-  if ((res.nomes || []).length) st.paxNomes = [...new Set((st.paxNomes || []).concat(res.nomes))];
+  if ((res.nomes || []).length){ st.paxNomes = [...new Set((st.paxNomes || []).concat(res.nomes))]; cqSugerirCliente(res.nomes); }
   cqSincRegistro(reg); cqSalvarAgora();
   return novos.length;
 }
