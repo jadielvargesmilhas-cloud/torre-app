@@ -42117,7 +42117,11 @@ function viagensComDatas(textos){
         if (st.length !== 2) return;
         const pe = bloco.match(/\b(\d)\s+paradas?\b/i), du = bloco.match(/^\s*(\d{1,2})\s*h\s*(\d{2})\s*$/m);
         const cx = bloco.split('\n').map(l => l.trim().split(/\s+/)).find(w => w.length >= 3 && w.every(x => AEROPORTOS[x]) && w[0] === c.de && w[w.length - 1] === c.para);
-        doBilhete.push({de:c.de, para:c.para, sai:st[0].hora, chega:st[1].hora, paradas: pe ? +pe[1] : (/\bdireto\b/i.test(bloco) ? 0 : undefined),
+        /* 05/12: uma conexão ("IOS CGH NVT", "VOO 1527 VOO 1220", e a espera "16:30 - 22:10"): os dois voos, cada um com o seu número e horário */
+        const vs = [...bloco.matchAll(/\bVOO\s+(\d{3,4})\b/gi)].map(m => m[1]), jan = [...bloco.matchAll(/\b(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\b/g)];
+        const legs = cx && cx.length === 3 && vs.length === 2 && jan.length === 1
+          ? [{de:c.de, para:cx[1], sai:st[0].hora, chega:jan[0][1].padStart(5, '0'), numero:vs[0]}, {de:cx[1], para:c.para, sai:jan[0][2].padStart(5, '0'), chega:st[1].hora, numero:vs[1]}] : null;
+        doBilhete.push({de:c.de, para:c.para, sai:st[0].hora, chega:st[1].hora, legs, paradas: pe ? +pe[1] : (/\bdireto\b/i.test(bloco) ? 0 : undefined),
           duracao: du ? `${du[1].padStart(2, '0')}h ${du[2]}m` : undefined, via: cx ? cx.slice(1, -1) : [], voos:[...bloco.matchAll(/\bVOO\s+(\d{3,4})\b/gi)].map(m => m[1]),
           cabine: /\becon[oô]mica\b/i.test(bloco) ? 'Econômica' : /\bexecutiva\b/i.test(bloco) ? 'Executiva' : undefined});
       });
@@ -42125,7 +42129,7 @@ function viagensComDatas(textos){
   }
   /* os dois jeitos juntos: com os cartões, o bilhete acrescenta a conexão e os números dos voos */
   if (viagens.length >= 2) viagens.forEach(v => { const b = doBilhete.find(x => x.de === v.de && x.para === v.para && x.sai === v.sai);
-    if (b){ if ((b.voos || []).length) v.voos = b.voos; if ((b.via || []).length) v.via = b.via; if (v.paradas == null) v.paradas = b.paradas; if (!v.duracao) v.duracao = b.duracao; } });
+    if (b){ if ((b.voos || []).length) v.voos = b.voos; if ((b.via || []).length) v.via = b.via; if (b.legs) v.legs = b.legs; if (v.paradas == null) v.paradas = b.paradas; if (!v.duracao) v.duracao = b.duracao; } });
   else { viagens.length = 0; doBilhete.forEach(x => viagens.push(x)); }
   if (viagens.length < 2) return [];
   for (const v of viagens){
@@ -42135,6 +42139,10 @@ function viagensComDatas(textos){
     v.data = ds[0];
     const cs = carimbos.filter(c => c.hora === v.chega && c.data >= v.data).map(c => c.data).sort();
     v.cData = cs[0] || (v.chega < v.sai ? somaDiasISO(v.data, 1) : v.data);
+    /* as datas de cada voo da conexão: o 1º sai no dia da viagem; o 2º, no dia em que o 1º pousou (ou no seguinte, se sair mais cedo no relógio) */
+    if (v.legs){ let dia = v.data;
+      v.legs.forEach((l, j) => { if (j) dia = l.sai < v.legs[j - 1].chega ? somaDiasISO(v.legs[j - 1].cData, 1) : v.legs[j - 1].cData;
+        l.data = dia; l.cData = j === v.legs.length - 1 ? v.cData : (l.chega < l.sai ? somaDiasISO(dia, 1) : dia); }); }
   }
   viagens.sort((a, b) => (a.data + a.sai).localeCompare(b.data + b.sai));
   /* a primeira é a ida; a que sai de onde a ida chegou e volta ao começo é a volta */
@@ -42144,10 +42152,39 @@ function viagensComDatas(textos){
      (GRU → LIS e LIS → OPO) continuam na leitura de sempre, como uma viagem só */
   return viagens.some(v => v.sentido === 'VOLTA') ? viagens : [];
 }
+/* 05/12/2026, pedido do Jadiel: os nomes dos passageiros vêm do bilhete da emissão. No PDF da
+   Smiles a tabela "Passageiros | Bagagens | Assento" sai lida assim (MEDIDO no bilhete EXTRZQ):
+     CELINO CAETANO DA Comprar Escolher Escolher / bagagem assento assento / SILVA
+     Comprar Escolher Escolher / TERESINHA COUTINHO / bagagem assento assento / FERREIRA
+   O nome começa antes de "Comprar" (ou na linha depois de "Comprar Escolher Escolher") e continua
+   na linha depois de "bagagem assento assento". */
+function nomesDoBilheteSmiles(textos){
+  const nomes = [], NOME = /^[A-ZÀ-Ú]{2,}(?:\s+[A-ZÀ-Ú]{1,})*$/;
+  const COL = /^(?:Comprar|Escolher)(?:\s+(?:Comprar|Escolher))*$/i, LIN2 = /^(?:bagagem|assento)(?:\s+(?:bagagem|assento))*$/i;
+  textos.forEach(t => {
+    let dentro = false, atual = null, ant = '', achou = 0;
+    const fecha = () => { if (atual && atual.split(/\s+/).length >= 2){ nomes.push(atual); achou++; } atual = null; };
+    String(t).split('\n').map(l => l.trim()).forEach(l => {
+      if (!l) return;
+      if (/p\s*a\s*s\s*s\s*a\s*g\s*e\s*i\s*r\s*o\s*s/i.test(l)){ fecha(); dentro = true; achou = 0; ant = 'cab'; return; }
+      if (!dentro) return;
+      const m = l.match(/^([A-ZÀ-Ú]{2,}(?:\s+[A-ZÀ-Ú]{1,})*)\s+Comprar\b/);
+      if (m){ fecha(); atual = m[1]; ant = 'nome'; return; }
+      if (COL.test(l)){ fecha(); ant = 'col'; return; }
+      if (LIN2.test(l)){ ant = 'lin2'; return; }
+      if (NOME.test(l) && ant === 'lin2' && atual){ atual += ' ' + l; ant = 'cont'; return; }
+      if (NOME.test(l) && ant === 'col'){ atual = l; ant = 'nome'; return; }
+      fecha(); if (achou) dentro = false;
+    });
+    fecha();
+  });
+  return [...new Set(nomes)];
+}
 function segmentosDoTexto(textos, ref){
   /* a mesma normalização da interpretação: sem ela, "10h55" não era horário aqui */
   textos = (textos || []).map(normalizarLeitura);
   const d = interpretarTextosPrints(textos, ref);
+  if (!(d.nomesPax || []).length){ const ns = nomesDoBilheteSmiles(textos); if (ns.length){ d.nomesPax = ns; d.passageiros = Math.max(Number(d.passageiros) || 0, ns.length); } }
   {
     const vg = viagensComDatas(textos);
     if (vg.length){
@@ -49318,6 +49355,9 @@ function vemCompletarDoLeitor(r, d){
   const mi = d.milhas || {}, pg = d.pagamento || {};
   const taxaLida = pg.dinheiro != null ? Number(pg.dinheiro) : (mi.taxas != null ? Number(mi.taxas) : ((achados.find(a => a.sentido === 'IDA') || {}).taxas));
   const milhasLidas = Number(pg.pontos || mi.pontos) || Number((achados.find(a => a.sentido === 'IDA') || {}).milhas) || 0;
+  /* 05/12: os nomes dos passageiros do bilhete */
+  const nomesLidos = ((r && r.nomes) || []).length ? r.nomes : (d.nomesPax || []);
+  if (nomesLidos.length){ const ja = vemEst.paxNomes || []; if (nomesLidos.some(n => !ja.includes(n))){ vemEst.paxNomes = [...new Set(ja.concat(nomesLidos))]; feitos.push('passageiros: ' + nomesLidos.join(', ')); } }
   if (!ida.length && !volta.length && !(taxaLida > 0) && !milhasLidas) return {feitos, avisos, motivo:(r && r.faltou) ? `Faltou ${r.faltou}.` : 'Nenhum voo nem valor reconhecido.'};
   const vazio = v => !String(v == null ? '' : v).trim();
   vemEst.ops.forEach((o, oi) => {
@@ -49328,6 +49368,14 @@ function vemCompletarDoLeitor(r, d){
         if (o.volta.some(t => !vazio(t.de) || !vazio(t.numero))) return;
         o.temVolta = true; o.volta = legs.map(() => vemNovoTrecho()); feitos.push(N + 'voos de volta');
       }
+      /* 05/12: a tela de busca deu um voo só (IOS → NVT); o bilhete mostra a conexão (IOS → CGH → NVT): vira os dois voos */
+      { const l0 = o[sent];
+        if (legs.length > 1 && l0.length === 1 && String(l0[0].de).toUpperCase() === legs[0].de && String(l0[0].para).toUpperCase() === legs[legs.length - 1].para){
+          const v0 = l0[0]; o[sent] = legs.map(l => vemNovoTrecho(l.de, l.para, v0.cia || l.cia || ''));
+          const p0 = o[sent][0], pn = o[sent][o[sent].length - 1];
+          p0.pData = v0.pData; p0.pHora = v0.pHora; pn.cData = v0.cData; pn.cHora = v0.cHora;
+          feitos.push(`${N}${sent}: conexão em ${legs.slice(0, -1).map(l => l.para).join(', ')}`);
+        } }
       const lista = o[sent];
       const todosVazios = lista.every(t => vazio(t.de) && vazio(t.para) && vazio(t.numero));
       if (todosVazios && lista.length !== legs.length){ o[sent] = legs.map(() => vemNovoTrecho()); }
@@ -49771,11 +49819,12 @@ function cqDoLeitor(seg){
     const pg0 = d.pagamento || {}, mi0 = d.milhas || {};
     const prog0 = mi0.programa || pg0.programa || d.programa || '';
     const achados = seg.viagens.map(v => ({id:uid(), fonte:'leitor', sentido:v.sentido, prog:prog0, milhas:v.milhas || 0, taxas:null,
-      trechos:[{de:v.de, para:v.para, cia:d.cia || '', numero:'', data:v.data, sai:v.sai, chega:v.chega, cData:v.cData}],
+      trechos: v.legs ? v.legs.map(l => ({de:l.de, para:l.para, cia:d.cia || '', numero:l.numero, data:l.data, sai:l.sai, chega:l.chega, cData:l.cData}))
+        : [{de:v.de, para:v.para, cia:d.cia || '', numero:'', data:v.data, sai:v.sai, chega:v.chega, cData:v.cData}],
       porPessoa: !!(v.milhas && v.milhasPorPessoa),
       paradas: v.paradas == null ? '' : v.paradas ? `${v.paradas} ${v.paradas === 1 ? 'parada' : 'paradas'}${(v.via || []).length ? ' (' + v.via.join(', ') + ')' : ''}` : 'direto',
       duracao:v.duracao || '', cabine:v.cabine || '', porViagem:true, marcado:true,
-      avisoVoos: (v.voos || []).length ? `Voo${v.voos.length > 1 ? 's' : ''} ${v.voos.join(' e ')}${(v.via || []).length ? ', conexão em ' + v.via.join(', ') : ''}: confira na montagem.` : '',
+      avisoVoos: !v.legs && (v.voos || []).length ? `Voo${v.voos.length > 1 ? 's' : ''} ${v.voos.join(' e ')}${(v.via || []).length ? ', conexão em ' + v.via.join(', ') : ''}: confira na montagem.` : '',
       aviso: ''})).map(a => Object.assign(a, {aviso:[a.milhas ? '' : 'As milhas não aparecem no print: informe na montagem.', a.avisoVoos].filter(Boolean).join(' ')}));
     return {achados, pagante:[], avisos:(d.avisos || []).filter(a => !/Leitura feita/.test(a)), pax: d.passageiros || (d.nomesPax || []).length || 0, nomes:d.nomesPax || []};
   }
