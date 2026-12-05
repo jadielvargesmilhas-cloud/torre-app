@@ -42067,6 +42067,7 @@ function cartoesDeVoo(textos){
    antigo juntava tudo numa viagem só, com a data da ida nos dois trechos, e a tela
    mostrava "NVT → NVT". Aqui cada cartão vira uma viagem, com a data achada pelo
    horário de saída; quem não tem data própria não entra (nada de supor). */
+const CQ_POR_PESSOA = /\bpor\s+(?:viajante|passageiro|adulto|pessoa)\b|\bper\s+(?:person|passenger|adult|traveller|traveler)\b/i;
 function viagensComDatas(textos){
   const iso = (dd, mm, aa) => `${aa.length === 2 ? '20' + aa : aa}-${mm}-${dd}`;
   const carimbos = [];
@@ -42086,8 +42087,11 @@ function viagensComDatas(textos){
     if (daqui.length === 1){
       const pe = T.match(/\b(\d)\s+paradas?\b/i); if (pe) extra.paradas = +pe[1]; else if (/sem escalas|\bdireto\b/i.test(T)) extra.paradas = 0;
       const du = T.match(/\b([0-9Oo]?\d)h(\d{2})\s*min\b/i); if (du) extra.duracao = `${du[1].replace(/[Oo]/g, '0').padStart(2, '0')}h ${du[2]}m`;
-      const mi = T.match(/\b(\d{1,3}(?:\.\d{3})+)\s+milhas\s+por\s+viajante/i) || T.match(/(?<!total[^\n]{0,30})\b(\d{1,3}(?:\.\d{3})+)\s+milhas\b/i);
-      if (mi) extra.milhas = Number(mi[1].replace(/\./g, ''));
+      /* 05/12: "30.500 milhas por viajante" e "A partir de 30.500 milhas ou R$ 642,47 por viajante":
+         o valor é de UM passageiro; a montagem multiplica pelos passageiros */
+      const mis = [...T.matchAll(/(?<!total[^\n]{0,30})\b(\d{1,3}(?:\.\d{3})+)\s+milhas\b([^\n]{0,40})/gi)];
+      const mi = mis.find(m => CQ_POR_PESSOA.test(m[2])) || mis[0];
+      if (mi){ extra.milhas = Number(mi[1].replace(/\./g, '')); extra.milhasPorPessoa = CQ_POR_PESSOA.test(mi[2]); }
       if (/\becon[oô]mica\b/i.test(T)) extra.cabine = 'Econômica'; else if (/\bexecutiva\b/i.test(T)) extra.cabine = 'Executiva';
     }
     daqui.forEach(v => {
@@ -49768,6 +49772,7 @@ function cqDoLeitor(seg){
     const prog0 = mi0.programa || pg0.programa || d.programa || '';
     const achados = seg.viagens.map(v => ({id:uid(), fonte:'leitor', sentido:v.sentido, prog:prog0, milhas:v.milhas || 0, taxas:null,
       trechos:[{de:v.de, para:v.para, cia:d.cia || '', numero:'', data:v.data, sai:v.sai, chega:v.chega, cData:v.cData}],
+      porPessoa: !!(v.milhas && v.milhasPorPessoa),
       paradas: v.paradas == null ? '' : v.paradas ? `${v.paradas} ${v.paradas === 1 ? 'parada' : 'paradas'}${(v.via || []).length ? ' (' + v.via.join(', ') + ')' : ''}` : 'direto',
       duracao:v.duracao || '', cabine:v.cabine || '', porViagem:true, marcado:true,
       avisoVoos: (v.voos || []).length ? `Voo${v.voos.length > 1 ? 's' : ''} ${v.voos.join(' e ')}${(v.via || []).length ? ', conexão em ' + v.via.join(', ') : ''}: confira na montagem.` : '',
@@ -49969,12 +49974,12 @@ function cqMontar(){
     const v = parDe(ida, i);
     const o = vemNovaOpcao();
     const ant = anteriores[i]; if (ant && ant.bag) o.bag = cqClone(ant.bag); if (ant && ant.regras) o.regras = ant.regras;
-    const mil = (ida.milhas || 0) + (v ? v.milhas || 0 : 0);
+    const mil = cqMilhasTotal(ida) + (v ? cqMilhasTotal(v) : 0);
     const tx = ida.taxas == null && (!v || v.taxas == null) ? null : (Number(ida.taxas) || 0) + (v ? Number(v.taxas) || 0 : 0);
     o.milhas = mil ? qtdTxt(mil) : '';
     o.taxa = tx == null ? '' : moedaTxt(tx);
     o.prog = ida.prog || (v && v.prog) || '';
-    o.partes = [{s:'ida', prog:ida.prog || '', milhas:ida.milhas || 0, taxas:Number(ida.taxas) || 0}].concat(v ? [{s:'volta', prog:v.prog || '', milhas:v.milhas || 0, taxas:Number(v.taxas) || 0}] : []);
+    o.partes = [{s:'ida', prog:ida.prog || '', milhas:cqMilhasTotal(ida), taxas:Number(ida.taxas) || 0}].concat(v ? [{s:'volta', prog:v.prog || '', milhas:cqMilhasTotal(v), taxas:Number(v.taxas) || 0}] : []);
     o.ida = trechos(ida.trechos);
     o.temVolta = !!v; o.volta = v ? trechos(v.trechos) : [];
     return o;
@@ -50211,6 +50216,11 @@ function cqCusto(progK, milhas, taxas){
   const cpms = cpmPorPrograma(); const meu = cpms[progK] != null ? cpms[progK] : (faixasDe(progK) || {}).alvo;
   return meu ? milhas / 1000 * meu + (Number(taxas) || 0) : null;
 }
+/* 05/12/2026, pedido do Jadiel: "tá cobrando como se fosse um passageiro só, mas são 3 passageiros;
+   falta multiplicar por 3". O print da busca mostra as milhas de UM viajante; a emissão é para todos.
+   Bebê de colo não paga milhas (só taxa), então conta adultos e crianças. */
+const cqPaxMilhas = () => { const c = (vemEst && vemEst.comum) || {}; return Math.max(1, qtdNum(c.adultos) + qtdNum(c.criancas)); };
+function cqMilhasTotal(a){ const m = Number(a && a.milhas) || 0; return a && a.porPessoa && !a.totalPax ? m * cqPaxMilhas() : m; }
 function cqVendaPix(milhas, taxas){
   const cfg = vemCfg(); if (!(moedaNum(cfg.milheiro) > 0) || !(milhas > 0)) return null;
   try { return Number(window.VEM.calcular({milhas:String(Math.round(milhas)), milheiro:vemNumTxt(cfg.milheiro), taxa_embarque:String(Number(taxas) || 0), desconto_pix:vemNumTxt(cfg.pix), taxa_cartao_1x:vemNumTxt(cfg.t1), taxa_cartao_12x:vemNumTxt(cfg.t12)}).pix) / 100; } catch (_) { return null; }
@@ -50348,13 +50358,14 @@ function cqRenderAchados(){
       <div class="cq-grupo-cab"><b>${sent === 'VOLTA' ? 'Volta' : 'Ida'}</b><span class="fraco">${esc(rota)}</span>${pg ? `<span class="etq">na pagante a partir de ${brl(pg.preco)}</span>` : ''}</div>
       ${ls.map(a => {
         if (a.sem) return `<div class="cq-achado sem"><span class="cq-ach-ck"></span><span class="cq-ach-prog">${a.prog ? discoProg(ccProg(a.prog), 'p') : ''}<span><b>${esc(a.prog ? cqNomeProg(a.prog) : a.progNome || '')}</b><small>${esc(CQ_FONTE[a.fonte] || '')}</small></span></span><span class="cq-ach-voo"><span class="etq brasa">sem disponibilidade</span></span><span class="cq-ach-num"></span><button type="button" class="cq-ach-x" data-cq-tirar="${a.id}" aria-label="Tirar"><svg><use href="#i-x"/></svg></button></div>`;
-        const custo = cqCusto(a.prog, a.milhas, a.taxas), venda = cqVendaPix(a.milhas, a.taxas);
+        const milT = cqMilhasTotal(a), porP = a.porPessoa && !a.totalPax && cqPaxMilhas() > 1;
+        const custo = cqCusto(a.prog, milT, a.taxas), venda = cqVendaPix(milT, a.taxas);
         const voos = (a.trechos || []).map(t => [cqCodCia(t.cia) || t.cia, t.numero].filter(Boolean).join(' ')).filter(Boolean).join(', ');
         return `<label class="cq-achado${a.marcado ? ' on' : ''}">
           <span class="cq-ach-ck"><input type="checkbox" data-cq-marcar="${a.id}"${a.marcado ? ' checked' : ''}></span>
           <span class="cq-ach-prog">${a.prog ? discoProg(ccProg(a.prog), 'p') : '<span class="cq-sem-prog">?</span>'}<span><b>${esc(/pelo mundo/i.test(a.progNome || '') ? 'Azul pelo Mundo' : a.prog ? cqNomeProg(a.prog) : (a.progNome || 'programa a definir'))}</b><small>${esc(CQ_FONTE[a.fonte] || '')}</small></span></span>
           <span class="cq-ach-voo"><span class="cq-ach-rota">${cqRotaAchado(a)}</span><small>${esc([voos, a.paradas, a.duracao, a.cabine, (a.trechos[0] || {}).data ? dataBR(a.trechos[0].data) : ''].filter(Boolean).join(' · '))}</small>${a.aviso ? `<small class="cq-ach-aviso">${esc(a.aviso)}</small>` : ''}</span>
-          <span class="cq-ach-num">${a.milhas ? `<b>${nBR(a.milhas)} milhas</b>` : '<b class="fraco">milhas a informar</b>'}<small>${a.taxas != null && a.taxas !== '' ? '+ ' + brl(a.taxas) + ' de taxas' + (a.taxasMoeda && a.taxasMoeda !== 'BRL' ? ` <span class="cq-moeda-orig">(${esc(rvFmtMoeda(a.taxasOrig, a.taxasMoeda))} × ${String(a.cambio || '').replace('.', ',')})</span>` : '') : a.taxasMoeda && a.taxasMoeda !== 'BRL' && a.taxasOrig ? `<button type="button" class="cq-converter" data-cqb-ajustar="${a.id}">+ ${esc(rvFmtMoeda(a.taxasOrig, a.taxasMoeda))} de taxas · converter para reais</button>` : 'taxas a informar'}</small>${a.totalPax ? `<small>total para ${a.totalPax} passageiro${a.totalPax > 1 ? 's' : ''}</small>` : ''}${custo ? `<small>custa ${brl(custo)} ao seu milheiro${a.prog && (sal[a.prog] || 0) >= a.milhas ? ' · tem saldo' : ''}</small>` : ''}${custo != null && venda != null ? `<small>${cqResTxt(venda - custo)} na venda</small>` : ''}</span>
+          <span class="cq-ach-num">${a.milhas ? `<b>${nBR(milT)} milhas</b>${porP ? `<small>${nBR(a.milhas)} por viajante × ${cqPaxMilhas()} passageiros</small>` : ''}` : '<b class="fraco">milhas a informar</b>'}<small>${a.taxas != null && a.taxas !== '' ? '+ ' + brl(a.taxas) + ' de taxas' + (a.taxasMoeda && a.taxasMoeda !== 'BRL' ? ` <span class="cq-moeda-orig">(${esc(rvFmtMoeda(a.taxasOrig, a.taxasMoeda))} × ${String(a.cambio || '').replace('.', ',')})</span>` : '') : a.taxasMoeda && a.taxasMoeda !== 'BRL' && a.taxasOrig ? `<button type="button" class="cq-converter" data-cqb-ajustar="${a.id}">+ ${esc(rvFmtMoeda(a.taxasOrig, a.taxasMoeda))} de taxas · converter para reais</button>` : 'taxas a informar'}</small>${a.totalPax ? `<small>total para ${a.totalPax} passageiro${a.totalPax > 1 ? 's' : ''}</small>` : ''}${custo ? `<small>custa ${brl(custo)} ao seu milheiro${a.prog && (sal[a.prog] || 0) >= a.milhas ? ' · tem saldo' : ''}</small>` : ''}${custo != null && venda != null ? `<small>${cqResTxt(venda - custo)} na venda</small>` : ''}</span>
           <span class="cq-ach-bts"><button type="button" class="cq-ach-x" data-cqb-ajustar="${a.id}" aria-label="Ajustar este voo" data-dica="Ajustar milhas, taxas e horários"><svg><use href="#i-lapis"/></svg></button>
           <button type="button" class="cq-ach-x" data-cq-tirar="${a.id}" aria-label="Tirar este voo" data-dica="Tirar"><svg><use href="#i-x"/></svg></button></span>
         </label>`;
@@ -57360,7 +57371,8 @@ function cqFragmento(texto){
   if (/total para todos os passageiros|total for all passengers/i.test(T)) f.totalTodos = true;
   /* milhas: número com a unidade, ou o número logo acima de "Total para todos os passageiros" */
   const mm = T.match(/\b(\d{1,3}(?:[.,]\d{3})+|\d{4,7})\s*(avios|milhas|pontos|miles|points|pts|milhas smiles)\b/i);
-  if (mm){ f.milhas = cqNumMoeda(mm[1].replace(/,/g, '.')) || Number(mm[1].replace(/\D/g, '')); f.unidade = mm[2].toLowerCase(); }
+  if (mm){ f.milhas = cqNumMoeda(mm[1].replace(/,/g, '.')) || Number(mm[1].replace(/\D/g, '')); f.unidade = mm[2].toLowerCase();
+    f.milhasPorPessoa = CQ_POR_PESSOA.test(T.slice(mm.index + mm[0].length, mm.index + mm[0].length + 40).split('\n')[0]); }
   else {
     const i = linhas.findIndex(l => /total para todos|total for all/i.test(l));
     if (i > 0){ const q = (linhas[i - 1].match(/\b(\d{1,3}(?:[.,]\d{3})+)\b/) || [])[1]; if (q) f.milhas = Number(q.replace(/\D/g, '')); }
@@ -57413,9 +57425,11 @@ function cqFundirFrags(frs){
     Object.keys(f).forEach(k => {
       if (F[k] == null || F[k] === '') F[k] = f[k];
       /* milhas com unidade escrita valem mais que um número solto */
-      if (k === 'milhas' && f.unidade && !F.unidade){ F.milhas = f.milhas; F.unidade = f.unidade; }
+      if (k === 'milhas' && f.unidade && !F.unidade){ F.milhas = f.milhas; F.unidade = f.unidade; F.milhasPorPessoa = !!f.milhasPorPessoa; }
     });
   });
+  /* "por viajante" anda junto com o número de milhas que veio do mesmo print */
+  { const fm = frs.find(f => f.milhas === F.milhas && (f.unidade || '') === (F.unidade || '')); F.milhasPorPessoa = !!(fm && fm.milhasPorPessoa); }
   if (frs.some(f => f.de)){ const r = frs.find(f => f.de); F.de = r.de; F.para = r.para; }
   if (frs.some(f => f.sai)){ const r = frs.find(f => f.sai); F.sai = r.sai; F.chega = r.chega; F.mais1 = !!r.mais1; }
   return F;
@@ -57442,6 +57456,8 @@ function cqEnriquecer(r, F){
   if (tr.length === 1 && t0.data && t0.chega) t0.cData = F.mais1 || (t0.sai && t0.chega < t0.sai) ? cqSomaDia(t0.data, 1) : t0.data;
   if (F.cia) tr.forEach(t => { if (!t.cia) t.cia = F.cia; });
   if (!a.milhas && F.milhas) a.milhas = F.milhas;
+  /* o print disse "por viajante" (ou por adulto) junto deste mesmo número: a montagem multiplica */
+  if (F.milhasPorPessoa && Number(a.milhas) === Number(F.milhas)) a.porPessoa = true;
   if (!a.prog && F.prog) a.prog = F.prog;
   if (!a.prog && !a.progNome && F.progNome) a.progNome = F.progNome;
   if (F.taxa){
@@ -57485,7 +57501,7 @@ async function cqLerBandeja(modo){
       if (modo !== 'separado' && g.length > 1){
         contrib = g.map((b, k) => ({url:b.url, n:itens.indexOf(b) + 1, txt:cqResumoFrag(frs[k])}));
         const a = r.achados[0], t0 = a.trechos[0] || {};
-        resumoVoo = [`${t0.de || '?'} → ${(a.trechos[a.trechos.length - 1] || {}).para || '?'}`, t0.data ? dataBR(t0.data) : '', t0.sai ? `${t0.sai} → ${t0.chega || '?'}` : '', a.milhas ? `${nBR(a.milhas)} milhas` : '', a.taxas != null ? `+ ${brl(a.taxas)}` : a.taxasMoeda ? `+ ${rvFmtMoeda(a.taxasOrig, a.taxasMoeda)}` : ''].filter(Boolean).join(' · ');
+        resumoVoo = [`${t0.de || '?'} → ${(a.trechos[a.trechos.length - 1] || {}).para || '?'}`, t0.data ? dataBR(t0.data) : '', t0.sai ? `${t0.sai} → ${t0.chega || '?'}` : '', a.milhas ? `${nBR(cqMilhasTotal(a))} milhas` : '', a.taxas != null ? `+ ${brl(a.taxas)}` : a.taxasMoeda ? `+ ${rvFmtMoeda(a.taxasOrig, a.taxasMoeda)}` : ''].filter(Boolean).join(' · ');
       }
     }
     if (!voos){
@@ -57568,7 +57584,7 @@ function cqAjustarAchado(id){
     <p class="fraco" style="margin:0 0 12px">${esc(t0.de || '?')} → ${esc(tn.para || '?')}${t0.data ? ' · ' + dataBR(t0.data) : ''}. Corrija o que a leitura não trouxe.</p>
     <div class="cq-aj-grade">
       <div class="campo"><label>Programa</label><select id="ajProg"><option value="">a definir</option>${progs.map(p => `<option value="${p}"${p === a.prog ? ' selected' : ''}>${esc(cqNomeProg(p))}</option>`).join('')}</select></div>
-      <div class="campo"><label>Milhas (total)</label><input type="text" inputmode="numeric" id="ajMilhas" value="${a.milhas ? nBR(a.milhas) : ''}" placeholder="0"></div>
+      <div class="campo"><label>Milhas (total)</label><input type="text" inputmode="numeric" id="ajMilhas" value="${a.milhas ? nBR(cqMilhasTotal(a)) : ''}" placeholder="0"></div>
       <div class="campo"><label>Data</label><input type="date" id="ajData" value="${t0.data || ''}"></div>
       <div class="campo"><label>Saída</label><input type="time" id="ajSai" value="${t0.sai || ''}"></div>
       <div class="campo"><label>Chegada</label><input type="time" id="ajChega" value="${tn.chega || ''}"></div>
@@ -57615,7 +57631,7 @@ function cqAjustarAchado(id){
   $('#ajOk').onclick = () => {
     const m = $('#ajMoeda').value, v = n($('#ajValor').value), c = cqNumForm($('#ajCambio').value, true), r = n($('#ajReais').value);
     a.prog = $('#ajProg').value; if (a.prog) delete a.progNome;
-    a.milhas = Number(String($('#ajMilhas').value).replace(/\D/g, '')) || 0;
+    a.milhas = Number(String($('#ajMilhas').value).replace(/\D/g, '')) || 0; a.porPessoa = false;   /* o que se digita aqui já é o total */
     t0.data = $('#ajData').value; t0.sai = $('#ajSai').value; tn.chega = $('#ajChega').value;
     if (a.trechos.length === 1 && t0.data && tn.chega) t0.cData = t0.sai && tn.chega < t0.sai ? cqSomaDia(t0.data, 1) : t0.data;
     if (m === 'BRL'){ a.taxas = v ? v : (String($('#ajValor').value).trim() === '' ? null : 0); delete a.taxasMoeda; delete a.taxasOrig; delete a.cambio; }
