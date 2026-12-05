@@ -37326,12 +37326,15 @@ function editarReserva(id, rascunho){
         </div>
         <div id="rsPaxLista"></div>
       </div>
-      <div class="campo"><label>Programa</label><select id="rsProg"><option value="">na pagante</option>${PROG_MILHAS.concat(r.prog && !PROG_MILHAS.includes(r.prog) && PROGRAMAS[r.prog] ? [r.prog] : []).map(p => `<option value="${p}"${p === r.prog ? ' selected' : ''}>${esc(prog(p).n)}</option>`).join('')}</select>
+      <div class="campo"><label>Programa</label><select id="rsProg"><option value="">na pagante</option>${PROG_MILHAS.concat(r.prog && !PROG_MILHAS.includes(r.prog) && PROGRAMAS[r.prog] ? [r.prog] : []).map(p => `<option value="${p}"${p === r.prog ? ' selected' : ''}>${esc(prog(p).n)}</option>`).join('')}</select></div>
+      <!-- 05/12/2026, pedido do Jadiel ("ficou muito desalinhado"): o canal ficava embaixo do Programa e
+           empurrava a linha; agora é um campo da mesma linha, que só aparece quando o programa tem canais -->
+      <div class="campo" id="rsBoxCanal"${canaisDe(r.prog) ? '' : ' hidden'}><label for="rsCanal">Saiu por</label>
         <select id="rsCanal" class="rs-canal" data-ordem="natural" aria-label="Por onde as milhas saíram"${canaisDe(r.prog) ? '' : ' hidden'}>${
           (canaisDe(r.prog) || []).map(c => `<option value="${c.id}"${c.id === (r.canal || canalPadrao(r.prog)) ? ' selected' : ''}>${c.n}</option>`).join('')}</select></div>
       <div class="campo"><label>Milhas usadas</label><input type="text" inputmode="numeric" data-milhar id="rsMilhas" value="${qtdTxt(r.milhas)}"></div>
       <div class="campo"><label>Taxas (R$)</label><input type="text" inputmode="decimal" data-moeda id="rsTaxas" value="${moedaTxt(r.taxas)}"></div>
-      <div class="campo"><label>Cartão (pagamento/taxas)</label><select id="rsCartao"><option value="">não informado</option>${
+      <div class="campo"><label>Cartão das taxas</label><select id="rsCartao"><option value="">não informado</option>${
         (DB.cartoes || []).map(c => `<option value="${c.id}"${c.id === r.cartaoId ? ' selected' : ''}>${esc(nomeCartao(c.id))}</option>`).join('')}</select></div>
       <!-- Taxa de emissão costuma ir parcelada, e a fatura precisa saber em quantas
            vezes para distribuir o valor pelos meses certos. Campo sempre à vista:
@@ -37511,7 +37514,7 @@ function editarReserva(id, rascunho){
   /* Azul: Fidelidade, Pelo Mundo ou Viagens. Só aparece quando o programa é Azul. */
   $('#rsProg').addEventListener('change', () => {
     const cn = $('#rsCanal'); if (!cn) return;
-    const cs = canaisDe($('#rsProg').value); cn.hidden = !cs;
+    const cs = canaisDe($('#rsProg').value); cn.hidden = !cs; if ($('#rsBoxCanal')) $('#rsBoxCanal').hidden = !cs;
     /* troca de programa: a porta escolhida continua, se o novo programa também a tiver */
     if (cs && cn.dataset.prog !== $('#rsProg').value){ const antes = cn.value; cn.innerHTML = cs.map(c => `<option value="${c.id}">${c.n}</option>`).join(''); if (cs.some(c => c.id === antes)) cn.value = antes; }
     cn.dataset.prog = $('#rsProg').value;
@@ -50095,10 +50098,10 @@ async function cqDiagnosticoGit(repo, status){
   try { const u = await fetch('https://api.github.com/user', {headers:nuvemCabecalho()}); if (u.ok){ login = (await u.json()).login || ''; } const sc = u.headers.get('x-oauth-scopes'); if (sc != null) escopos = sc.split(',').map(x => x.trim()).filter(Boolean); } catch(_){}
   if (status === 401) return {resumo:'a chave da Nuvem não foi aceita pelo GitHub: ela venceu ou foi apagada.', passos:[
     'Entre no GitHub com a conta ' + dono + '.', 'Crie uma chave nova (botão abaixo), com acesso ao repositório ' + nome + ' e Contents em Read and write.',
-    'Cole a chave nova em Ajustes → Nuvem, no lugar da antiga.'], link:'https://github.com/settings/personal-access-tokens/new', linkTxt:'Criar chave nova no GitHub'};
+    'Cole a chave nova em Ajustes → Dados → Sincronizar entre aparelhos, no lugar da antiga.'], link:'https://github.com/settings/personal-access-tokens/new', linkTxt:'Criar chave nova no GitHub'};
   if (login && login.toLowerCase() !== dono.toLowerCase()) return {resumo:`a chave é da conta ${login}, mas as páginas ficam na conta ${dono}. Uma conta não grava no repositório da outra.`, passos:[
     'Saia do GitHub e entre com a conta ' + dono + ' (a dona do repositório ' + nome + ').', 'Crie a chave por essa conta (botão abaixo): em "Resource owner" deixe ' + dono + ', em "Repository access" inclua ' + nome + ' e em "Permissions" deixe Contents em Read and write.',
-    'Cole a chave nova em Ajustes → Nuvem.'], link:'https://github.com/settings/personal-access-tokens/new', linkTxt:'Criar chave no GitHub'};
+    'Cole a chave nova em Ajustes → Dados → Sincronizar entre aparelhos.'], link:'https://github.com/settings/personal-access-tokens/new', linkTxt:'Criar chave no GitHub'};
   if (classica || (escopos && escopos.length)) return {resumo:`a chave (do tipo clássico) não tem permissão para gravar em ${repo}.`, passos:[
     'Abra a lista de chaves clássicas no GitHub (botão abaixo) e clique na chave que a Torre usa.', 'Marque a caixa "repo" (a primeira da lista).',
     'Desça até o fim e clique em "Update token". A chave continua a mesma: não precisa colar de novo.', 'Volte aqui e clique em "Publicar e gerar o link".'], link:'https://github.com/settings/tokens', linkTxt:'Abrir as chaves clássicas'};
@@ -50487,7 +50490,7 @@ function cqRenderP3(){
       ${pode ? `<button type="button" class="bt primario cq-publicar" data-cq="publicar"><svg><use href="#i-subir"/></svg>Publicar e gerar o link</button>
         <p class="fraco cq-pub-nota">Sobe a página e a imagem da prévia direto em <b>${esc(repo)}</b>, com a chave da Nuvem. Em 1 ou 2 minutos o link abre para o cliente, e a Torre avisa quando estiver no ar.</p>`
       : `<div class="nota ouro"><svg><use href="#i-info"/></svg><div class="pilha compacta"><div><b>Para publicar sozinha, a Torre usa a chave da Nuvem.</b> Ela ainda não está preenchida neste aparelho.</div>
-          <div>Em <b>Ajustes → Nuvem</b>, informe a chave. Ela precisa ter acesso também ao repositório <b>${esc(repo || 'das páginas')}</b>, com Contents em Read and write.</div></div></div>`}
+          <div>Em <b>Ajustes → Dados → Sincronizar entre aparelhos</b>, informe a chave. Ela precisa ter acesso também ao repositório <b>${esc(repo || 'das páginas')}</b>, com Contents em Read and write.</div></div></div>`}
       <div class="cq-manual"><span class="fraco">Ou do jeito antigo:</span>
         <button type="button" class="bt p fantasma" data-cq="baixar"><svg><use href="#i-baixar"/></svg>Baixar e subir à mão</button>
         ${reg && reg.url ? `<button type="button" class="bt p fantasma" data-cq="ja-enviei"><svg><use href="#i-ok"/></svg>Já subi e enviei ao cliente</button>` : ''}</div>
@@ -56049,7 +56052,9 @@ function exControles(){
 .sim-tab .pg{ display:flex; align-items:center; gap:8px; }
 .sim-rolar{ overflow-x:auto; }
 @media (max-width:700px){ .sim-grade{ grid-template-columns:minmax(0, 1fr); } .sim-top{ grid-template-columns:auto minmax(0, 1fr); } .sim-top b.n{ grid-column:1 / -1; } }
-.rs-canal{ margin-top:6px; }
+.rs-canal{ margin-top:0; }
+/* 05/12/2026: na emissão, cada rótulo numa linha só, para os campos da mesma linha ficarem na mesma altura */
+.rs-grade > .campo > label{ white-space:nowrap; }
 .rs-canal[hidden]{ display:none !important; }
 /* Azul: três portas para o mesmo saldo */
 .pv-canais{ display:grid; grid-template-columns:repeat(var(--n, 3), minmax(0, 1fr)); gap:3px; padding:3px; border:1px solid var(--fio); border-radius:12px; background:var(--sup-0, transparent); margin-top:-4px; }
