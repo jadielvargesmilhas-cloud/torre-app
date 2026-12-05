@@ -42058,10 +42058,100 @@ function cartoesDeVoo(textos){
   return v;
 }
 
+/* ── IDA E VOLTA EM TELAS SEPARADAS (05/12/2026) ────────────────────────────────
+   Pedido do Jadiel: "vai e volta para o mesmo lugar, como se fosse um voo só; são
+   2 voos, tem a ida e tem a volta, tem que ter a separação". MEDIDO com os prints
+   da Smiles (IOS ⇄ NVT, bilhete EXTRZQ): cada direção vem num cartão próprio
+   ("IOS 14:10 NVT 23:15", "1 parada 09h05min", "30.500 milhas por viajante") e as
+   datas vêm no resumo do bilhete ("02/04/27 14:10 ... 14/04/27 07:50"). O leitor
+   antigo juntava tudo numa viagem só, com a data da ida nos dois trechos, e a tela
+   mostrava "NVT → NVT". Aqui cada cartão vira uma viagem, com a data achada pelo
+   horário de saída; quem não tem data própria não entra (nada de supor). */
+function viagensComDatas(textos){
+  const iso = (dd, mm, aa) => `${aa.length === 2 ? '20' + aa : aa}-${mm}-${dd}`;
+  const carimbos = [];
+  textos.forEach(t => { for (const m of String(t).matchAll(/\b(\d{2})\/(\d{2})\/(\d{4}|\d{2})[ \t]+(\d{1,2}:\d{2})\b/g)) carimbos.push({data:iso(m[1], m[2], m[3]), hora:m[4].padStart(5, '0')}); });
+  if (!carimbos.length) return [];
+  const viagens = [];
+  textos.forEach(t => {
+    const T = String(t), daqui = [];
+    T.split('\n').forEach(l => {
+      for (const m of l.matchAll(/\b([A-Z]{3})[ \t]*[,.]?[ \t]*(\d{1,2}:\d{2})\b[^\n\d]{0,15}?([A-Z]{3})[ \t]*(\d{1,2}:\d{2})\b/g)){
+        if (!AEROPORTOS[m[1]] || !AEROPORTOS[m[3]] || m[1] === m[3]) continue;
+        daqui.push({de:m[1], para:m[3], sai:m[2].padStart(5, '0'), chega:m[4].padStart(5, '0')});
+      }
+    });
+    /* o que mais o cartão diz só vale quando ele mostra UMA viagem */
+    const extra = {};
+    if (daqui.length === 1){
+      const pe = T.match(/\b(\d)\s+paradas?\b/i); if (pe) extra.paradas = +pe[1]; else if (/sem escalas|\bdireto\b/i.test(T)) extra.paradas = 0;
+      const du = T.match(/\b([0-9Oo]?\d)h(\d{2})\s*min\b/i); if (du) extra.duracao = `${du[1].replace(/[Oo]/g, '0').padStart(2, '0')}h ${du[2]}m`;
+      const mi = T.match(/\b(\d{1,3}(?:\.\d{3})+)\s+milhas\s+por\s+viajante/i) || T.match(/(?<!total[^\n]{0,30})\b(\d{1,3}(?:\.\d{3})+)\s+milhas\b/i);
+      if (mi) extra.milhas = Number(mi[1].replace(/\./g, ''));
+      if (/\becon[oô]mica\b/i.test(T)) extra.cabine = 'Econômica'; else if (/\bexecutiva\b/i.test(T)) extra.cabine = 'Executiva';
+    }
+    daqui.forEach(v => {
+      const ja = viagens.find(x => x.de === v.de && x.para === v.para && x.sai === v.sai && x.chega === v.chega);
+      if (ja){ Object.keys(extra).forEach(k => { if (ja[k] == null) ja[k] = extra[k]; }); }
+      else viagens.push(Object.assign(v, extra));
+    });
+  });
+  /* bilhete em PDF (Smiles), lido em duas colunas: a linha "IOS NVT" abre cada
+     direção, e logo abaixo vêm as duas marcas "02/04/27 14:10" (fora de ordem às
+     vezes), "1 PARADA", a duração "9 h 05", a linha da conexão "IOS CGH NVT" e os
+     números "VOO 1527 VOO 1220" */
+  const doBilhete = [];
+  {
+    textos.forEach(t => {
+      const L = String(t).split('\n'), cab = [];
+      L.forEach((l, k) => { const m = l.match(/^\s*([A-Z]{3})\s+([A-Z]{3})\s*$/); if (m && AEROPORTOS[m[1]] && AEROPORTOS[m[2]] && m[1] !== m[2]) cab.push({k, de:m[1], para:m[2]}); });
+      if (cab.length < 2) return;
+      cab.forEach((c, i) => {
+        const bloco = L.slice(c.k + 1, i + 1 < cab.length ? cab[i + 1].k : L.length).join('\n');
+        const st = [...bloco.matchAll(/\b(\d{2})\/(\d{2})\/(\d{4}|\d{2})[ \t]+(\d{1,2}:\d{2})\b/g)].map(m => ({data:iso(m[1], m[2], m[3]), hora:m[4].padStart(5, '0')}))
+          .sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+        if (st.length !== 2) return;
+        const pe = bloco.match(/\b(\d)\s+paradas?\b/i), du = bloco.match(/^\s*(\d{1,2})\s*h\s*(\d{2})\s*$/m);
+        const cx = bloco.split('\n').map(l => l.trim().split(/\s+/)).find(w => w.length >= 3 && w.every(x => AEROPORTOS[x]) && w[0] === c.de && w[w.length - 1] === c.para);
+        doBilhete.push({de:c.de, para:c.para, sai:st[0].hora, chega:st[1].hora, paradas: pe ? +pe[1] : (/\bdireto\b/i.test(bloco) ? 0 : undefined),
+          duracao: du ? `${du[1].padStart(2, '0')}h ${du[2]}m` : undefined, via: cx ? cx.slice(1, -1) : [], voos:[...bloco.matchAll(/\bVOO\s+(\d{3,4})\b/gi)].map(m => m[1]),
+          cabine: /\becon[oô]mica\b/i.test(bloco) ? 'Econômica' : /\bexecutiva\b/i.test(bloco) ? 'Executiva' : undefined});
+      });
+    });
+  }
+  /* os dois jeitos juntos: com os cartões, o bilhete acrescenta a conexão e os números dos voos */
+  if (viagens.length >= 2) viagens.forEach(v => { const b = doBilhete.find(x => x.de === v.de && x.para === v.para && x.sai === v.sai);
+    if (b){ if ((b.voos || []).length) v.voos = b.voos; if ((b.via || []).length) v.via = b.via; if (v.paradas == null) v.paradas = b.paradas; if (!v.duracao) v.duracao = b.duracao; } });
+  else { viagens.length = 0; doBilhete.forEach(x => viagens.push(x)); }
+  if (viagens.length < 2) return [];
+  for (const v of viagens){
+    /* a data é a do carimbo com o mesmo horário de saída, e precisa ser uma só */
+    const ds = [...new Set(carimbos.filter(c => c.hora === v.sai).map(c => c.data))];
+    if (ds.length !== 1) return [];
+    v.data = ds[0];
+    const cs = carimbos.filter(c => c.hora === v.chega && c.data >= v.data).map(c => c.data).sort();
+    v.cData = cs[0] || (v.chega < v.sai ? somaDiasISO(v.data, 1) : v.data);
+  }
+  viagens.sort((a, b) => (a.data + a.sai).localeCompare(b.data + b.sai));
+  /* a primeira é a ida; a que sai de onde a ida chegou e volta ao começo é a volta */
+  viagens[0].sentido = 'IDA';
+  for (let i = 1; i < viagens.length; i++) viagens[i].sentido = viagens[i].de === viagens[0].para && viagens[i].para === viagens[0].de ? 'VOLTA' : 'IDA';
+  /* só ida e volta de verdade passam por aqui: dois trechos de uma ida com conexão
+     (GRU → LIS e LIS → OPO) continuam na leitura de sempre, como uma viagem só */
+  return viagens.some(v => v.sentido === 'VOLTA') ? viagens : [];
+}
 function segmentosDoTexto(textos, ref){
   /* a mesma normalização da interpretação: sem ela, "10h55" não era horário aqui */
   textos = (textos || []).map(normalizarLeitura);
   const d = interpretarTextosPrints(textos, ref);
+  {
+    const vg = viagensComDatas(textos);
+    if (vg.length){
+      const cia2 = Object.keys(PREFIXO_CIA).find(k => PREFIXO_CIA[k][0] === d.cia) || 'XX';
+      const linhas = vg.map(x => `${cia2}0000 ${x.data} ${x.de} ${x.para} ${x.sai.replace(':', '')} ${x.chega.replace(':', '')}${x.cData > x.data ? '+1' : ''}`);
+      return {linhas, d, horas:vg.flatMap(x => [x.sai, x.chega]), viagens:vg};
+    }
+  }
   const tab = voosDaTabela(textos);
   if (tab.length && tab.every(x => x.de && x.para && x.dataS && x.dep && x.arr)){
     const linhas = tab.map(x => `${x.voo.replace(/\s/g, '')} ${x.dataS} ${x.de} ${x.para} ${x.dep.replace(':', '')} ${x.arr.replace(':', '')}${x.dataC && x.dataC > x.dataS ? '+1' : ''}`);
@@ -49673,6 +49763,17 @@ function cqDoChrome(txt){
 
 function cqDoLeitor(seg){
   const d = seg.d || {};
+  if ((seg.viagens || []).length){
+    const pg0 = d.pagamento || {}, mi0 = d.milhas || {};
+    const prog0 = mi0.programa || pg0.programa || d.programa || '';
+    const achados = seg.viagens.map(v => ({id:uid(), fonte:'leitor', sentido:v.sentido, prog:prog0, milhas:v.milhas || 0, taxas:null,
+      trechos:[{de:v.de, para:v.para, cia:d.cia || '', numero:'', data:v.data, sai:v.sai, chega:v.chega, cData:v.cData}],
+      paradas: v.paradas == null ? '' : v.paradas ? `${v.paradas} ${v.paradas === 1 ? 'parada' : 'paradas'}${(v.via || []).length ? ' (' + v.via.join(', ') + ')' : ''}` : 'direto',
+      duracao:v.duracao || '', cabine:v.cabine || '', porViagem:true, marcado:true,
+      avisoVoos: (v.voos || []).length ? `Voo${v.voos.length > 1 ? 's' : ''} ${v.voos.join(' e ')}${(v.via || []).length ? ', conexão em ' + v.via.join(', ') : ''}: confira na montagem.` : '',
+      aviso: ''})).map(a => Object.assign(a, {aviso:[a.milhas ? '' : 'As milhas não aparecem no print: informe na montagem.', a.avisoVoos].filter(Boolean).join(' ')}));
+    return {achados, pagante:[], avisos:(d.avisos || []).filter(a => !/Leitura feita/.test(a)), pax: d.passageiros || (d.nomesPax || []).length || 0, nomes:d.nomesPax || []};
+  }
   let legs = (seg.linhas || []).map(l => {
     const m = String(l).match(/^([A-Z][A-Z0-9]|[0-9][A-Z])0*(\d{1,4})\s+(\d{4}-\d{2}-\d{2})\s+([A-Z]{3})\s+([A-Z]{3})\s+(\d{4})\s+(\d{4})/);
     if (!m) return null;
@@ -57349,16 +57450,16 @@ function cqEnriquecer(r, F){
     /* a taxa não é preço de passagem paga: o leitor às vezes a tomava como pagante */
     r.pagante = r.pagante.filter(p => Math.abs(Number(p.preco) - F.taxa) > 0.01);
   }
-  if (F.paradas) a.paradas = F.paradas;
-  if (F.duracao) a.duracao = F.duracao;
-  if (F.cabine) a.cabine = F.cabine;
+  if (F.paradas && !(a.porViagem && a.paradas)) a.paradas = F.paradas;
+  if (F.duracao && !(a.porViagem && a.duracao)) a.duracao = F.duracao;
+  if (F.cabine && !(a.porViagem && a.cabine)) a.cabine = F.cabine;
   if (F.totalTodos && (F.pax || r.pax) > 1) a.totalPax = F.pax || r.pax;
   if (F.pax && !r.pax) r.pax = F.pax;
   if (F.cabine) r.cabine = CQ_CAB_COD[F.cabine];
   const falta = [];
   if (!a.milhas) falta.push('as milhas');
   if (a.taxasMoeda && a.taxas == null) falta.push(`converter as taxas de ${a.taxasMoeda} para reais`);
-  a.aviso = falta.length ? `Falta ${falta.join(' e ')}: toque no lápis.` : '';
+  a.aviso = [falta.length ? `Falta ${falta.join(' e ')}: toque no lápis.` : '', a.porViagem ? a.avisoVoos || '' : ''].filter(Boolean).join(' ');
   return r;
 }
 
@@ -57391,7 +57492,7 @@ async function cqLerBandeja(modo){
       cqLeitura = Object.assign(cqLeitura, {fase:'nada', msg:'Não consegui tirar os voos destes prints sozinho.'});
     } else {
       cqLeitura = Object.assign(cqLeitura, {fase:'ok', contrib,
-        msg: modo !== 'separado' && itens.length > 1 ? `${itens.length} prints lidos e juntos num voo só: ${resumoVoo}.` : voos === 1 ? 'Voo lido no seu navegador.' : `${voos} voos lidos no seu navegador.`, avisos:[]});
+        msg: modo !== 'separado' && itens.length > 1 ? (vemEst && (vemEst.achados || []).some(a => a.sentido === 'VOLTA' && a.porViagem) ? `${itens.length} prints lidos: ida e volta separadas.` : `${itens.length} prints lidos e juntos num voo só: ${resumoVoo}.`) : voos === 1 ? 'Voo lido no seu navegador.' : `${voos} voos lidos no seu navegador.`, avisos:[]});
       cqBandeja = [];
     }
   } catch (err){
