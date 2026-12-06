@@ -62347,6 +62347,17 @@ svg[data-ic="prata"]{ stroke:url(#gIcPrata) !important; --ic:#8E9AB0; }
 .eq-passo + .eq-passo::before{ content:''; width:26px; height:1px; background:var(--fio); margin-right:2px; }
 .eq-tit{ font-size:calc(12px * var(--esc)); font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--grafite); margin:18px 0 10px; }
 .eq-tit:first-child{ margin-top:0; }
+.gcc{ border:1px dashed color-mix(in oklab,var(--anil-claro) 45%,transparent); border-radius:14px; margin:0 0 16px; background:color-mix(in oklab,var(--anil-claro) 5%,transparent); }
+.gcc summary{ display:flex; align-items:center; gap:9px; padding:11px 14px; cursor:pointer; list-style:none; flex-wrap:wrap; }
+.gcc summary::-webkit-details-marker{ display:none; }
+.gcc summary svg{ width:16px; height:16px; fill:none; stroke:var(--anil-claro); stroke-width:1.8; }
+.gcc summary b{ color:var(--anil-claro); }
+.gcc summary span{ color:var(--grafite); font-size:calc(13px * var(--esc)); }
+.gcc-corpo{ padding:0 14px 14px; }
+.gcc-corpo textarea{ width:100%; resize:vertical; font:inherit; }
+.gcc-bts{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+@keyframes gccFlash{ 0%{ box-shadow:0 0 0 3px color-mix(in oklab,var(--jade) 55%,transparent); } 100%{ box-shadow:0 0 0 0 transparent; } }
+.gcc-flash{ animation:gccFlash 1.6s ease-out; }
 .eq-campos{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px 12px; }
 .eq-perfis{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:8px; }
 .eq-pf{ all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; gap:6px; padding:12px; border-radius:14px; border:1px solid var(--fio); background:var(--sup-1);
@@ -82343,6 +82354,56 @@ function gcDesenharLista(d, semAnimar){
 }
 
 /* ── a ficha do cliente ─────────────────────────────────────────────────────── */
+/* "Preencher colando" (06/12/2026): o texto colado (resposta do cliente, conversa
+   do WhatsApp, anotação) vira os campos da ficha. Só preenche o que achou; nada é
+   salvo até clicar em Salvar. */
+function gcColarLer(txt){
+  const r = {}, t = String(txt || '').replace(/\r/g, '');
+  const norm = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const MESES = ['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  const cab = v => { const n = norm(v); return /primeira|first/.test(n) ? 'Primeira classe' : /premium/.test(n) ? 'Premium Economy' : /execut|business/.test(n) ? 'Executiva' : /econom/.test(n) ? 'Econômica' : ''; };
+  const mes = v => { const n = norm(v); let m = 0, a = 0;
+    const i = MESES.findIndex(x => n.includes(x)); if (i >= 0) m = i + 1;
+    const ab = n.match(/\b(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b/); if (!m && ab) m = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'].indexOf(ab[1]) + 1;
+    const num = n.match(/\b(\d{1,2})\s*[\/\-.]\s*(20\d{2}|\d{2})\b/); if (!m && num && +num[1] >= 1 && +num[1] <= 12){ m = +num[1]; a = +num[2] < 100 ? 2000 + +num[2] : +num[2]; }
+    const y = n.match(/\b(20\d{2})\b/); if (y) a = +y[1];
+    if (!m) return '';
+    if (!a){ const h = new Date(); a = h.getFullYear() + (m < h.getMonth() + 1 ? 1 : 0); }
+    return a + '-' + String(m).padStart(2, '0'); };
+  t.split('\n').forEach(l => {
+    const k = l.match(/^\s*[-*•]?\s*([^:=]{2,80}?)\s*[:=]\s*(.+?)\s*$/); if (!k) return;
+    const c = norm(k[1]), v = k[2].trim(); if (!v) return;
+    if (/^nome/.test(c)) r.nome = v;
+    else if (/whats|zap|celular|telefone|fone/.test(c)) r.zap = v;
+    else if (/e-?mail/.test(c)) r.email = v;
+    else if (/destino|para onde|viagem para/.test(c)) r.destino = v;
+    else if (/cabine|classe/.test(c)) r.cabine = cab(v);
+    else if (/mes|quando|data|periodo|epoca/.test(c)) r.mes = mes(v);
+    else if (/pessoa|passageiro|quantos|quantas|pax/.test(c)){ const n = parseInt(v, 10); if (n > 0) r.pax = n; }
+  });
+  /* sem rótulo: procura no texto todo */
+  if (!r.email){ const m = t.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); if (m) r.email = m[0]; }
+  if (!r.zap){ const m = t.match(/(\+?55\s*)?\(?\b\d{2}\)?\s*9\s*\d{4}[\s.-]?\d{4}\b/); if (m) r.zap = m[0].trim(); }
+  if (!r.cabine){ const c = cab(t.replace(/[\w.+-]+@\S+/g, '')); if (c) r.cabine = c; }
+  if (!r.pax){ const m = norm(t).match(/\b(\d{1,2})\s*(pessoas|passageiros|adultos|pax)\b/); if (m && +m[1] > 0) r.pax = +m[1]; }
+  if (!r.mes){ const m = mes(t.replace(/[\w.+-]+@\S+/g, '').replace(/\(?\d{2}\)?\s*9\s*\d{4}[\s.-]?\d{4}/g, '')); if (m && MESES.some(x => norm(t).includes(x))) r.mes = m; }
+  if (!r.destino){ const m = t.match(/\b(?:ir|viajar|viagem|passagens?|voo)\s+(?:pra|para|a|até)\s+([A-ZÀ-Ú][\wÀ-ú]+(?:\s+(?:de|do|da)?\s*[A-ZÀ-Ú][\wÀ-ú]+)*)/); if (m) r.destino = m[1].trim(); }
+  if (r.email) r.email = r.email.toLowerCase();
+  return r;
+}
+function gcColarPreencher(d){
+  const tx = d.querySelector('#gcColarTx'), r = gcColarLer(tx.value);
+  const feitos = [];
+  const pon = (sel, v, nome) => { const el = d.querySelector(sel); if (!el || v == null || v === '') return; el.value = v; el.classList.remove('gcc-flash'); void el.offsetWidth; el.classList.add('gcc-flash'); feitos.push(nome); };
+  pon('#gcNome', r.nome, 'nome'); pon('#gcZap', r.zap, 'WhatsApp'); pon('#gcEmail', r.email, 'e-mail');
+  pon('#gcDestino', r.destino, 'destino'); pon('#gcCabine', r.cabine, 'cabine'); pon('#gcPax', r.pax, 'pessoas');
+  if (r.mes){ const [a, m] = r.mes.split('-'), sa = d.querySelector('#gcMesA');
+    if (sa && ![...sa.options].some(o => o.value === a || o.textContent === a)){ const o = document.createElement('option'); o.textContent = a; sa.appendChild(o); }
+    pon('#gcMesM', m, 'mês'); pon('#gcMesA', a, null); feitos.pop(); }
+  if (!feitos.length){ avisar('Não achei nenhum dado no texto. Use o formato "Destino: Nova York", um por linha.', 'alerta', 6000); return; }
+  avisar('Preenchi: ' + feitos.join(', ') + '. Confira e clique em Salvar.', 'ok', 5000);
+  d.querySelector('#gcColar').open = false;
+}
 function gcEditar(id){
   const d = document.getElementById('dlgGestao'); if (!d) return;
   const orig = id ? gcDB().find(c => c.id === id) : null;
@@ -82353,6 +82414,10 @@ function gcEditar(id){
   const o = e.objetivo, rg = e.regras;
   d.innerHTML = `<div class="dr-painel">${gcCab(orig ? 'Ficha do cliente' : 'Novo cliente', orig ? esc(orig.nome) : 'Quem é, o que quer, as regras da gestão e onde estão os acessos.')}
     <div class="dr-corpo"><div class="eq-vista">
+      <details class="gcc" id="gcColar"><summary><svg><use href="#i-copiar"/></svg><b>Preencher colando</b><span>cole a resposta do cliente e a Torre distribui nos campos</span></summary>
+        <div class="gcc-corpo"><textarea id="gcColarTx" rows="7" placeholder="Cole aqui. Exemplo:&#10;Nome: Alexandre Vendrami&#10;WhatsApp: (11) 9 8888-7777&#10;E-mail: alexandre@email.com&#10;Destino: Nova York (ida e volta)&#10;Cabine: Executiva&#10;Mês da viagem: janeiro de 2027&#10;Quantas pessoas: 4"></textarea>
+          <div class="gcc-bts"><button type="button" class="bt primario p" id="gcColarOk"><svg><use href="#i-ok"/></svg>Preencher a ficha</button>
+          <button type="button" class="bt fantasma p" id="gcColarModelo"><svg><use href="#i-copiar"/></svg>Copiar perguntas para o cliente</button></div></div></details>
       <div class="eq-tit">1 · Quem é</div>
       <div class="eq-campos">
         <div class="campo"><label>Nome completo</label><input type="text" id="gcNome" value="${esc(e.nome)}" placeholder="ex.: Carla Menezes Rocha" autocomplete="off"></div>
@@ -82414,6 +82479,12 @@ function gcEditar(id){
   d.querySelectorAll('#gcProgs button').forEach(b => b.onclick = () => { b.classList.toggle('on'); });
   const at = d.querySelector('#gcAtivo');
   if (at) at.querySelectorAll('button').forEach(b => b.onclick = () => { e.ativo = b.dataset.at === '1'; at.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+  d.querySelector('#gcColarOk').onclick = () => gcColarPreencher(d);
+  d.querySelector('#gcColarModelo').onclick = () => {
+    const pn = String(d.querySelector('#gcNome').value || '').trim().split(/\s+/)[0];
+    const t = `Olá${pn ? ', ' + pn.charAt(0).toUpperCase() + pn.slice(1).toLowerCase() : ''}! Para montar a sua gestão de milhas, me responda copiando e completando:\n\nNome completo:\nWhatsApp:\nE-mail:\nDestino:\nCabine (Econômica, Premium Economy, Executiva ou Primeira):\nMês da viagem:\nQuantas pessoas:`;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => avisar('Perguntas copiadas. Cole no WhatsApp do cliente.', 'ok'), () => { const ta = d.querySelector('#gcColarTx'); ta.value = t; ta.select(); avisar('Selecionei as perguntas no campo: aperte Ctrl+C.', 'alerta'); });
+  };
   d.querySelector('#gcVoltar').onclick = () => { _gcEd = null; gcDesenharLista(d); };
   d.querySelector('#gcSalvar').onclick = () => gcSalvar(orig);
   setTimeout(() => { const n = d.querySelector('#gcNome'); if (n && !orig) n.focus(); }, 60);
