@@ -50100,10 +50100,10 @@ async function cqDiagnosticoGit(repo, status){
   try { const u = await fetch('https://api.github.com/user', {headers:nuvemCabecalho()}); if (u.ok){ login = (await u.json()).login || ''; } const sc = u.headers.get('x-oauth-scopes'); if (sc != null) escopos = sc.split(',').map(x => x.trim()).filter(Boolean); } catch(_){}
   if (status === 401) return {resumo:'a chave da Nuvem não foi aceita pelo GitHub: ela venceu ou foi apagada.', passos:[
     'Entre no GitHub com a conta ' + dono + '.', 'Crie uma chave nova (botão abaixo), com acesso ao repositório ' + nome + ' e Contents em Read and write.',
-    'Cole a chave nova em Ajustes → Dados → Sincronizar entre aparelhos, no lugar da antiga.'], link:'https://github.com/settings/personal-access-tokens/new', linkTxt:'Criar chave nova no GitHub'};
+    'Cole a chave nova em Ajustes → Dados → Sua conta → Chave de publicação, no lugar da antiga.'], link:'https://github.com/settings/personal-access-tokens/new', linkTxt:'Criar chave nova no GitHub'};
   if (login && login.toLowerCase() !== dono.toLowerCase()) return {resumo:`a chave é da conta ${login}, mas as páginas ficam na conta ${dono}. Uma conta não grava no repositório da outra.`, passos:[
     'Saia do GitHub e entre com a conta ' + dono + ' (a dona do repositório ' + nome + ').', 'Crie a chave por essa conta (botão abaixo): em "Resource owner" deixe ' + dono + ', em "Repository access" inclua ' + nome + ' e em "Permissions" deixe Contents em Read and write.',
-    'Cole a chave nova em Ajustes → Dados → Sincronizar entre aparelhos.'], link:'https://github.com/settings/personal-access-tokens/new', linkTxt:'Criar chave no GitHub'};
+    'Cole a chave nova em Ajustes → Dados → Sua conta → Chave de publicação.'], link:'https://github.com/settings/personal-access-tokens/new', linkTxt:'Criar chave no GitHub'};
   if (classica || (escopos && escopos.length)) return {resumo:`a chave (do tipo clássico) não tem permissão para gravar em ${repo}.`, passos:[
     'Abra a lista de chaves clássicas no GitHub (botão abaixo) e clique na chave que a Torre usa.', 'Marque a caixa "repo" (a primeira da lista).',
     'Desça até o fim e clique em "Update token". A chave continua a mesma: não precisa colar de novo.', 'Volte aqui e clique em "Publicar e gerar o link".'], link:'https://github.com/settings/tokens', linkTxt:'Abrir as chaves clássicas'};
@@ -50493,7 +50493,8 @@ function cqRenderP3(){
       ${pode ? `<button type="button" class="bt primario cq-publicar" data-cq="publicar"><svg><use href="#i-subir"/></svg>Publicar e gerar o link</button>
         <p class="fraco cq-pub-nota">Sobe a página e a imagem da prévia direto em <b>${esc(repo)}</b>, com a chave da Nuvem. Em 1 ou 2 minutos o link abre para o cliente, e a Torre avisa quando estiver no ar.</p>`
       : `<div class="nota ouro"><svg><use href="#i-info"/></svg><div class="pilha compacta"><div><b>Para publicar sozinha, a Torre usa a chave da Nuvem.</b> Ela ainda não está preenchida neste aparelho.</div>
-          <div>Em <b>Ajustes → Dados → Sincronizar entre aparelhos</b>, informe a chave. Ela precisa ter acesso também ao repositório <b>${esc(repo || 'das páginas')}</b>, com Contents em Read and write.</div></div></div>`}
+          <div>Cole a chave do GitHub aqui. Ela fica guardada na sua conta e vale também nos outros aparelhos.</div>
+          <div class="ct-chave-linha"><input type="password" class="ct-chave-in" placeholder="github_pat_..." autocomplete="off"><button type="button" class="bt p ct-chave-bt"><svg><use href="#i-chave"/></svg>Guardar chave</button></div></div></div>`}
       <div class="cq-manual"><span class="fraco">Ou do jeito antigo:</span>
         <button type="button" class="bt p fantasma" data-cq="baixar"><svg><use href="#i-baixar"/></svg>Baixar e subir à mão</button>
         ${reg && reg.url ? `<button type="button" class="bt p fantasma" data-cq="ja-enviei"><svg><use href="#i-ok"/></svg>Já subi e enviei ao cliente</button>` : ''}</div>
@@ -53947,6 +53948,23 @@ async function contaChavePublicacao(forcar){
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(contaChavePublicacao, 6000));
 else setTimeout(contaChavePublicacao, 6000);
 addEventListener('focus', () => { if (!contaChaveFeita) contaChavePublicacao(); });
+async function contaGuardarChave(v){
+  v = String(v || '').trim();
+  if (!/^(github_pat_|gh[pousr]_)\w{20,}/.test(v)){ avisar('Isso não parece uma chave do GitHub. Ela começa com github_pat_.', 'alerta', 5000); return; }
+  nuvemCfg().token = v; nuvemCfg().tokenDaConta = false; bancoGravarTexto(JSON.stringify(DB));
+  try { if ($('#nvToken')) $('#nvToken').value = v; } catch(_){}
+  contaChaveFeita = false;
+  if (typeof contaAtiva === 'function' && contaAtiva()) await contaChavePublicacao(true);
+  try { contaCartao(); } catch(_){}
+  try { if (typeof cqRenderP3 === 'function' && document.querySelector('.cq-pub-bloco')) cqRenderP3(); } catch(_){}
+  avisar(contaChaveFeita ? 'Chave guardada na sua conta. Os outros aparelhos recebem sozinhos.' : 'Chave guardada neste aparelho.', 'ok', 4000);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.ct-chave-bt'); if (!b) return;
+  const i = b.parentElement.querySelector('.ct-chave-in'); if (i) contaGuardarChave(i.value);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('ct-chave-in')) contaGuardarChave(e.target.value); });
+(function(){ const st = document.createElement('style'); st.textContent = '.ct-chave-linha{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.cf-bts.ct-chave-linha{margin-top:0}.ct-chave-in{flex:1 1 220px;min-width:0;max-width:340px}'; document.head.appendChild(st); })();
 function contaDesembrulha(d){ for (let i = 0; i < 3 && typeof d === 'string'; i++) d = JSON.parse(d); return d; }
 async function contaGravar(sha){
   /* vai como texto: o banco do servidor reordenaria os campos de um JSON, e a
@@ -54500,7 +54518,10 @@ function contaCartao(){
       <small>Conectado neste aparelho. Para usar em outro aparelho, é só entrar com este e-mail e a mesma senha.</small></div>
       <div class="cf-bts"><button type="button" class="bt p fantasma" id="ctAgora"><svg><use href="#i-atualizar"/></svg>Sincronizar agora</button>
       <button type="button" class="bt p fantasma" onclick="contaTrocarSenha()"><svg><use href="#i-chave"/></svg>Trocar a senha</button>
-      <button type="button" class="bt p fantasma" onclick="contaSair()"><svg><use href="#i-sair"/></svg>Sair da conta</button></div></div></div>`;
+      <button type="button" class="bt p fantasma" onclick="contaSair()"><svg><use href="#i-sair"/></svg>Sair da conta</button></div></div>
+    <div class="cf-linha"><div><b>Chave de publicação ${String(nuvemCfg().token || '').trim() ? '<span class="etq jade">guardada</span>' : '<span class="etq ouro">falta</span>'}</b>
+      <small>Chave do GitHub que publica as páginas de cotação. Fica na sua conta e vale em todos os aparelhos.</small></div>
+      <div class="cf-bts ct-chave-linha"><input type="password" class="ct-chave-in" placeholder="${String(nuvemCfg().token || '').trim() ? 'Colar uma chave nova' : 'github_pat_...'}" autocomplete="off"><button type="button" class="bt p fantasma ct-chave-bt"><svg><use href="#i-chave"/></svg>Guardar chave</button></div></div></div>`;
   box.querySelector('#ctAgora').onclick = () => nuvemSincronizar(true);
 }
 /* No cartão Segurança, a linha do cofre dá lugar à proteção da conta. */
