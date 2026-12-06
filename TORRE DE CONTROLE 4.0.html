@@ -43922,9 +43922,11 @@ function ligarEventos(){
       c2.ligado = $('#nvLigado').checked;
       c2.repo = $('#nvRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '');
       c2.caminho = $('#nvCaminho').value.trim() || 'torre.json';
+      const tokenAntes = c2.token;
       c2.token = $('#nvToken').value.trim();
       c2.auto = $('#nvAuto').checked;
       salvar();
+      if (c2.token && c2.token !== tokenAntes && typeof contaChavePublicacao === 'function'){ clearTimeout(window.__chaveTimer); window.__chaveTimer = setTimeout(() => contaChavePublicacao(true), 1500); }
       nuvemEstado('parado');
     };
     /* `input` além de `change`: o `change` só dispara quando o campo perde o foco,
@@ -50466,6 +50468,7 @@ function cqRenderP3(){
   }
   const pub = cqPub && reg && cqPub.id === reg.id ? cqPub : null;
   const pode = cqPodePublicar(), repo = cqRepoPaginas();
+  if (!pode && typeof contaChavePublicacao === 'function' && !window.__chaveBuscando){ window.__chaveBuscando = true; contaChavePublicacao().finally(() => { window.__chaveBuscando = false; }); }
   const passos = pub ? `<ol class="cq-pub-passos">${pub.passos.map(p => `<li class="${p.e}"><span class="cq-pp-ic">${p.e === 'ok' ? '<svg><use href="#i-ok"/></svg>' : p.e === 'erro' ? '<svg><use href="#i-x"/></svg>' : p.e === 'aviso' ? '<svg><use href="#i-info"/></svg>' : ''}</span>${esc(p.t)}</li>`).join('')}</ol>` : '';
   let lado;
   if (pub && pub.fase === 'indo') lado = `<div class="cq-pub-bloco"><div class="olho anil" style="margin:0 0 10px">Publicando</div>${passos}</div>`;
@@ -53909,6 +53912,41 @@ async function contaLer(){
   return {vazio:false, sha:String(r.j[0].versao), dados:contaDesembrulha(d)};
 }
 /* o servidor pode devolver o texto com uma camada de aspas a mais */
+/* ── A CHAVE DE PUBLICAÇÃO ACOMPANHA A CONTA (05/12/2026) ──────────────────────
+   Pedido do Jadiel: "a chave que já está no celular tem que acompanhar a conta toda". A chave do
+   GitHub (a que publica as páginas dos clientes) fica na tabela torre_chaves do servidor da conta,
+   uma linha por pessoa, que só o dono lê e grava. Ela NÃO entra nos dados da conta (que viram cópia
+   de hora em hora), nem no arquivo da Nuvem, nem nas cópias baixadas.
+   · aparelho com chave e conta sem chave (o celular, na 1ª vez): manda a dele;
+   · aparelho sem chave e conta com chave (o computador): recebe e já publica;
+   · chave trocada à mão em Ajustes: a nova vai para a conta, e quem recebeu a chave da conta passa a usar a nova. */
+let contaChaveFeita = false;
+async function contaChavePublicacao(forcar){
+  if (typeof contaAtiva !== 'function' || !contaAtiva()) return false;
+  const id = contaSessao().user.id, aqui = String(nuvemCfg().token || '').trim();
+  try {
+    const r = await contaRest('GET', `/rest/v1/torre_chaves?select=github&user_id=eq.${id}`);
+    if (!r.ok) return false;
+    const la = String((((r.j || [])[0]) || {}).github || '').trim();
+    if (aqui && (forcar ? la !== aqui : !la)){
+      if (forcar) nuvemCfg().tokenDaConta = false;   /* digitada aqui: é deste aparelho */
+      const w = await contaRest('POST', '/rest/v1/torre_chaves?on_conflict=user_id', {user_id:id, github:aqui}, 'resolution=merge-duplicates,return=minimal');
+      contaChaveFeita = w.ok; return false;
+    }
+    /* sem chave aqui, ou com a chave que veio da própria conta e que foi trocada no outro aparelho: vale a da conta */
+    if (la && (!aqui || (nuvemCfg().tokenDaConta && la !== aqui))){
+      nuvemCfg().token = la; nuvemCfg().tokenDaConta = true; bancoGravarTexto(JSON.stringify(DB));
+      contaChaveFeita = true;
+      try { if ($('#nvToken')) $('#nvToken').value = la; } catch(_){}
+      try { if (typeof cqRenderP3 === 'function' && document.querySelector('.cq-pub-bloco')) cqRenderP3(); } catch(_){}
+      return true;
+    }
+    contaChaveFeita = true; return false;
+  } catch(_){ return false; }
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(contaChavePublicacao, 6000));
+else setTimeout(contaChavePublicacao, 6000);
+addEventListener('focus', () => { if (!contaChaveFeita) contaChavePublicacao(); });
 function contaDesembrulha(d){ for (let i = 0; i < 3 && typeof d === 'string'; i++) d = JSON.parse(d); return d; }
 async function contaGravar(sha){
   /* vai como texto: o banco do servidor reordenaria os campos de um JSON, e a
