@@ -87684,7 +87684,8 @@ function provPintar(box, cid, novo){
 .acx .acp-et .acp-obs{ margin-top:10px; }
 .acx .acp-et .acp-obs input{ width:100%; box-sizing:border-box; }
 /* 28/11/2026: trechos da viagem (um por localizador): Todos + GRU → MIA, MCO → LGA... */
-.acx-tre{ display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; margin:4px 0 14px; padding:2px; }
+.acx-tre{ display:flex; flex-wrap:wrap; gap:8px; overflow-x:auto; scrollbar-width:none; margin:4px 0 14px; padding:2px; }
+.acx-tre .acx-quem{ display:block; margin-top:4px; font-weight:500; text-transform:none; letter-spacing:0; white-space:normal; }
 .acx-tre::-webkit-scrollbar{ display:none; }
 .acx-tre button{ all:unset; cursor:pointer; flex:0 0 auto; display:grid; gap:2px; padding:8px 14px 9px; border-radius:14px; border:1px solid var(--linha); background:var(--sup-2); min-width:92px; position:relative; }
 .acx-tre button small{ font-size:calc(10.5px * var(--esc)); font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--grafite); white-space:nowrap; }
@@ -87818,8 +87819,11 @@ function provPintar(box, cid, novo){
         const tipoRot = e => { const t = typeof trechoTipo === 'function' ? trechoTipo(e, vvT.ems) : (e.tipoTrecho || ''); return t === 'ida' ? 'Ida' : t === 'volta' ? 'Volta' : 'Interno'; };
         const atrDe = id => L.some(it => it.emissaoId === id && !geral(it) && acpStatus(it, h) === 'atrasado');
         const bar = document.createElement('div'); bar.className = 'acx-tre'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Trechos');
+        /* 06/12/2026: grupo em reservas separadas no mesmo voo: cada aba mostra quem vai (antes eram 4 abas "Ida · 23/01" iguais) */
+        const chaveAba = x => tipoRot(x) + '|' + (x.dataVoo || '') + '|' + String(x.trecho || '').split(',')[0];
+        const quemAba = x => emsT.filter(y => chaveAba(y) === chaveAba(x)).length > 1 ? String(x.paxNomes || '').split(',').map(n => n.trim().split(/\s+/)[0]).filter(Boolean).join(', ') : '';
         bar.innerHTML = emsT.map(e => { const cs = cod(e.trecho);
-          return `<button type="button" data-t="${esc(e.id)}" aria-pressed="${S[tk] === e.id}" title="${esc(String(e.trecho || '').split(',')[0])}${e.loc ? ' · ' + esc(e.loc) : ''}">${atrDe(e.id) ? '<i class="acx-atr" aria-label="atrasado"></i>' : ''}<small>${tipoRot(e)}${e.dataVoo ? ' · ' + gcDataTxt(e.dataVoo).slice(0, 5) : ''}</small><b>${cs ? `${esc(cs[0])}<i>→</i>${esc(cs[1])}` : esc(String(e.trecho || 'Trecho').split(',')[0])}</b></button>`; }).join('');
+          return `<button type="button" data-t="${esc(e.id)}" aria-pressed="${S[tk] === e.id}" title="${esc(String(e.trecho || '').split(',')[0])}${e.loc ? ' · ' + esc(e.loc) : ''}">${atrDe(e.id) ? '<i class="acx-atr" aria-label="atrasado"></i>' : ''}<small>${tipoRot(e)}${e.dataVoo ? ' · ' + gcDataTxt(e.dataVoo).slice(0, 5) : ''}</small><b>${cs ? `${esc(cs[0])}<i>→</i>${esc(cs[1])}` : esc(String(e.trecho || 'Trecho').split(',')[0])}</b>${quemAba(e) ? `<small class="acx-quem">${esc(quemAba(e))}</small>` : ''}</button>`; }).join('');
         acx.before(bar);
         bar.addEventListener('click', ev => { const b = ev.target.closest('[data-t]'); if (!b) return; S[tk] = S[tk] === b.dataset.t ? 'todos' : b.dataset.t; S.sel = ''; acpPintar(box, cid); });
       }
