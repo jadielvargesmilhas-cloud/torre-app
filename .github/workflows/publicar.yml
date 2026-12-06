@@ -57,6 +57,14 @@ jobs:
           echo "Publicando: $ARQUIVO"
           cp "$ARQUIVO" site/index.html
 
+          # 06/12/2026: cada publicação ganha uma versão (a hora do envio). A Torre
+          # aberta confere só o versao.txt (poucos bytes), e não a página inteira.
+          VERSAO=$(date -u '+%Y-%m-%dT%H:%M:%S')
+          sed -i "0,/<meta name=\"torre-versao\" content=\"[^\"]*\">/s//<meta name=\"torre-versao\" content=\"$VERSAO\">/" site/index.html
+          sed -i "0,/^const BUILD = '[^']*';/s//const BUILD = '$(date -u -d '-3 hours' '+%Y-%m-%d %H:%M')';/" site/index.html
+          printf '%s' "$VERSAO" > site/versao.txt
+          grep -c "content=\"$VERSAO\"" site/index.html || echo "::warning::A Torre não tem a marca de versão."
+
           # Sem isto o GitHub Pages processa a pasta com Jekyll, o que é mais
           # lento e ignora arquivos começados com underline.
           touch site/.nojekyll

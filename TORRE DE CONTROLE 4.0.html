@@ -5,6 +5,7 @@
 <script>/* 28/11/2026: link da Página da Viagem aberto no celular sem a chave do GitHub (#passe=...): a Torre não inicia, só mostra o passe */ if (/[?&]pr=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__PREP = location.search.match(/[?&]pr=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/[?&]av=[A-Za-z0-9]{12,32}/.test(location.search)){ window.__AVAL = location.search.match(/[?&]av=([A-Za-z0-9]{12,32})/)[1]; document.documentElement.classList.add('modo-passe'); } else if (/^#passe=/.test(location.hash)){ window.__PASSE = location.hash.slice(7); document.documentElement.classList.add('modo-passe'); } else { var _pp = location.search.match(/[?&]p=([A-Za-z0-9]{8,16})/), _pk = location.hash.match(/k=([A-Za-z0-9_-]{16,64})/); if (_pp && _pk){ window.__PASSE_P = {id:_pp[1], k:_pk[1]}; document.documentElement.classList.add('modo-passe'); } }</script><style>html.modo-passe body{ visibility:hidden; }</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<script>try { const m = localStorage.getItem('torre-menu-medido'); if (m && /^\d+px$/.test(m)) document.documentElement.style.setProperty('--menu-medido', m); } catch(_){}</script>
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0A0B0E">
@@ -14262,7 +14263,8 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7
    toISOString, a partir das 21h no Brasil (UTC−3) "hoje" já virava amanhã, e
    todo lançamento feito à noite nascia com a data errada. */
 const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const hojeISO = () => isoLocal(new Date());
+let _hojeEm = 0, _hojeV = '';
+const hojeISO = () => { const t = Date.now(); if (t - _hojeEm > 1000){ _hojeEm = t; _hojeV = isoLocal(new Date(t)); } return _hojeV; };
 const somaDias = (n, base) => { const d = base ? new Date(base+'T12:00:00') : new Date(); d.setDate(d.getDate()+n); return isoLocal(d); };
 const somaMeses = (n, base) => { const d = base ? new Date(base+'T12:00:00') : new Date(); d.setMonth(d.getMonth()+n); return isoLocal(d); };
 
@@ -14400,13 +14402,17 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const soma = a => a.reduce((x, y) => x + (Number(y) || 0), 0);
 
-const nBR   = n => (Math.round(Number(n) || 0)).toLocaleString('pt-BR');
-const brl   = n => (Number(n) || 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-const brl2  = n => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+/* 06/12/2026 (leveza): um formatador pronto por formato. toLocaleString com
+   opções monta um formatador novo a cada número, e a Torre formata milhares. */
+const _fmtN0 = new Intl.NumberFormat('pt-BR'), _fmtBRL = new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'}),
+      _fmt2 = new Intl.NumberFormat('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}), _fmt1 = new Intl.NumberFormat('pt-BR', {maximumFractionDigits:1}), _fmtPct = {};
+const nBR   = n => _fmtN0.format(Math.round(Number(n) || 0));
+const brl   = n => _fmtBRL.format(Number(n) || 0);
+const brl2  = n => 'R$ ' + _fmt2.format(Number(n) || 0);
 /* O mesmo número sem o símbolo, para onde a coluna é estreita demais para os dois
    e a moeda já está dita no eixo ou no título. */
-const nBR2  = n => (Number(n) || 0).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
-const pct   = (n, d=0) => (Number(n) || 0).toLocaleString('pt-BR', {minimumFractionDigits:d, maximumFractionDigits:d}) + '%';
+const nBR2  = n => _fmt2.format(Number(n) || 0);
+const pct   = (n, d=0) => (_fmtPct[d] || (_fmtPct[d] = new Intl.NumberFormat('pt-BR', {minimumFractionDigits:d, maximumFractionDigits:d}))).format(Number(n) || 0) + '%';
 const dataBR = iso => { if (!iso) return 'n/d'; const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? 'n/d' : d.toLocaleDateString('pt-BR'); };
 const dataCurta = iso => { if (!iso) return 'n/d'; const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? 'n/d' : d.toLocaleDateString('pt-BR', {day:'2-digit', month:'short'}).replace('.', ''); };
 const MESES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
@@ -40337,8 +40343,10 @@ function ajustarLarguraMenu(){
   });
   sombra.remove();
   const nova = Math.ceil(maior + 2) + 'px';
-  if (document.documentElement.style.getPropertyValue('--menu-medido') !== nova)
+  if (document.documentElement.style.getPropertyValue('--menu-medido') !== nova){
     document.documentElement.style.setProperty('--menu-medido', nova);
+    try { localStorage.setItem('torre-menu-medido', nova); } catch(_){}
+  }
 }
 
 /* ir a uma seção de um módulo, a partir do menu */
@@ -47582,7 +47590,7 @@ const paridadeTxt = par => {
 };
 
 /* Número com casa decimal só quando ela existe: "2,7" e "33", nunca "33,0". */
-const nBRdec = n => Number(n).toLocaleString('pt-BR', {maximumFractionDigits:1});
+const nBRdec = n => _fmt1.format(Number(n));
 
 /* `tom` escolhe a cor dos destaques. A rota que vale sai em azul; as duas
    seguintes, em cinza — elas são referência de comparação, e em azul competiriam
@@ -89815,6 +89823,8 @@ function trechoTipoRota(e, ems){
   const cod = x => (String(x.trecho || '').split(',')[0].match(/\(([A-Z]{3})\)/g) || []).map(y => y.slice(1, 4));
   const A = (window.VEM && window.VEM.AEROPORTOS) || {}, cidade = c => semAcento(String((A[c] || [])[0] || c).toLowerCase());
   const c0 = cod(lista[0]), ce = cod(e);
+  /* 06/12/2026: o mesmo voo do primeiro trecho (outro localizador, outro passageiro) também é ida */
+  if (c0.length && ce.join() === c0.join() && e.dataVoo === lista[0].dataVoo) return 'ida';
   if (c0.length && ce.length) return cidade(ce[ce.length - 1]) === cidade(c0[0]) ? 'volta' : 'interno';
   return lista[lista.length - 1].id === e.id ? 'volta' : 'interno';
 }
@@ -90146,13 +90156,16 @@ function gpvGuardar(cid, chave, dados){
 function gpvAvisoSemChave(){
   avisar('Este aparelho não tem a chave de publicação do GitHub (ela fica só no aparelho onde foi cadastrada, por segurança). Abra a Torre no computador e toque em "Publicar" na Página da Viagem; o link continua o mesmo.', 'alerta', 12000);
 }
-async function gpvPublicar(cid, chave, repintar){
+async function gpvPublicar(cid, chave, repintar, quieto){
+  const avisar = quieto ? () => {} : window.avisar;   /* 06/12/2026: a atualização automática não enche a tela de avisos */
   const c = gcDB().find(x => x.id === cid); if (!c) return;
   const v = acpViagens(c).find(x => x.chave === chave); if (!v) return;
   const falta = gpvFalta(c, v); if (falta.length){ avisar('Falta completar as emissões: ' + falta[0] + (falta.length > 1 ? ` (e mais ${falta.length - 1})` : '') + '.', 'alerta', 8000); return; }
   if (gpvEstado[chave] === 'indo') return;
   let g; try { g = await gpvGerar(c, v); } catch(e){ avisar('Não deu para montar a página: ' + (e.message || e), 'erro', 7000); return; }
-  if (!cqPodePublicar()){
+  const antes = (c.paginasViagem || {})[chave] || {};
+  /* 06/12/2026: o link curto continua curto (ter a chave do GitHub depois não pode trocar o endereço que o cliente já tem) */
+  if (!cqPodePublicar() || antes.modo === 'curto'){
     /* 28/11/2026: a chave do GitHub fica só no aparelho onde foi cadastrada (por segurança, não vai para a conta).
        Sem ela, não adianta baixar um arquivo no celular: a Torre explica e guarda o nome e a chave do link,
        para que o computador publique no MESMO endereço. */
@@ -90164,7 +90177,7 @@ async function gpvPublicar(cid, chave, repintar){
       const r = await contaRest('POST', '/rest/v1/rpc/vem_passe_gravar', {p_id:pid, p_dados:await passeCifrar(payload, pk)});
       if (!r.ok) throw new Error((r.j && (r.j.message || r.j.msg)) || ('servidor ' + r.status));
       const link = passeBase() + '?p=' + pid + '#k=' + pk;
-      gpvGuardar(cid, chave, {link, pid, pk, em:new Date().toISOString(), noAr:true, baixada:false, semChave:false, modo:'curto'});
+      gpvGuardar(cid, chave, {link, pid, pk, em:new Date().toISOString(), noAr:true, baixada:false, semChave:false, modo:'curto', hash:gpvAssin(c, v)});
       avisar('Link da Página da Viagem pronto.<br>Toque em "Enviar no WhatsApp".', 'ok', 6000);
     } catch(e){ avisar('Não deu para montar o link: ' + (e.message || e), 'erro', 7000); }
     repintar(); return;
@@ -90173,7 +90186,7 @@ async function gpvPublicar(cid, chave, repintar){
   try {
     await cqGitPut(cqRepoPaginas(), g.nome + '.html', paraBase64(g.pagina), `Viagem ${hojeISO()}`);   /* sem nome de cliente: o histórico é público */
     try { const img = await vgImagemPrevia(g.V, g.V.legs[0].para.foto || null); await cqGitPut(cqRepoPaginas(), g.nome + '.jpg', await cqBlob64(img), `Viagem ${hojeISO()} (prévia)`); } catch(e){ console.warn('prévia', e); }
-    gpvGuardar(cid, chave, {nome:g.nome, k:g.k, link:g.link, em:new Date().toISOString(), noAr:false, baixada:false});
+    gpvGuardar(cid, chave, {nome:g.nome, k:g.k, link:g.link, em:new Date().toISOString(), noAr:false, baixada:false, hash:gpvAssin(c, v)});
     gpvEstado[chave] = 'esperando'; repintar();
     const marca = JSON.parse(g.pagina.match(/id="dados">(.*?)<\/script>/)[1]).c.slice(0, 40), fim = Date.now() + 4 * 60 * 1000;
     let noAr = false;
@@ -90182,6 +90195,31 @@ async function gpvPublicar(cid, chave, repintar){
     if (noAr) avisar('A Página da Viagem está no ar. Já pode enviar ao cliente.', 'ok', 6000);
   } catch(e){ gpvEstado[chave] = 'erro:' + (e.message || e); repintar(); }
 }
+/* ── Página da Viagem sempre em dia (06/12/2026, pedido do Jadiel) ───────────────
+   O link é criado uma vez e não muda. Quando uma emissão da viagem entra ou muda
+   (um trecho interno comprado depois, um horário, um passageiro), a Torre refaz a
+   página sozinha, no MESMO link, uns segundos depois de gravar. */
+function gpvAssin(c, v){ try { const t = JSON.stringify(gpvDados(c, v)); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); } catch(_){ return ''; } }
+let _gpvAutoT = 0, _gpvAutoIndo = false;
+function gpvAutoAgendar(ms){ clearTimeout(_gpvAutoT); _gpvAutoT = setTimeout(gpvAutoRodar, ms == null ? 15000 : ms); }
+async function gpvAutoRodar(){
+  if (_gpvAutoIndo || window.__EM_PASSE) return; _gpvAutoIndo = true;
+  try {
+    for (const c of gcDB()){
+      const pvs = c.paginasViagem || {};
+      for (const chave of Object.keys(pvs)){
+        const pv = pvs[chave]; if (!pv || !pv.link) continue;
+        if (gpvEstado[chave] === 'indo' || gpvEstado[chave] === 'esperando') continue;
+        const v = acpViagens(c).find(x => x.chave === chave); if (!v || gpvFalta(c, v).length) continue;
+        if (pv.modo !== 'curto' && !cqPodePublicar()) continue;
+        const h = gpvAssin(c, v); if (!h || h === pv.hash) continue;
+        await gpvPublicar(c.id, chave, () => { const b = document.getElementById('acpBox'); if (b) acpPintar(b, c.id); }, true);
+      }
+    }
+  } catch(e){ console.error(e); } finally { _gpvAutoIndo = false; }
+}
+(function(){ const _s = salvar; salvar = function(){ const r = _s.apply(this, arguments); try { gpvAutoAgendar(); } catch(_){} return r; }; })();
+setTimeout(() => gpvAutoAgendar(0), 20000);
 (function(){
   const _p = acpPintar;
   acpPintar = function(box, cid){
@@ -90197,7 +90235,7 @@ async function gpvPublicar(cid, chave, repintar){
       const naoNoAr = pv && !pv.noAr && (pv.baixada || pv.semChave);
       const sub = st === 'indo' ? 'Subindo a página...' : st === 'esperando' ? 'Entrando no ar (leva até 2 minutos)...' : st.startsWith('erro:') ? 'Não subiu: ' + esc(st.slice(5))
         : naoNoAr ? `<span class="gpv-falta">Ainda não está no ar. ${cqPodePublicar() ? 'Toque em "Publicar agora".' : 'Este aparelho não tem a chave de publicação: abra a Torre no computador e toque em "Publicar agora". O link não muda.'}</span>`
-        : pv ? `${pv.noAr ? 'No ar' : 'Enviada ao GitHub'} · feita em ${gcDataTxt(String(pv.em || '').slice(0, 10))}. Só abre com o link completo.`
+        : pv ? `${pv.noAr ? 'No ar' : 'Enviada ao GitHub'} · atualizada em ${gcDataTxt(String(pv.em || '').slice(0, 10))}. Novas emissões desta viagem entram sozinhas, no mesmo link.`
         : falta.length ? `<span class="gpv-falta">Para montar: ${esc(falta[0])}${falta.length > 1 ? ` (e mais ${falta.length - 1})` : ''}.</span>` : `O link para o cliente com os ${v.ems.length} trechos, os localizadores, o check-in e a jornada até a volta.`;
       cab.insertAdjacentHTML('beforeend', `<div class="gpv" data-gpv="${esc(v.chave)}"><div class="gpv-t"><b><svg><use href="#i-bilhete"/></svg>Página da Viagem</b><small>${sub}</small></div>
         <div class="acp-bts">${naoNoAr ? `<button type="button" class="bt p primario" data-gpv-gerar${st === 'indo' || st === 'esperando' ? ' disabled' : ''}><svg><use href="#i-subir"/></svg>Publicar agora</button>` : pv ? `<a class="bt p primario" target="_blank" rel="noopener" href="https://wa.me/${z || ''}?text=${encodeURIComponent(msg)}" data-gpv-zap title="${z ? 'Abre a conversa do cliente com a mensagem pronta' : 'Sem o WhatsApp na ficha: o WhatsApp abre para você escolher o contato'}"><svg><use href="#i-link"/></svg>Enviar no WhatsApp</a>
@@ -91415,25 +91453,33 @@ function espAbrir(){
   const url = () => window.__VERSAO_URL || (location.protocol.startsWith('http') ? location.origin + location.pathname : '');
   let ultima = 0, nova = '';
   const ocupado = () => !!document.querySelector('dialog[open]') || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) || document.documentElement.classList.contains('arrastando');
+  /* 06/12/2026 (leveza): com a Torre à vista, nunca recarrega sozinha (piscava no meio
+     do uso): mostra um aviso discreto com "Atualizar". Escondida, recarrega. */
+  let avisada = false;
   function recarregar(){
     if (!nova) return;
-    if (ocupado() && document.visibilityState === 'visible') return;   /* espera fechar a janela / terminar de digitar */
+    if (document.visibilityState === 'visible'){
+      if (!avisada && !window.__VERSAO_SO_TESTE){ avisada = true;
+        try { avisar('Há uma versão nova da Torre. <button type="button" class="bt p" onclick="location.reload()">Atualizar</button>', 'info', 15000); } catch(_){} }
+      return;
+    }
     window.__torreRecarregou = nova;
     if (window.__VERSAO_SO_TESTE) return;
     location.reload();
   }
+  /* o robô de publicação grava a versão num arquivo de poucos bytes ao lado da Torre */
+  const urlVersao = () => { const u = url(); if (!u) return ''; return u.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + 'versao.txt'; };
   async function conferir(forcar){
-    const u = url(); if (!u || !minha) return;
-    const agora = Date.now(); if (!forcar && agora - ultima < 60000) return; ultima = agora;
+    const u = urlVersao(); if (!u || !minha) return;
+    const agora = Date.now(); if (agora - ultima < (forcar ? 30000 : 60000)) return; ultima = agora;
     try {
-      const r = await fetch(u + (u.includes('?') ? '&' : '?') + 'v=' + agora, {cache:'no-store'}); if (!r.ok) return;
-      const m = (await r.text()).match(/<meta name="torre-versao" content="([^"]+)"/);
-      if (m && m[1] > minha){ nova = m[1]; recarregar(); }
+      const r = await fetch(u + '?v=' + agora, {cache:'no-store'}); if (!r.ok) return;
+      const v = (await r.text()).trim();
+      if (/^\d{4}-\d{2}-\d{2}T[\d:]+$/.test(v) && v > minha){ nova = v; recarregar(); }
     } catch(_){}
   }
   window.torreConferirVersao = conferir;
-  setInterval(() => conferir(false), 2 * 60000);
-  setInterval(recarregar, 15000);
+  setInterval(() => conferir(false), 5 * 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') conferir(true); else recarregar(); });
   window.addEventListener('focus', () => conferir(true));
   setTimeout(() => conferir(true), 8000);
@@ -91495,6 +91541,23 @@ function gicAjustar(){
     const vivos = novos.filter(x => gcDB().some(c => giCreditos(c).includes(x.cr)) || (typeof gfiCredTorre === 'function' && gfiCredTorre().includes(x.cr)));
     if (mudou && !vivos.length) try { salvar(); } catch(_){}
     return vivos;
+  };
+})();
+</script>
+
+<script id="leveza-js">
+/* ══ 06/12/2026 · leveza ══════════════════════════════════════════════════════
+   A lista de avisos é cara (cruza lançamentos, saldos, campanhas e lojas) e era
+   pedida de novo por cada painel e por cada faixa de atenção, na mesma rodada.
+   Ela passa a valer até o fim da rodada atual de JavaScript; a próxima rodada
+   (um clique, uma gravação, a nuvem chegando) calcula de novo. */
+(function(){
+  if (typeof avisos !== 'function') return;
+  const base = avisos; let lista = null;
+  avisos = function(){
+    if (arguments.length) return base.apply(this, arguments);
+    if (!lista){ lista = base.apply(this, arguments); queueMicrotask(() => { lista = null; }); }
+    return lista.slice();
   };
 })();
 </script>
