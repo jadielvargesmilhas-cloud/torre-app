@@ -85234,7 +85234,8 @@ function geDoClienteCriar(c){ if (!Array.isArray(c.emissoes)) c.emissoes = []; r
 function geTotais(c){
   const rs = geDoCliente(c).map(e => geCalc(e, c));
   const s = k => centavos(soma(rs.map(r => r[k])));
-  return {n:rs.length, precoTotal:s('precoTotal'), custo:s('custo'), repasse:s('repasse'), lucroMilha:s('lucroMilha'), lucroTaxa:s('lucroTaxa'), lucro:s('lucro'), recebido:s('recebido'), aReceber:s('aReceber')};
+  return {n:rs.length, precoTotal:s('precoTotal'), custo:s('custo'), repasse:s('repasse'), lucroMilha:s('lucroMilha'), lucroTaxa:s('lucroTaxa'), lucro:s('lucro'), recebido:s('recebido'), aReceber:s('aReceber'),
+    taxaBruta:centavos(soma(rs.map(r => r.taxaBruta != null ? r.taxaBruta : r.lucroTaxa))), credUsado:s('descontoIndicacao')};
 }
 
 /* ── lista de emissões do cliente ───────────────────────────────────────────── */
@@ -85253,8 +85254,10 @@ function geAbrir(cid){
         <div class="ge-stat"><small>Taxas de repasse</small><b>${gcReais(T.repasse)}</b></div>
         <div class="ge-stat"><small>A receber</small><b>${gcReais(T.aReceber)}</b></div>
         <div class="ge-stat"><small>Lucro na milha</small><b>${gcReais(T.lucroMilha)}</b></div>
-        <div class="ge-stat"><small>Lucro na comissão</small><b>${gcReais(T.lucroTaxa)}</b></div>
+        <div class="ge-stat"><small>Lucro na taxa</small><b>${gcReais(T.taxaBruta)}</b></div>
+        <div class="ge-stat"><small>Crédito de indicação usado</small><b>${T.credUsado ? '− ' + gcReais(T.credUsado) : gcReais(0)}</b></div>
         <div class="ge-stat lucro"><small>Lucro total</small><b>${gcReais(T.lucro)}</b></div>
+        ${(() => { const k = c.indicadoPor || c.indicadoPorPessoa ? gicConta(c) : null; return k ? `<div class="ge-stat"><small>Base da indicação (1ª viagem)</small><b>${gcReais(k.base)}</b><small style="text-transform:none;letter-spacing:0;margin-top:4px">${k.valor > 0 ? 'Crédito de quem indicou: ' + gcReais(k.valor) + (k.porMinimo ? ' (mínimo)' : '') : 'Não gera crédito'}${k.pago ? '' : ' · libera quando quitar'}</small></div>` : ''; })()}
         <div class="ge-stat"><small>Recebido</small><b>${gcReais(T.recebido)}</b></div>
       </div>
       <div class="eq-tit">Emissões</div>
@@ -85270,6 +85273,9 @@ function geAbrir(cid){
   d.querySelector('#geNova').onclick = () => geEditar(cid, null);
   d.querySelector('#geRegrasBt').onclick = () => geRegrasAbrir(cid);
   d.querySelectorAll('[data-gi-msg]').forEach(b => b.onclick = () => giMensagem(cid, b.dataset.giMsg));
+  d.querySelectorAll('[data-gi-travar]').forEach(b => b.onclick = () => { const cr = giCreditos(c).find(x => x.id === b.dataset.giTravar); if (!cr) return;
+    cr.travado = !cr.travado; cr.travadoDecidido = true; if (cr.travado) cr.travadoPor = 'Travado em ' + gcDataTxt(hojeISO()) + ': valor prometido ao cliente, não é recalculado.';
+    gicAjustar(); try { salvar(); } catch(_){} geAbrir(cid); avisar(cr.travado ? 'Valor travado: não muda mais com a regra.' : 'Valor destravado: segue a regra (10% da base, mínimo R$ 50).', 'ok'); });
   d.querySelectorAll('.ge-em[data-id]').forEach(li => {
     const eid = li.dataset.id;
     li.querySelector('[data-ge="ed"]').onclick = () => geEditar(cid, eid);
@@ -85702,7 +85708,7 @@ function geRegrasAbrir(cid){
       </div>
       <div class="eq-tit">Programa de indicação</div>
       <div class="eq-campos">
-        <div class="campo"><label>% do lucro da 1ª viagem do indicado</label><input type="text" inputmode="decimal" id="grCredPct" value="${pc(rg.creditoPct)}"></div>
+        <div class="campo"><label>% do lucro na taxa (menos crédito usado) da 1ª viagem do indicado</label><input type="text" inputmode="decimal" id="grCredPct" value="${pc(rg.creditoPct)}"></div>
         <div class="campo"><label>Crédito mínimo</label><input type="text" inputmode="decimal" data-moeda id="grCredMin" value="${moedaTxt(rg.creditoMin)}"></div>
         <div class="campo"><label>Validade do crédito (meses)</label><input type="text" inputmode="numeric" id="grCredMeses" value="${rg.creditoMeses}"></div>
       </div>
@@ -85873,14 +85879,17 @@ function giSecaoHTML(c){
       const st = giStatus(cr), s = ST[st], saldo = giSaldo(cr);
       const dias = Math.round((new Date(cr.validoAte + 'T12:00:00') - new Date(hojeISO() + 'T12:00:00')) / 864e5);
       return `<div class="gi-l"><div><b>${gcReais(cr.valor)}</b> <span class="ge-chip ${s[1]}">${s[0]}${st === 'disponivel' && saldo < geN(cr.valor) ? ' · resta ' + gcReais(saldo) : ''}</span>${st === 'disponivel' && dias <= 30 ? ` <span class="ge-chip alerta">vence em ${dias} dia${dias === 1 ? '' : 's'}</span>` : ''}
+        ${cr.travado ? ' <span class="ge-chip">Valor travado (prometido)</span>' : ''}
+        ${(() => { const ind = gcDB().find(x => x.id === cr.origemCli), k = ind && gicConta(ind); if (!k) return '';
+          return `<br><small class="gi-conta">${cr.travado ? `Pela regra de 07/12 seria ${gcReais(k.valor)} (${esc(gicContaTxt(k))}). ${esc(cr.travadoPor || 'Prometido ao cliente: não é recalculado.')}` : 'Conta: ' + esc(gicContaTxt(k))}</small>`; })()}
         <br><small>Indicou ${esc(cr.origemNome || 'cliente')} · liberado em ${gcDataTxt(cr.liberadoEm)} · válido até ${gcDataTxt(cr.validoAte)}${(cr.usos || []).length ? ' · usado em ' + cr.usos.map(u => `${gcDataTxt(u.data)} (${gcReais(u.valor)}${u.trecho ? ', ' + esc(u.trecho) : ''})`).join('; ') : ''}</small></div>
-        ${st === 'disponivel' ? `<div class="ge-em-bts"><button type="button" class="bt p fantasma" data-gi-msg="${esc(cr.id)}"><svg><use href="#i-link"/></svg>Avisar ${esc(gcPrimeiro(c.nome))}</button></div>` : ''}</div>`;
+        <div class="ge-em-bts">${!(cr.usos || []).length ? `<button type="button" class="bt p fantasma" data-gi-travar="${esc(cr.id)}" title="${cr.travado ? 'Volta a seguir a regra (10% da base, mínimo R$ 50)' : 'Use quando o valor já foi prometido ao cliente por escrito'}">${cr.travado ? 'Destravar valor' : 'Travar valor (prometido)'}</button>` : ''}${st === 'disponivel' ? `<button type="button" class="bt p fantasma" data-gi-msg="${esc(cr.id)}"><svg><use href="#i-link"/></svg>Avisar ${esc(gcPrimeiro(c.nome))}</button>` : ''}</div></div>`;
     }).join('')}</div>` : ''}`;
 }
 function giMensagem(cid, crid){
   const d = document.getElementById('dlgGestao'); const c = gcDB().find(x => x.id === cid); if (!d || !c) return;
   const cr = giCreditos(c).find(x => x.id === crid); if (!cr) return;
-  const txt = `Olá, ${gcPrimeiro(c.nome)}! ${gcPrimeiro(cr.origemNome || '')}, que você indicou, fechou a primeira viagem com a VEM. Obrigado pela confiança!\n\nVocê ganhou ${gcReais(cr.valor)} de crédito na sua próxima emissão, válido até ${gcDataTxt(cr.validoAte)}.${giSaldo(cr) < geN(cr.valor) ? ` Saldo de hoje: ${gcReais(giSaldo(cr))}.` : ''}\n\nIndicou, a pessoa fechou uma viagem comigo, você ganha ${gePctTxt(geRegras().creditoPct)}% do que eu ganhar de serviço nessa viagem (no mínimo ${gcReais(geRegras().creditoMin)}), em crédito na sua próxima viagem.`;
+  const txt = `Olá, ${gcPrimeiro(c.nome)}! ${gcPrimeiro(cr.origemNome || '')}, que você indicou, fechou a primeira viagem com a VEM. Obrigado pela confiança!\n\nVocê ganhou ${gcReais(cr.valor)} de crédito na sua próxima emissão, válido até ${gcDataTxt(cr.validoAte)}.${giSaldo(cr) < geN(cr.valor) ? ` Saldo de hoje: ${gcReais(giSaldo(cr))}.` : ''}\n\nIndicou, a pessoa fechou uma viagem comigo, você ganha ${gePctTxt(geRegras().creditoPct)}% do que eu ganhar de serviço nessa viagem (no mínimo ${gcReais(geRegras().creditoMin)}), como crédito na sua próxima viagem comigo, ou por PIX, se preferir.`;
   d.innerHTML = `<div class="dr-painel">${gcCab('Mensagem de indicação', esc(c.nome))}
     <div class="dr-corpo"><div class="eq-vista"><textarea class="ge-msg" id="giMsg">${esc(txt)}</textarea></div></div>
     <footer class="dr-pe"><button type="button" class="bt perigo" id="giMsgF">Fechar</button><span class="esticar"></span>
@@ -93373,31 +93382,59 @@ function gicViagem(ind){
   const ini = datas[0] || '', fim = datas[datas.length - 1] || '';
   return ems.filter(e => String(e.viagem || '').trim() === nome || (!String(e.viagem || '').trim() && e.dataVoo && ini && e.dataVoo >= ini && e.dataVoo <= fim));
 }
-function gicDevido(ind){
+/* 07/12/2026, 18h30 (regra nova do Jadiel, doc vem-regras-gestao-para-torre, seções 7, 8 e 10.7):
+   base da indicação = LUCRO NA TAXA − CRÉDITO DE INDICAÇÃO USADO, somando as emissões da 1ª viagem do indicado.
+   O lucro na milha (milheiro cobrado − custo) NÃO entra. Crédito = se base > 0, o MAIOR entre 10% da base e R$ 50. */
+function gicConta(ind){
   const rg = geRegras(), grupo = gicViagem(ind); if (!grupo.length) return null;
   const rs = grupo.map(e => geCalc(e, ind));
-  if (!(soma(rs.map(r => r.precoTotal)) > 0) || rs.some(r => r.aReceber > 0.004)) return null;
-  const lucro = centavos(soma(rs.map(r => r.lucro)));
-  const valor = centavos(Math.max(geN(rg.creditoMin), lucro * geN(rg.creditoPct) / 100));
-  return {valor, lucro, n:grupo.length};
+  const taxa = centavos(soma(rs.map(r => r.taxaBruta != null ? r.taxaBruta : r.lucroTaxa)));
+  const usado = centavos(soma(rs.map(r => r.descontoIndicacao || 0)));
+  const milha = centavos(soma(rs.map(r => r.lucroMilha || 0)));
+  const base = centavos(taxa - usado), pct = geN(rg.creditoPct), min = geN(rg.creditoMin);
+  const pelaPct = centavos(base * pct / 100);
+  const valor = base > 0.004 ? centavos(Math.max(min, pelaPct)) : 0;
+  const pago = soma(rs.map(r => r.precoTotal)) > 0 && !rs.some(r => r.aReceber > 0.004);
+  return {taxa, usado, milha, base, pct, min, pelaPct, valor, porMinimo:valor > 0 && pelaPct < min, pago, n:grupo.length, lucroTotal:centavos(soma(rs.map(r => r.lucro)))};
+}
+function gicDevido(ind){
+  const k = gicConta(ind); if (!k || !k.pago) return null;
+  return {valor:k.valor, lucro:k.base, conta:k, n:k.n};
+}
+const gicContaTxt = k => !k ? '' : k.valor > 0
+  ? `${k.porMinimo ? 'mínimo de ' + gcReais(k.min) + ' (10% daria ' + gcReais(k.pelaPct) + ')' : gePctTxt(k.pct) + '% de ' + gcReais(k.base)} · base = lucro na taxa ${gcReais(k.taxa)}${k.usado ? ' − crédito usado ' + gcReais(k.usado) : ''}${k.milha ? ' · lucro na milha ' + gcReais(k.milha) + ' não entra' : ''}`
+  : `sem crédito: base ${gcReais(k.base)} (lucro na taxa ${gcReais(k.taxa)}${k.usado ? ' − crédito usado ' + gcReais(k.usado) : ''})${k.milha ? ' · lucro na milha ' + gcReais(k.milha) + ' não entra' : ''}`;
+/* crédito já prometido por escrito: não é recalculado (Alexandre → Rodrigo, R$ 763,56, Proposta Viva v3 de 07/12, 11h37) */
+function gicTravarPrometidos(){
+  let mudou = false;
+  const travar = (nomeDono, cr) => {
+    if (cr.travadoDecidido) return;
+    if (/ALEXANDRE/i.test(nomeDono || '') && /VENDRAMI/i.test(nomeDono || '') && /RODRIGO/i.test(cr.origemNome || '')){
+      if (!(cr.usos || []).length) cr.valor = 763.56;   /* valor prometido por escrito; ainda não usado */
+      cr.travado = true; cr.travadoPor = 'Prometido por escrito na Proposta Viva versão 3 (07/12/2026, 11h37).'; cr.travadoDecidido = true; mudou = true;
+    }
+  };
+  gcDB().forEach(dono => giCreditos(dono).forEach(cr => travar(dono.nome, cr)));
+  if (typeof gfiCredTorre === 'function') gfiCredTorre().forEach(cr => travar(cr.pessoaNome, cr));
+  return mudou;
 }
 function gicAjustar(){
-  let mudou = false;
+  let mudou = gicTravarPrometidos();
   const todos = [];
   gcDB().forEach(x => giCreditos(x).forEach(cr => todos.push({cr, dono:x})));
   if (typeof gfiCredTorre === 'function') gfiCredTorre().forEach(cr => todos.push({cr, dono:null}));
   todos.forEach(({cr, dono}) => {
-    if ((cr.usos || []).length) return;                       /* já usado: não mexe */
+    if ((cr.usos || []).length || cr.travado) return;          /* já usado ou travado (prometido): não mexe */
     const ind = gcDB().find(x => x.id === cr.origemCli); if (!ind) return;
     const dev = gicDevido(ind);
-    if (!dev){                                                 /* viagem ainda não paga: o crédito sai até quitar */
+    if (!dev || !(dev.valor > 0)){                             /* viagem ainda não paga, ou base ≤ 0: sem crédito */
       if (dono) dono.creditos = giCreditos(dono).filter(y => y !== cr);
       else DB.creditosIndicacao = gfiCredTorre().filter(y => y !== cr);
       mudou = true; return;
     }
-    if (geN(cr.valor) !== dev.valor || cr.regra !== 'pct'){
-      if (cr.regra !== 'pct' && cr.valorAntigo == null) cr.valorAntigo = geN(cr.valor);
-      cr.valor = dev.valor; cr.regra = 'pct'; cr.base = dev.lucro; mudou = true;
+    if (geN(cr.valor) !== dev.valor || cr.regra !== 'taxa'){
+      if (cr.valorAntigo == null) cr.valorAntigo = geN(cr.valor);
+      cr.valor = dev.valor; cr.regra = 'taxa'; cr.base = dev.lucro; mudou = true;
     }
   });
   return mudou;
