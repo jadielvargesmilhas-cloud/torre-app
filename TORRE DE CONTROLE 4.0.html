@@ -91167,6 +91167,12 @@ function prepAbrir(){
 .ppv-hist{ font-size:calc(12.5px * var(--esc, 1)); color:var(--grafite); display:grid; gap:4px; }
 .ppv textarea{ min-height:64px; }
 .ppv-colar{ display:grid; gap:8px; } .ppv-colar[hidden]{ display:none; }
+.ppv-novas{ display:grid; gap:8px; padding:14px 16px; border-radius:14px; border:1px solid color-mix(in oklab, #4ED19A 45%, var(--fio)); background:color-mix(in oklab, #4ED19A 8%, var(--sup-0)); }
+.ppv-novas > .ppv-linha b{ color:var(--giz); }
+.ppv-nova{ display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:9px 12px; border-radius:12px; background:var(--sup-1, transparent); border:1px solid var(--fio); }
+.ppv-nova > span{ flex:1 1 260px; min-width:0; display:grid; gap:2px; } .ppv-nova small{ color:var(--grafite); } .ppv-nova em{ font-style:normal; color:var(--giz); }
+.ppv-nova.ajuste{ border-color:color-mix(in oklab, #F2A541 55%, var(--fio)); }
+.ppv-bloco.ppv-pisca{ outline:2px solid #4ED19A; outline-offset:2px; transition:outline-color .3s; }
 .ppv-sel.pend{ color:#F2A541; border-color:color-mix(in oklab, #F2A541 55%, var(--fio)); }
 @media (max-width:640px){ .ppv-topo{ padding:12px; } }
 </style>
@@ -91531,6 +91537,28 @@ function prepAbrir(){
   }
   window.ppvPrevia = previa;
 
+  /* ── 07/12/2026, 13h47: respostas novas aparecem no topo da aba e ficam lidas ao abrir a aba (sem "Marcar como lido") ── */
+  const VISTAS = {};
+  const ppvNaTela = box => !!(box && box.offsetParent && !box.closest('[hidden]') && document.visibilityState !== 'hidden');
+  function listaNovas(p, cid){
+    const n = p.novas || 0, srvs = p.respostas.filter(r => typeof r.srv === 'number'), novas = n ? srvs.slice(-n) : [];
+    const ja = VISTAS[cid] || [], vistos = new Set(ja.map(r => r.srv));
+    return novas.filter(r => !vistos.has(r.srv)).reverse().concat(ja);
+  }
+  function respTx(p, r){
+    const b = p.blocos.find(x => x.id === r.b), o = b && r.o && (b.opcoes || []).find(x => x.id === r.o);
+    const dia = b ? (diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || '') : '';
+    const acao = r.r === 'tudo' ? 'Aprovou a viagem toda' : r.r === 'obs' ? 'Mandou sugestão' : r.r === 'ajustar' ? 'Pediu ajuste'
+      : b && b.tipo === 'hotel' ? 'Escolheu o hotel ' + (o ? o.titulo : '') : 'Aprovou' + (o && (b.opcoes || []).length > 1 ? ' · ' + o.titulo : '');
+    return {dia, acao, t:r.t || '', bi:b ? p.blocos.indexOf(b) : -1, ajuste:r.r === 'ajustar'};
+  }
+  function novasHTML(c, p, cid){
+    const lista = (p.novas ? listaNovas(p, cid) : VISTAS[cid]) || [];
+    if (!lista.length) return '';
+    return `<div class="ppv-novas"><div class="ppv-linha"><b>${esc(acpNome(c.nome))} respondeu a proposta</b><small class="ppv-hist">${lista.length} ${lista.length === 1 ? 'resposta' : 'respostas'} · já ficou como lido (o aviso do sino apagou)</small></div>
+      ${lista.map(r => { const x = respTx(p, r); return `<div class="ppv-nova${x.ajuste ? ' ajuste' : ''}"><span><b>${esc(x.acao)}</b>${x.dia ? ` <small>${esc(x.dia)}</small>` : ''}${x.t ? `<em>“${esc(x.t)}”</em>` : ''}</span><small>${esc(quando(r.em))} · versão ${r.ver}</small>${x.bi >= 0 ? `<button type="button" class="bt fantasma p" data-ver-dia="${x.bi}">Ver o dia</button>` : ''}</div>`; }).join('')}</div>`;
+  }
+
   /* ── a aba Proposta na ficha ───────────────────────────────────────────── */
   const campo = (rot, html) => `<div class="campo"><label>${rot}</label>${html}</div>`;
   const inp = (k, v, ph, num) => `<input type="text" data-pk="${k}"${num ? ' inputmode="decimal" data-n="1"' : ''} value="${esc(v == null || (num && !nnum(v)) ? '' : num ? nBR2(nnum(v)) : v)}" placeholder="${esc(ph || '')}" autocomplete="off">`;
@@ -91573,7 +91601,7 @@ function prepAbrir(){
     const obs = p.respostas.filter(r => r.r === 'obs');
     const rot = p.blocos.slice().sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')));
     box.innerHTML = `<div class="ppv">
-      ${p.novas ? `<p class="ppv-aviso"><b>${esc(acpNome(c.nome))} respondeu a proposta</b> (${p.novas} ${p.novas === 1 ? 'resposta nova' : 'respostas novas'}). <button type="button" class="bt fantasma p" data-lido>Marcar como lido</button></p>` : ''}
+      ${novasHTML(c, p, cid)}
       <div class="ppv-topo">
         <div class="ppv-linha">${estadoHTML(c, p)}<span class="esticar"></span>
           <button type="button" class="bt fantasma p" data-colar-abrir><svg><use href="#i-copiar"/></svg>Colar proposta pronta</button>
@@ -91605,6 +91633,8 @@ function prepAbrir(){
       ${obs.length ? `<div class="ppv-topo"><b style="color:var(--giz)">Sugestões e dúvidas do cliente</b>${obs.slice().reverse().map(r => `<div class="ppv-r"><span>${esc(r.t)}</span><small>${esc(quando(r.em))} · versão ${r.ver}</small></div>`).join('')}</div>` : ''}
       ${p.versoes.length ? `<details class="ppv-bloco"><summary><b>Histórico de versões (${p.versoes.length})</b></summary><div class="ppv-hist">${p.versoes.slice().reverse().map(v => `<div>Versão ${v.n} · ${esc(quando(v.em))} · ${(v.blocos || []).length} blocos${v.mudou ? ' · ' + esc(v.mudou) : ''}</div>`).join('')}</div></details>` : ''}
     </div>`;
+    if (p.novas && ppvNaTela(box)){ VISTAS[cid] = listaNovas(p, cid); mudar(cid, q => { q.novas = 0; }, true); }
+    box.querySelectorAll('[data-ver-dia]').forEach(b => b.onclick = () => { const d = box.querySelector(`.ppv-bloco[data-bi="${b.dataset.verDia}"]`); if (!d) return; d.open = true; d.scrollIntoView({behavior:'smooth', block:'start'}); d.classList.add('ppv-pisca'); setTimeout(() => d.classList.remove('ppv-pisca'), 1600); });
     /* campos */
     box.querySelectorAll('[data-pk]').forEach(el => el.addEventListener('change', () => {
       const k = el.dataset.pk.split('.'), val = el.dataset.n ? nnum(el.value) : el.value;
@@ -91670,12 +91700,13 @@ function prepAbrir(){
         const bt = document.createElement('button'); bt.type = 'button'; bt.setAttribute('role', 'tab'); bt.setAttribute('aria-selected', 'false'); bt.dataset.i = n; bt.innerHTML = '<svg aria-hidden="true"><use href="#i-mapa"/></svg>Proposta';   /* 07/12/2026: ícone igual às outras abas */
         const jor = [...bar.querySelectorAll('[role=tab]')].find(b => b.textContent.trim() === 'Jornadas');
         if (jor) jor.after(bt); else bar.appendChild(bt);
-        bt.onclick = () => gfiIrAba._ir(n);
+        bt.onclick = () => { gfiIrAba._ir(n); setTimeout(() => { if (_gcEd && _gcEd.id) repintar(_gcEd.id); }, 0); };
       } else {
         const html = `<div class="eq-tit">Proposta</div><div id="ppvBox"></div>`;
         const j = vista.querySelector('#gcjBox');
         if (j) j.insertAdjacentHTML('afterend', html); else vista.insertAdjacentHTML('beforeend', html);
       }
+      delete VISTAS[_gcEd.id];
       pintar(vista.querySelector('#ppvBox'), _gcEd.id);
       const idAberto = _gcEd.id; sincronizar().then(() => autoSituacao(idAberto));
     } catch(e){ console.error(e); }
