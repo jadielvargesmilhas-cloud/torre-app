@@ -87271,6 +87271,144 @@ function acpPainelPintar(){
   setTimeout(() => { try { acpPainelPintar(); } catch(_){} }, 800);
 })();
 </script>
+<style id="gcj-css">
+/* JORNADAS DO CLIENTE DA GESTÃO (06/12/2026, pedido do Jadiel): a mesma "Nova Jornada"
+   de Viagens, dentro da ficha do cliente, com a viagem ligada a ele */
+.gcj{ display:grid; gap:12px; }
+.gcj-lista{ display:grid; gap:10px; }
+.gcj-it{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:14px 16px 14px 18px; border-radius:16px; background:var(--sup-0); border:1px solid var(--fio-suave, rgba(127,127,127,.18)); position:relative; overflow:hidden; }
+.gcj-it::before{ content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:linear-gradient(180deg, #C9A24B, var(--anil-claro, #3E8EDB)); }
+.gcj-tx{ flex:1 1 220px; min-width:0; display:grid; gap:3px; }
+.gcj-tx b{ font-size:calc(15px * var(--esc, 1)); color:var(--giz); }
+.gcj-tx span{ font-size:calc(13px * var(--esc, 1)); color:var(--grafite); }
+.gcj-st{ display:inline-flex; align-items:center; gap:6px; font:600 calc(11px * var(--esc, 1))/1 var(--f-m, inherit); letter-spacing:.08em; text-transform:uppercase; padding:5px 9px; border-radius:999px; border:1px solid var(--fio); color:var(--grafite); white-space:nowrap; }
+.gcj-st.agora{ color:#4ED19A; border-color:color-mix(in oklab, #4ED19A 50%, var(--fio)); }
+.gcj-st.breve{ color:#C9A24B; border-color:color-mix(in oklab, #C9A24B 55%, var(--fio)); }
+.gcj-it .gcj-acoes{ display:flex; gap:8px; flex-wrap:wrap; margin-left:auto; }
+.gcj-bts{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+.gcj-sel{ flex:1 1 240px; min-width:0; max-width:420px; }
+.gcj-vazio{ margin:0; padding:14px 16px; border-radius:14px; border:1px dashed var(--fio); color:var(--grafite); font-size:calc(14px * var(--esc, 1)); }
+.gcj-aviso{ display:flex; gap:10px; align-items:flex-start; margin:0 0 14px; padding:12px 14px; border-radius:14px; background:color-mix(in oklab, #C9A24B 9%, var(--sup-0)); border:1px solid color-mix(in oklab, #C9A24B 40%, var(--fio)); font-size:calc(13.5px * var(--esc, 1)); line-height:1.45; color:var(--giz); }
+.gcj-aviso svg{ flex:0 0 auto; width:18px; height:18px; fill:none; stroke:#C9A24B; stroke-width:2; margin-top:1px; }
+.gcj-aviso small{ display:block; color:var(--grafite); margin-top:3px; font-size:calc(12.5px * var(--esc, 1)); }
+.gcj-chip{ display:inline-flex; align-items:center; gap:6px; margin-left:8px; padding:3px 9px; border-radius:999px; font:600 calc(11px * var(--esc, 1))/1.3 var(--f-m, inherit); letter-spacing:.06em; color:#C9A24B; border:1px solid color-mix(in oklab, #C9A24B 50%, var(--fio)); vertical-align:middle; white-space:nowrap; }
+</style>
+<script id="gcj-js">
+(function(){
+  if (typeof gcEditar !== 'function' || typeof editarPlanoViagem !== 'function') return;
+  const jorDoCli = cid => (DB.planos || []).filter(p => p.gcId === cid);
+  const dt = s => s ? String(s).split('-').reverse().join('/') : '';
+  const primeiro = c => String(gcNomeTela(c) || '').trim().split(/\s+/)[0] || 'cliente';
+  const SVG_I = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>';
+  function situacao(p, h){
+    if (p.fim && p.fim < h) return ['', 'Já voltou'];
+    if (p.inicio && p.inicio <= h) return ['agora', 'Viajando'];
+    if (p.inicio){ const d = Math.round((new Date(p.inicio + 'T12:00') - new Date(h + 'T12:00')) / 864e5); return [d <= 30 ? 'breve' : '', d === 1 ? 'Falta 1 dia' : `Faltam ${d} dias`]; }
+    return ['', 'Sem data'];
+  }
+  function fecharFicha(){ const d = document.getElementById('dlgGestao'); if (d && d.open) d.close(); }
+  function abrirJornada(id){
+    fecharFicha();
+    try { irPara('rota'); irParaAba('rota', 'rt-plano'); } catch(_){}
+    abrirRoteiroViagem(id);
+  }
+  function novaJornada(cid){
+    const c = gcDB().find(x => x.id === cid); if (!c) return;
+    const antes = new Set((DB.planos || []).map(p => p.id));
+    fecharFicha();
+    try { irPara('rota'); irParaAba('rota', 'rt-plano'); } catch(_){}
+    editarPlanoViagem();
+    /* a mesma tela de Viagens, com o nome do cliente e o objetivo da ficha à vista */
+    const tit = document.getElementById('folhaTit'); if (tit) tit.textContent = 'Nova Jornada · ' + gcNomeTela(c);
+    const corpo = document.querySelector('#folhaCorpo .njr');
+    if (corpo){
+      /* adequado à gestão: já vem preenchido com o objetivo da ficha (destino, mês e pessoas) */
+      const o = (c.objetivo && typeof c.objetivo === 'object') ? c.objetivo : {};
+      const MES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+      const mesTx = /^\d{4}-\d{2}$/.test(o.mes || '') ? MES[Number(o.mes.slice(5)) - 1] + ' de ' + o.mes.slice(0, 4) : '';
+      const cab = {eco:'econômica', econ:'econômica', economica:'econômica', premium:'premium economy', exec:'executiva', executiva:'executiva', primeira:'primeira classe'}[String(o.cabine || '').toLowerCase()] || o.cabine || '';
+      const partes = [o.destino, mesTx, o.pax ? o.pax + (Number(o.pax) === 1 ? ' pessoa' : ' pessoas') : '', cab].filter(Boolean);
+      corpo.insertAdjacentHTML('afterbegin', `<p class="gcj-aviso">${SVG_I}<span>Jornada de <b>${esc(gcNomeTela(c))}</b> (Gestão). Ela fica ligada à ficha dele e aparece em Viagens com o nome dele.${partes.length ? `<small>Já preenchi com o objetivo da ficha: ${esc(partes.join(' · '))}. Confira e ajuste.</small>` : ''}</span></p>`);
+      const pon = (id, v) => { const el = document.getElementById(id); if (el && v != null && v !== ''){ el.value = v; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); } };
+      pon('njDest', o.destino || '');
+      /* destino fora do Brasil marca "Internacional" (a tela de Viagens só reconhece alguns nomes) */
+      if (/(áfrica|africa|cabo|joanesburgo|maur[ií]cio|dubai|doha|catar|qatar|eua|estados unidos|canad|m[ée]xico|chile|argentina|uruguai|peru|col[ôo]mbia|europa|[áa]sia|jap[ãa]o|china|tail[âa]ndia|austr[áa]lia|nova zel|egito|marrocos|turquia|gr[ée]cia|su[íi][çc]a|alemanha|holanda|amsterd|irlanda|esc[óo]cia|inglaterra|londres|paris|roma|madri|lisboa|portugal|espanha|it[áa]lia|fran[çc]a|orlando|miami|nova york|canc[úu]n|caribe|punta cana|aruba|cura[çc]ao|bariloche|santiago|buenos aires|maldivas|bali)/i.test(o.destino || '')){
+        const bi = document.querySelector('#njEsc [data-v="int"]'); if (bi && !bi.classList.contains('on')) bi.click();
+      }
+      if (o.pax) pon('njPax', o.pax);
+      if (mesTx){ const ini = o.mes + '-01'; if (ini > hojeISO()){ pon('njIni', ini); pon('njFim', somaDiasISO(ini, 7)); } }
+    }
+    /* quando a jornada for criada (aqui ou em "Mais detalhes"), ela fica ligada ao cliente */
+    let n = 0;
+    const t = setInterval(() => {
+      const novo = (DB.planos || []).find(p => !antes.has(p.id));
+      if (novo){
+        clearInterval(t);
+        novo.gcId = c.id; novo.gcNome = gcNomeTela(c);
+        const pn = primeiro(c);
+        if (!new RegExp('·\\s*' + pn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(novo.nome || '')) novo.nome = (novo.nome || novo.destino || 'Jornada') + ' · ' + pn;
+        const m = novo.metaId ? (DB.metas || []).find(x => x.id === novo.metaId) : null; if (m) m.n = novo.nome;
+        try { salvar(); } catch(e){ console.error(e); }
+        try { renderRota(); renderFita(); } catch(_){}
+        avisar(`Jornada ligada a ${gcNomeTela(c)}.`, 'ok');
+      } else if (++n > 2400) clearInterval(t);   /* 20 minutos sem criar: desiste */
+    }, 500);
+  }
+  function pintar(box, cid){
+    const c = gcDB().find(x => x.id === cid); if (!c || !box) return;
+    const h = hojeISO();
+    const js = jorDoCli(cid).sort((a, b) => String(a.inicio || '').localeCompare(String(b.inicio || '')));
+    const livres = (DB.planos || []).filter(p => !p.gcId);
+    box.innerHTML = `<div class="gcj">
+      <div class="gcj-lista">${js.length ? js.map(p => { const [cl, tx] = situacao(p, h); const pax = Number(p.pax) || 1;
+        return `<div class="gcj-it"><div class="gcj-tx"><b>${esc(p.nome || p.destino || 'Jornada')}</b><span>${esc(dt(p.inicio))} a ${esc(dt(p.fim))} · ${pax} ${pax === 1 ? 'pessoa' : 'pessoas'} · ${p.escopo === 'int' ? 'Internacional' : 'Nacional'}</span></div>
+          <span class="gcj-st ${cl}">${esc(tx)}</span>
+          <div class="gcj-acoes"><button type="button" class="bt primario p" data-abrir="${esc(p.id)}">Abrir jornada</button><button type="button" class="bt fantasma p" data-soltar="${esc(p.id)}" title="A jornada continua em Viagens, só deixa de ser deste cliente">Desligar</button></div></div>`; }).join('')
+        : `<p class="gcj-vazio">Nenhuma jornada de ${esc(gcNomeTela(c))} ainda. Crie a primeira: destino, ida, volta e quantas pessoas.</p>`}</div>
+      <div class="gcj-bts"><button type="button" class="bt primario" data-nova><svg><use href="#i-mais"/></svg>Nova jornada para ${esc(primeiro(c))}</button>${livres.length ? `<select class="gcj-sel" data-ligar aria-label="Ligar uma jornada que já existe"><option value="">Ligar uma jornada que já existe…</option>${livres.map(p => `<option value="${esc(p.id)}">${esc(p.nome || p.destino || 'Jornada')}${p.inicio ? ' · ' + esc(dt(p.inicio)) : ''}</option>`).join('')}</select>` : ''}</div></div>`;
+    box.querySelector('[data-nova]').onclick = () => novaJornada(cid);
+    box.querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => abrirJornada(b.dataset.abrir));
+    box.querySelectorAll('[data-soltar]').forEach(b => b.onclick = () => { const p = (DB.planos || []).find(x => x.id === b.dataset.soltar); if (!p) return; delete p.gcId; delete p.gcNome; salvar(); pintar(box, cid); avisar('Jornada desligada do cliente. Ela continua em Viagens.', 'ok'); });
+    const sel = box.querySelector('[data-ligar]');
+    if (sel) sel.onchange = () => { const p = (DB.planos || []).find(x => x.id === sel.value); if (!p) return; p.gcId = c.id; p.gcNome = gcNomeTela(c); salvar(); pintar(box, cid); avisar(`Jornada ligada a ${gcNomeTela(c)}.`, 'ok'); };
+  }
+  window.gcjPintar = pintar;
+  /* a seção "Jornadas" na ficha do cliente, antes do Acompanhamento */
+  const _ed = gcEditar;
+  gcEditar = function(id){
+    const v = _ed.apply(this, arguments);
+    try {
+      const d = document.getElementById('dlgGestao'); if (!d || typeof _gcEd === 'undefined' || !_gcEd || !_gcEd.id) return v;
+      const vista = d.querySelector('.dr-corpo .eq-vista'); if (!vista || vista.querySelector('#gcjBox')) return v;
+      const html = `<div class="eq-tit">Jornadas</div><div id="gcjBox"></div>`;
+      /* logo depois do Objetivo (a aba "Rota"), para ficar ao lado de aonde o cliente quer chegar */
+      const tits = [...vista.querySelectorAll(':scope > .eq-tit')], iObj = tits.findIndex(t => /Objetivo/.test(t.textContent));
+      const ref = (iObj >= 0 && tits[iObj + 1]) || tits.find(t => /Acompanhamento|Diário do plano|Regras/.test(t.textContent));
+      if (ref) ref.insertAdjacentHTML('beforebegin', html); else vista.insertAdjacentHTML('beforeend', html);
+      pintar(vista.querySelector('#gcjBox'), _gcEd.id);
+    } catch(e){ console.error(e); }
+    return v;
+  };
+  /* em Viagens, a jornada de cliente mostra de quem é */
+  if (typeof renderPlano === 'function'){
+    const _rp = renderPlano;
+    renderPlano = function(){
+      const r = _rp.apply(this, arguments);
+      try {
+        const p = typeof P === 'function' ? P() : null;
+        document.querySelectorAll('.gcj-chip').forEach(x => x.remove());
+        if (p && p.gcId){
+          const c = gcDB().find(x => x.id === p.gcId);
+          const alvo = [...document.querySelectorAll('#v-rota h1, #v-rota h2, #v-rota .rt-tit, #v-rota .sec-tit')].find(e => e.offsetParent && (e.textContent || '').trim());
+          if (c && alvo) alvo.insertAdjacentHTML('beforeend', `<span class="gcj-chip">Gestão · ${esc(gcNomeTela(c))}</span>`);
+        }
+      } catch(_){}
+      return r;
+    };
+  }
+})();
+</script>
+
 <style id="aval-css">
 /* ══ AVALIAÇÃO VEM, DEPOIMENTO GUIADO E PROVAS DO CLIENTE (28/11/2026) ═════════ */
 .av-box{ display:grid; gap:10px; margin-top:4px; padding:12px; border-radius:12px; border:1px dashed color-mix(in oklab, var(--ouro) 45%, var(--linha)); background:color-mix(in oklab, var(--ouro) 5%, transparent); }
