@@ -91176,11 +91176,19 @@ function prepAbrir(){
     return L.length ? L[L.length - 1] : null;
   }
   /* situação de cada bloco (regra da seção 6 da especificação) */
+  /* preço que a aprovação do WhatsApp cobriu: o gravado nela; nas antigas (sem registro), o da 1ª versão publicada com aquele dia */
+  function ppZap(p, r){
+    if (r.pp) return r.pp;
+    const v = p.versoes.find(x => (x.blocos || []).some(y => y.id === r.b)), b = v && v.blocos.find(y => y.id === r.b);
+    return b ? precoDe(b) : '';
+  }
   function situacao(p, b){
     if (b.pub === false) return ['rascunho', 'Rascunho'];
     if (b.loc) return ['emitido', 'Emitido · ' + b.loc];
     const N = p.versoes.length ? p.versoes[p.versoes.length - 1].n : 0;
     const mv = verMudou(p, b.id), r = ultimaResp(p, b.id);
+    /* 07/12/2026: aprovação dada no WhatsApp vale só para o preço que ele viu; preço diferente pede nova aprovação */
+    if (r && r.c === 'zap' && r.r !== 'ajustar' && ppZap(p, r) !== precoDe(b)) return ['preco', 'Preço mudou'];
     if (r && r.ver >= mv){
       if (r.r === 'ajustar') return ['ajustar', 'Pediu ajuste'];
       return ['aprovado', 'Aprovado'];
@@ -91217,7 +91225,7 @@ function prepAbrir(){
       const [st, stTx] = situacao(p, b), r = ultimaResp(p, b.id);
       return {id:b.id, data:b.data || '', dia:diaTx(b.data), titulo:b.titulo || '', linhas:linhas(b.linhas), consultado:b.consultado || '', st, stTx, loc:b.loc || '',
         voos:linhas(b.voos).map(vooDe), conexao:String(b.conexao || '').trim(), avisos:linhas(b.avisos),
-        resp:r && r.ver >= verMudou(p, b.id) ? {r:r.r === 'tudo' ? 'aprovo' : r.r, o:r.o || '', t:r.t || '', em:r.em || 0, c:r.c === 'zap' ? 'zap' : ''} : null,
+        resp:st !== 'preco' && r && r.ver >= verMudou(p, b.id) ? {r:r.r === 'tudo' ? 'aprovo' : r.r, o:r.o || '', t:r.t || '', em:r.em || 0, c:r.c === 'zap' ? 'zap' : ''} : null,
         opcoes:(b.opcoes || []).map(o => ({id:o.id, titulo:o.titulo || '', linhas:linhas(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || 1, grupo:opGrupo(o), rec:!!o.rec}))};
     });
     const res = resumo(p, V.blocos);
@@ -91347,7 +91355,7 @@ function prepAbrir(){
       if (j.viajantes != null) q.viajantes = Array.isArray(j.viajantes) ? j.viajantes.join(', ') : String(j.viajantes);
       ['servico', 'credito', 'siteTotal'].forEach(k => { if (k in j) q[k] = j[k] == null || j[k] === '' ? 0 : nnum(j[k]); });
       if (j.pagamento != null) q.pagamento = L(j.pagamento);
-      if (j.mudou != null) q.mudouTx = L(j.mudou);
+      if (j.mudou != null){ const mt = L(j.mudou).trim(), uv = q.versoes[q.versoes.length - 1]; q.mudouTx = uv && String(uv.mudou || '').trim() === mt ? '' : mt; }   /* o mesmo texto já publicado não conta como novidade */
       const velhos = q.blocos;
       q.blocos = j.blocos.map(b => {
         const v = velhos.find(x => x.data === b.data && x.titulo === b.titulo) || velhos.find(x => x.data && x.data === b.data);
@@ -91364,12 +91372,15 @@ function prepAbrir(){
         const ult = q.versoes[q.versoes.length - 1], noUlt = ult && (ult.blocos || []).find(x => x.id === bl.id);
         const ver = ult ? (noUlt && assin(noUlt) === assin(bl) ? ult.n : ult.n + 1) : 1;
         /* a mesma aprovação colada de novo (ex.: só mudou a apresentação do dia): continua valendo para o conteúdo novo */
+        /* a mesma aprovação colada de novo: quem colou conferiu que ela ainda vale para ESTE preço (fica gravado nela) */
         const ja = q.respostas.find(r => r.b === bl.id && r.c === 'zap' && r.em === em);
-        if (ja){ if (ja.ver < ver) ja.ver = ver; return; }
+        if (ja){ if (ja.ver < ver) ja.ver = ver; ja.pp = precoDe(bl); return; }
         const o = bl.opcoes.find(x => x.rec) || bl.opcoes[0];
-        q.respostas.push({srv:'zap' + em + '-' + i, ver, b:bl.id, r:'aprovo', o:o ? o.id : '', t:'', em, c:'zap'}); nZap++;
+        q.respostas.push({srv:'zap' + em + '-' + i, ver, b:bl.id, r:'aprovo', o:o ? o.id : '', t:'', em, c:'zap', pp:precoDe(bl)}); nZap++;
       });
     });
+    /* a página no ar passa a mostrar a situação certa de cada dia na hora (mesma versão, mesmo link) */
+    if (prop(cli(cid)).versoes.length && !pendente(prop(cli(cid)))) gravarServidor(cli(cid), prop(cli(cid))).catch(e => console.warn('proposta: situação no link', e));
     avisar(`Trouxe ${j.blocos.length} ${j.blocos.length === 1 ? 'dia' : 'dias'}${nZap ? ' e ' + nZap + (nZap === 1 ? ' aprovação' : ' aprovações') + ' do WhatsApp' : ''}. Confira e, quando estiver certo, toque em Publicar.`, 'ok', 9000);
   }
 
@@ -91510,7 +91521,7 @@ function prepAbrir(){
         /* vale para a versão que tem este conteúdo: a última publicada (se igual) ou a próxima */
         const ver = ult ? (noUlt && assin(noUlt) === assin(b) ? ult.n : ult.n + 1) : 1;
         const o = b.opcoes.find(x => x.rec) || b.opcoes[0];
-        q.respostas.push({srv:'zap' + Date.now(), ver, b:b.id, r:'aprovo', o:o ? o.id : '', t:'', em, c:'zap'});
+        q.respostas.push({srv:'zap' + Date.now(), ver, b:b.id, r:'aprovo', o:o ? o.id : '', t:'', em, c:'zap', pp:precoDe(b)});
         b._aberto = true;
       });
       avisar('Aprovação do WhatsApp registrada. Ela aparece na página do cliente na próxima publicação.', 'ok', 6000);
