@@ -91310,18 +91310,21 @@ function prepAbrir(){
     try { abrirGestaoClientes(); gcEditar(cid); setTimeout(() => { const t = [...document.querySelectorAll('#dlgGestao :is(button,a,[role=tab])')].find(x => x.offsetParent && x.textContent.trim() === 'Proposta'); if (t) t.click(); else { const b = document.getElementById('ppvBox'); if (b) b.scrollIntoView({block:'start'}); } }, 120); } catch(e){ console.error(e); }
   };
 
+  const zapNum = c => (typeof mtZapDigitos === 'function' ? mtZapDigitos(c.zap) : String(c.zap || '').replace(/\D/g, ''));
   /* ── mensagens (sem emojis; → e • podem) · seção 7 ─────────────────────── */
   function msgs(c, p){
     const nome = acpNome(c.nome) || '', link = linkDe(p), V = p.versoes[p.versoes.length - 1];
-    const mud = V ? (linhas(V.mudou)[0] || 'ajustes na proposta') : '';
+    const mud = V ? (linhas(V.mudou)[0] || 'ajustes na proposta').replace(/[.\s]+$/, '') : '';
     const preco = V ? (V.blocos || []).filter(b => situacao(p, b)[0] === 'preco').map(b => b.titulo).join(', ') : '';
     const emit = p.blocos.filter(b => b.loc).map(b => b.titulo).slice(-1)[0] || '';
-    return [
-      ['Primeiro envio (com o link)', `${nome ? nome + ', m' : 'M'}ontei a sua viagem nesta página. Cada dia tem um bloco: toque em Aprovo ou Quero ajustar, que eu vejo na hora.\n${link}`],
-      ...(V && V.n > 1 ? [['Atualização (responda a mensagem do link)', `Proposta atualizada (versão ${V.n}): ${mud}. Abre o mesmo link e me diz se aprova.`]] : []),
-      ...(preco ? [['Preço mudou', `Atenção: o valor do trecho ${preco} mudou hoje. Atualizei na página; me confirma se seguimos.`]] : []),
-      ...(emit ? [['Emitido', `Emitido! O trecho ${emit} já está com o código na página e no seu Passe.`]] : [])
+    /* 07/12/2026: toda mensagem leva o MESMO link no fim (o link nunca muda): o cliente toca e abre a página atualizada */
+    const L = [
+      ...(V && V.n > 1 ? [['Atualização da proposta (versão ' + V.n + ')', `${nome ? nome + ', a' : 'A'}tualizei a sua proposta (versão ${V.n}): ${mud}. Toque no link para ver e me diga se aprova:\n${link}`]] : []),
+      ...(preco ? [['Preço mudou', `Atenção: o valor do trecho ${preco} mudou hoje. Atualizei na página; toque no link e me confirme se seguimos:\n${link}`]] : []),
+      ...(emit ? [['Emitido', `Emitido! O trecho ${emit} já está com o código na página e no seu Passe:\n${link}`]] : []),
+      ['Primeiro envio do link', `${nome ? nome + ', m' : 'M'}ontei a sua viagem nesta página. Cada dia tem um bloco: toque em Aprovo ou Quero ajustar, que eu vejo na hora.\n${link}`]
     ];
+    return L;
   }
 
   /* ── "Colar proposta pronta" (07/12/2026): a conversa do cliente no Claude entrega um bloco
@@ -91466,8 +91469,8 @@ function prepAbrir(){
             : `<div class="ppv-linha"><button type="button" class="bt fantasma" data-previa><svg><use href="#i-olho"/></svg>Prévia: ver como o cliente vai ver</button><button type="button" class="bt primario" data-publicar>${V ? 'Publicar a versão ' + (V.n + 1) + ' (mesmo link)' : 'Publicar a versão 1 e criar o link'}</button></div>`}
         <small class="ppv-hist">Publicar não manda nada ao cliente: quem envia o link ou o aviso é você, no WhatsApp.</small>
       </div>
-      ${link ? `<div class="ppv-topo"><b style="color:var(--giz)">Mensagens para o WhatsApp</b>${msgs(c, p).map(([n, t], i) => `<div class="ppv-resp"><div class="ppv-linha"><small class="ppv-hist">${esc(n)}</small><span class="esticar"></span><button type="button" class="bt fantasma p" data-msg="${i}">Copiar</button></div><pre class="ppv-msg">${esc(t)}</pre></div>`).join('')}
-        <small class="ppv-hist">Atualizações: segure a mensagem original do link no WhatsApp › Responder › cole o aviso. Espere a capa aparecer antes de enviar o link.</small></div>` : ''}
+      ${link ? `<div class="ppv-topo"><b style="color:var(--giz)">Mensagens para o WhatsApp</b>${msgs(c, p).map(([n, t], i) => `<div class="ppv-resp"><div class="ppv-linha"><small class="ppv-hist">${esc(n)}</small><span class="esticar"></span>${zapNum(c) ? `<a class="bt zap p" target="_blank" rel="noopener" href="https://wa.me/${zapNum(c)}?text=${encodeURIComponent(t)}"><svg><use href="#i-link"/></svg>Abrir WhatsApp ${esc(acpNome(c.nome) ? 'do ' + acpNome(c.nome) : 'do cliente')} com esta mensagem</a>` : ''}<button type="button" class="bt fantasma p" data-msg="${i}">Copiar</button></div><pre class="ppv-msg">${esc(t)}</pre></div>`).join('')}
+        <small class="ppv-hist">${zapNum(c) ? 'O botão verde abre a conversa dele com a mensagem pronta; espere a capa do link aparecer acima da caixa de texto e só então toque em Enviar.' : 'Para ter o botão verde que abre o WhatsApp dele, preencha o WhatsApp na aba Quem é.'}</small></div>` : ''}
       ${obs.length ? `<div class="ppv-topo"><b style="color:var(--giz)">Sugestões e dúvidas do cliente</b>${obs.slice().reverse().map(r => `<div class="ppv-r"><span>${esc(r.t)}</span><small>${esc(quando(r.em))} · versão ${r.ver}</small></div>`).join('')}</div>` : ''}
       ${p.versoes.length ? `<details class="ppv-bloco"><summary><b>Histórico de versões (${p.versoes.length})</b></summary><div class="ppv-hist">${p.versoes.slice().reverse().map(v => `<div>Versão ${v.n} · ${esc(quando(v.em))} · ${(v.blocos || []).length} blocos${v.mudou ? ' · ' + esc(v.mudou) : ''}</div>`).join('')}</div></details>` : ''}
     </div>`;
