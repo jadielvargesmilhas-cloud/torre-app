@@ -91159,7 +91159,11 @@ function prepAbrir(){
     return {pass, serv, cred, paga, site, eco:site ? site - paga : 0, pct:site ? (site - paga) / site * 100 : 0};
   }
   /* assinatura do conteúdo de um bloco (para saber o que mudou de uma versão para outra) */
-  const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])]);
+  const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])].concat(b.voos || b.avisos || b.conexao ? [b.voos || '', b.avisos || '', b.conexao || ''] : []));
+  /* 07/12/2026: voo estruturado (um por linha): "Companhia | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg | Voo direto" */
+  const pontoVoo = s => { const m = String(s || '').trim().match(/^([A-Z]{3})\b\s*[·-]?\s*(.*)$/); return m ? {c:m[1], n:m[2]} : {c:'', n:String(s || '').trim()}; };
+  const vooDe = l => { const x = String(l).split('|').map(s => s.trim()); return {cia:x[0] || '', de:pontoVoo(x[1]), para:pontoVoo(x[2]), sai:x[3] || '', chega:x[4] || '', mala:x[5] || '', tipo:x[6] || ''}; };
+  const vooTx = v => typeof v === 'string' ? v : [v.cia, [v.deCod, v.de].filter(Boolean).join(' '), [v.paraCod, v.para].filter(Boolean).join(' '), v.sai, v.chega, v.mala, v.tipo].map(x => String(x == null ? '' : x).replace(/\|/g, '/')).join(' | ');
   const precoDe = b => JSON.stringify((b.opcoes || []).map(o => [nnum(o.porPessoa), nnum(o.grupo), nnum(o.pax)]));
   function verMudou(p, bid){   /* a última versão em que este bloco mudou */
     let ult = 0, ant = null;
@@ -91184,7 +91188,7 @@ function prepAbrir(){
       const vAnt = p.versoes.find(v => v.n === r.ver), bAnt = vAnt && (vAnt.blocos || []).find(x => x.id === b.id);
       if (bAnt && precoDe(bAnt) !== precoDe(b)) return ['preco', 'Preço mudou'];
     }
-    if (N > 1 && mv === N) return ['atualizado', 'Atualizado nesta versão'];
+    if (N > 1 && mv === N && r) return ['atualizado', 'Atualizado nesta versão'];   /* 07/12: só quando ele já tinha respondido; quem ainda não respondeu continua "Para você decidir" */
     return ['decidir', 'Para você decidir'];
   }
 
@@ -91211,6 +91215,7 @@ function prepAbrir(){
     const blocos = (V.blocos || []).map(b => {
       const [st, stTx] = situacao(p, b), r = ultimaResp(p, b.id);
       return {id:b.id, data:b.data || '', dia:diaTx(b.data), titulo:b.titulo || '', linhas:linhas(b.linhas), consultado:b.consultado || '', st, stTx, loc:b.loc || '',
+        voos:linhas(b.voos).map(vooDe), conexao:String(b.conexao || '').trim(), avisos:linhas(b.avisos),
         resp:r && r.ver >= verMudou(p, b.id) ? {r:r.r === 'tudo' ? 'aprovo' : r.r, o:r.o || '', t:r.t || '', em:r.em || 0, c:r.c === 'zap' ? 'zap' : ''} : null,
         opcoes:(b.opcoes || []).map(o => ({id:o.id, titulo:o.titulo || '', linhas:linhas(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || 1, grupo:opGrupo(o), rec:!!o.rec}))};
     });
@@ -91329,7 +91334,7 @@ function prepAbrir(){
     if (!j || typeof j !== 'object' || !Array.isArray(j.blocos) || !j.blocos.length) return avisar('O texto colado não tem os dias da viagem.', 'erro', 9000);
     const L = v => Array.isArray(v) ? v.map(String).join('\n') : String(v == null ? '' : v);
     const ach = conferir({titulo:j.titulo, viajantes:L(j.viajantes), pagamento:L(j.pagamento),
-      blocos:j.blocos.map(b => ({titulo:b.titulo, linhas:L(b.linhas), opcoes:(b.opcoes || []).map(o => ({titulo:o.titulo, linhas:L(o.linhas)}))}))});
+      blocos:j.blocos.map(b => ({titulo:b.titulo, linhas:L(b.linhas), avisos:L(b.avisos), conexao:L(b.conexao), voos:(Array.isArray(b.voos) ? b.voos : []).map(vooTx).join('\n'), opcoes:(b.opcoes || []).map(o => ({titulo:o.titulo, linhas:L(o.linhas)}))}))});
     if (ach.length) return avisar('Não trouxe, porque tem dado que não pode ir para o cliente: ' + ach.join('; '), 'erro', 12000);
     let nZap = 0;
     mudar(cid, q => {
@@ -91337,6 +91342,7 @@ function prepAbrir(){
       if (j.viajantes != null) q.viajantes = Array.isArray(j.viajantes) ? j.viajantes.join(', ') : String(j.viajantes);
       ['servico', 'credito', 'siteTotal'].forEach(k => { if (k in j) q[k] = j[k] == null || j[k] === '' ? 0 : nnum(j[k]); });
       if (j.pagamento != null) q.pagamento = L(j.pagamento);
+      if (j.mudou != null) q.mudouTx = L(j.mudou);
       const velhos = q.blocos;
       q.blocos = j.blocos.map(b => {
         const v = velhos.find(x => x.data === b.data && x.titulo === b.titulo) || velhos.find(x => x.data && x.data === b.data);
@@ -91344,13 +91350,17 @@ function prepAbrir(){
           return {id:vo ? vo.id : ID(5), titulo:String(o.titulo || ''), linhas:L(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || '', grupo:nnum(o.grupo), site:nnum(o.site), rec:o.rec != null ? !!o.rec : k === 0}; });
         if (ops.length && !ops.some(o => o.rec)) ops[0].rec = true;
         return {id:v ? v.id : ID(6), data:String(b.data || ''), titulo:String(b.titulo || ''), linhas:L(b.linhas), consultado:String(b.consultado || ''),
+          voos:(Array.isArray(b.voos) ? b.voos : b.voos ? [b.voos] : []).map(vooTx).join('\n'), conexao:L(b.conexao), avisos:L(b.avisos),
           pub:b.pub !== false, loc:v && v.loc ? v.loc : String(b.loc || ''), opcoes:ops, _aberto:false};
       });
       j.blocos.forEach((b, i) => {
         const em = b.aprovadoWhatsApp ? Date.parse(b.aprovadoWhatsApp) : NaN, bl = q.blocos[i];
-        if (!isFinite(em) || q.respostas.some(r => r.b === bl.id && r.c === 'zap' && r.em === em)) return;
+        if (!isFinite(em)) return;
         const ult = q.versoes[q.versoes.length - 1], noUlt = ult && (ult.blocos || []).find(x => x.id === bl.id);
         const ver = ult ? (noUlt && assin(noUlt) === assin(bl) ? ult.n : ult.n + 1) : 1;
+        /* a mesma aprovação colada de novo (ex.: só mudou a apresentação do dia): continua valendo para o conteúdo novo */
+        const ja = q.respostas.find(r => r.b === bl.id && r.c === 'zap' && r.em === em);
+        if (ja){ if (ja.ver < ver) ja.ver = ver; return; }
         const o = bl.opcoes.find(x => x.rec) || bl.opcoes[0];
         q.respostas.push({srv:'zap' + em + '-' + i, ver, b:bl.id, r:'aprovo', o:o ? o.id : '', t:'', em, c:'zap'}); nZap++;
       });
@@ -91371,7 +91381,10 @@ function prepAbrir(){
         ${campo('Pronto para o cliente?', `<select data-pk="b.${i}.pub"><option value="1"${b.pub !== false ? ' selected' : ''}>Sim, entra na próxima versão</option><option value="0"${b.pub === false ? ' selected' : ''}>Não, rascunho</option></select>`)}
         ${campo('Emitido? Localizador', inp(`b.${i}.loc`, b.loc, 'só depois do "autorizo"'))}
       </div>
-      ${campo('Detalhes (uma linha cada; aparecem para o cliente)', `<textarea data-pk="b.${i}.linhas" placeholder="Horário, companhia, mala, quem vai">${esc(b.linhas || '')}</textarea>`)}
+      ${campo('Voos (um por linha: Companhia | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg | Voo direto)', `<textarea data-pk="b.${i}.voos" rows="${Math.max(2, linhas(b.voos).length + 1)}" placeholder="FlySafair | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg por pessoa | Voo direto">${esc(b.voos || '')}</textarea>`)}
+      ${campo('Conexão entre os voos (aparece numa faixa entre eles)', inp(`b.${i}.conexao`, b.conexao, '5 h em Joanesburgo · bilhetes separados: retire as malas e despache de novo'))}
+      ${campo('Destaque (caixa dourada; uma linha cada)', `<textarea data-pk="b.${i}.avisos" rows="${Math.max(2, linhas(b.avisos).length + 1)}" placeholder="Marcel (2,10 m): assento na saída de emergência...">${esc(b.avisos || '')}</textarea>`)}
+      ${campo('Outros detalhes (uma linha cada; aparecem para o cliente)', `<textarea data-pk="b.${i}.linhas" placeholder="Quem vai em qual voo, observações">${esc(b.linhas || '')}</textarea>`)}
       ${(b.opcoes || []).map((o, j) => `<div class="ppv-op"><div class="ppv-linha"><b style="color:var(--giz)">${b.opcoes.length > 1 ? 'Opção ' + String.fromCharCode(65 + j) : 'Valor'}</b>${o.rec ? '<span class="ppv-sel aprovado">Recomendada</span>' : ''}<span class="esticar"></span>
           ${b.opcoes.length > 1 && !o.rec ? `<button type="button" class="bt fantasma p" data-rec="${i}.${j}">Marcar como recomendada</button>` : ''}<button type="button" class="bt fantasma p" data-tirar-op="${i}.${j}">Tirar</button></div>
         <div class="ppv-form">${campo('Título da opção', inp(`o.${i}.${j}.titulo`, o.titulo, '2 voos com milhas'))}${campo('Por pessoa (R$)', inp(`o.${i}.${j}.porPessoa`, o.porPessoa, '452,00', 1))}${campo('Pessoas', inp(`o.${i}.${j}.pax`, o.pax, '7'))}${campo('Grupo (R$, se for diferente)', inp(`o.${i}.${j}.grupo`, o.grupo, 'calcula sozinho', 1))}${campo('No site (grupo, R$)', inp(`o.${i}.${j}.site`, o.site, 'opcional', 1))}</div>
@@ -91521,6 +91534,27 @@ html, body{ overflow-x:clip; }
 .st{ justify-self:start; display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:99px; font:600 12px/1.2 var(--sans); border:1px solid currentColor; }
 .st.decidir{ color:#F2C94C; } .st.aprovado{ color:#4ED19A; } .st.emitido{ color:#8EC5FF; } .st.atualizado{ color:#6FB1F0; } .st.preco, .st.ajustar{ color:#FF8A7A; }
 .pb-in{ padding:0 16px 18px; display:grid; gap:12px; }
+.fv{ border-radius:16px; padding:12px 14px; display:grid; gap:12px; background:color-mix(in srgb, currentColor 5%, transparent); border:1px solid color-mix(in srgb, currentColor 13%, transparent); }
+.fv-top{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.fv-cia{ display:inline-flex; align-items:center; gap:9px; font:600 14.5px/1.2 var(--sans); min-width:0; }
+.fv-cia i{ font-style:normal; flex:none; width:30px; height:30px; border-radius:9px; display:grid; place-items:center; color:#fff; font:700 11px/1 var(--sans); letter-spacing:.03em; box-shadow:inset 0 0 0 1px rgba(255,255,255,.18); }
+.fv-tipo{ flex:none; font:600 10.5px/1 var(--sans); letter-spacing:.1em; text-transform:uppercase; color:#4ED19A; padding:5px 9px; border-radius:99px; border:1px solid color-mix(in srgb, #4ED19A 45%, transparent); white-space:nowrap; }
+.fv-rota{ display:grid; grid-template-columns:auto minmax(36px, 1fr) auto; align-items:center; gap:10px; }
+.fv-p{ display:grid; gap:4px; min-width:0; } .fv-dir{ text-align:right; justify-items:end; }
+.fv-p b{ font:600 26px/1 var(--sans); letter-spacing:-.01em; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.fv-cod{ font:600 12px/1 var(--mono); letter-spacing:.14em; color:var(--gold); }
+.fv-p small{ font-size:12.5px; line-height:1.3; opacity:.78; max-width:118px; overflow-wrap:anywhere; }
+.fv-linha{ display:flex; align-items:center; gap:6px; color:var(--gold); min-width:0; } .fv-linha span{ flex:1; height:0; border-top:1.5px dashed currentColor; opacity:.5; }
+.fv-linha svg{ width:20px; height:20px; flex:none; fill:currentColor; transform:rotate(90deg); }
+.fv-mala{ display:flex; align-items:center; gap:8px; font-size:13.5px; line-height:1.35; padding-top:10px; border-top:1px solid color-mix(in srgb, currentColor 10%, transparent); }
+.fv-mala svg{ width:18px; height:18px; flex:none; color:var(--gold); }
+.fv-con{ display:flex; align-items:flex-start; gap:8px; margin:0 10px; padding:9px 12px; border-radius:12px; border:1px dashed color-mix(in srgb, currentColor 28%, transparent); font-size:13px; line-height:1.4; }
+.fv-con svg{ width:18px; height:18px; flex:none; color:var(--gold); }
+.pb-av{ display:flex; gap:10px; padding:12px 14px; border-radius:14px; background:color-mix(in srgb, var(--gold) 13%, transparent); border:1px solid color-mix(in srgb, var(--gold) 55%, transparent); font-size:14px; line-height:1.45; }
+.pb-av svg{ width:20px; height:20px; flex:none; color:var(--gold); margin-top:1px; }
+.pb-av b{ display:block; font:700 11px/1.2 var(--sans); letter-spacing:.14em; text-transform:uppercase; color:var(--gold); margin-bottom:4px; } .pb-av p{ margin:0; }
+.pb-preco{ display:flex; justify-content:space-between; align-items:baseline; gap:6px 12px; flex-wrap:wrap; padding-top:12px; border-top:1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.pb-preco span{ font-size:14px; } .pb-preco b{ font:700 24px/1 var(--sans); color:var(--gold); } .pb-preco small{ font-size:13px; opacity:.78; }
 .pb-l{ margin:0; padding:0; list-style:none; display:grid; gap:4px; color:#C9CEDD; font-size:14.5px; line-height:1.45; } .pb-l li{ overflow-wrap:anywhere; }
 .ops{ display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; }
 .op{ text-align:left; border-radius:16px; padding:12px 14px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.04); color:inherit; font:inherit; cursor:pointer; display:grid; gap:6px; min-width:0; }
@@ -91568,16 +91602,35 @@ ${GPV_LUZ_JS}
   var IC = {decidir:'\\u{1F7E1}', aprovado:'\\u{1F7E2}', emitido:'\\u2708\\uFE0F', atualizado:'\\u{1F535}', preco:'\\u{1F534}', ajustar:'\\u270F\\uFE0F'};
   function resp(b){ return L[b.id] || b.resp || null; }
   function stDe(b){ if (b.st === 'emitido') return 'emitido'; var r = L[b.id]; if (r) return r.r === 'ajustar' ? 'ajustar' : 'aprovado'; return b.st; }
+  /* 07/12/2026: cada voo vira um cartão de embarque (companhia, horários, códigos, mala); conexão em faixa; destaque em caixa dourada */
+  var SV = {
+    aviao:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>',
+    mala:'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="2.5"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M9 11v5M15 11v5"/></svg>',
+    relogio:'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    alerta:'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>'
+  };
+  function sigla(n){ n = String(n || '').trim(); var cap = n.match(/[A-Z]/g) || [], pal = n.split(/\\s+/).filter(Boolean);
+    if (cap.length >= 2) return cap[0] + cap[1]; if (pal.length > 1) return (pal[0][0] + pal[1][0]).toUpperCase(); return n.slice(0, 2).toUpperCase(); }
+  function corCia(n){ var h = 0; n = String(n || ''); for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) | 0; return 'hsl(' + (Math.abs(h) % 360) + ' 42% 40%)'; }
+  function ponto(p, dir){ return '<div class="fv-p' + (dir ? ' fv-dir' : '') + '"><b>' + e(p.h) + '</b>' + (p.c ? '<span class="fv-cod">' + e(p.c) + '</span>' : '') + '<small>' + e(p.n) + '</small></div>'; }
+  function vooHTML(v){
+    return '<div class="fv"><div class="fv-top"><span class="fv-cia"><i style="background:' + corCia(v.cia) + '">' + e(sigla(v.cia)) + '</i>' + e(v.cia) + '</span>' + (v.tipo ? '<span class="fv-tipo">' + e(v.tipo) + '</span>' : '') + '</div>'
+      + '<div class="fv-rota">' + ponto({h:v.sai, c:v.de.c, n:v.de.n}) + '<div class="fv-linha" aria-hidden="true"><span></span>' + SV.aviao + '<span></span></div>' + ponto({h:v.chega, c:v.para.c, n:v.para.n}, true) + '</div>'
+      + (v.mala ? '<div class="fv-mala">' + SV.mala + '<span>' + e(v.mala) + '</span></div>' : '') + '</div>';
+  }
   function blocoHTML(b, i){
     var r = resp(b), st = stDe(b), escolha = (r && r.o) || '', emit = b.st === 'emitido';
     var ops = b.opcoes.length > 1 ? '<div class="ops" role="group" aria-label="Escolha uma opção">' + b.opcoes.map(function(o){
       return '<button type="button" class="op" data-op="' + e(o.id) + '" aria-pressed="' + (escolha === o.id) + '"' + (emit ? ' disabled' : '') + '>' + (o.rec ? '<span class="rec">Recomendada</span>' : '') + '<b>' + e(o.titulo || 'Opção') + '</b><span class="v">' + R0(o.porPessoa) + ' <small>por pessoa</small></span><small>' + R0(o.grupo) + ' para ' + o.pax + (o.pax === 1 ? ' pessoa' : ' pessoas') + '</small>' + (o.linhas.length ? '<small>' + o.linhas.map(e).join('<br>') + '</small>' : '') + '</button>'; }).join('') + '</div>'
-      : (b.opcoes[0] ? '<p class="pb-fix" style="font-size:15px;color:inherit"><b style="color:var(--gold);font-size:18px">' + R0(b.opcoes[0].porPessoa) + '</b> por pessoa · ' + R0(b.opcoes[0].grupo) + ' para ' + b.opcoes[0].pax + (b.opcoes[0].pax === 1 ? ' pessoa' : ' pessoas') + '</p>' + (b.opcoes[0].linhas.length ? '<ul class="pb-l">' + b.opcoes[0].linhas.map(function(x){ return '<li>' + e(x) + '</li>'; }).join('') + '</ul>' : '') : '');
+      : (b.opcoes[0] ? '<div class="pb-preco"><span><b>' + R0(b.opcoes[0].porPessoa) + '</b> por pessoa</span><small>' + R0(b.opcoes[0].grupo) + ' · ' + b.opcoes[0].pax + (b.opcoes[0].pax === 1 ? ' pessoa' : ' pessoas') + '</small></div>' + (b.opcoes[0].linhas.length ? '<ul class="pb-l">' + b.opcoes[0].linhas.map(function(x){ return '<li>' + e(x) + '</li>'; }).join('') + '</ul>' : '') : '');
     var precisaEscolha = b.opcoes.length > 1 && !escolha;
     return '<details class="pb" data-b="' + e(b.id) + '"' + (st === 'decidir' || st === 'atualizado' || st === 'preco' ? ' open' : '') + '><summary><div class="pb-c"><span class="pb-d">' + e(b.dia) + '</span><span class="pb-t">' + e(b.titulo) + '</span><span class="pb-x" aria-hidden="true">+</span></div>'
       + '<span class="st ' + st + '">' + IC[st] + ' ' + ST[st] + (st === 'emitido' && b.loc ? ' · código ' + e(b.loc) : '') + '</span></summary><div class="pb-in">'
+      + (b.voos || []).map(function(v, k){ return (k && b.conexao ? '<div class="fv-con">' + SV.relogio + '<span>' + e(b.conexao) + '</span></div>' : '') + vooHTML(v); }).join('')
+      + ((b.voos || []).length < 2 && b.conexao ? '<div class="fv-con">' + SV.relogio + '<span>' + e(b.conexao) + '</span></div>' : '')
+      + ((b.avisos || []).length ? '<div class="pb-av">' + SV.alerta + '<div><b>Importante</b>' + b.avisos.map(function(x){ return '<p>' + e(x) + '</p>'; }).join('') + '</div></div>' : '')
       + (b.linhas.length ? '<ul class="pb-l">' + b.linhas.map(function(x){ return '<li>' + e(x) + '</li>'; }).join('') + '</ul>' : '') + ops
-      + (b.consultado ? '<p class="pb-fix">Valor consultado em ' + e(b.consultado) + '. Milhas e tarifas mudam; eu reconfirmo antes de emitir.</p>' : '<p class="pb-fix">Milhas e tarifas mudam; eu reconfirmo antes de emitir.</p>')
+      + (b.consultado ? '<p class="pb-fix">Valor consultado em ' + e(b.consultado) + '. Os valores mudam; eu reconfirmo antes de emitir.</p>' : '<p class="pb-fix">Os valores mudam; eu reconfirmo antes de emitir.</p>')
       + (emit ? '' : '<div class="bts"><button type="button" class="bt2 sim" data-r="aprovo"' + (precisaEscolha ? ' disabled title="Escolha uma opção"' : '') + ' aria-pressed="' + (r && r.r === 'aprovo') + '">Aprovo</button><button type="button" class="bt2" data-r="ajustar" aria-pressed="' + (r && r.r === 'ajustar') + '">Quero ajustar</button></div>'
         + (precisaEscolha ? '<p class="pb-fix">Escolha uma opção acima para aprovar.</p>' : '')
         + '<div class="aj' + (r && r.r === 'ajustar' ? ' on' : '') + '"><textarea placeholder="O que você quer mudar?">' + e(r && r.r === 'ajustar' ? r.t : '') + '</textarea><button type="button" class="bt2 sim" data-r="enviar-ajuste">Enviar o pedido de ajuste</button></div>'
