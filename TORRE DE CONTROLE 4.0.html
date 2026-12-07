@@ -89767,7 +89767,9 @@ async function gviagPNG(c, e){
 @media (min-width:900px){
   #dlgGestao .eq-vista.fla{ display:grid; grid-template-columns:196px minmax(0, 1fr); gap:20px; align-items:start; }
   #dlgGestao .eq-vista.fla > .gfi-abas{ position:sticky; top:0; display:grid; gap:2px; margin:0; padding:6px; overflow:visible; border-radius:14px; }
-  #dlgGestao .eq-vista.fla > .gfi-abas [role=tab]{ justify-content:flex-start; gap:10px; padding:9px 12px; border-radius:10px; text-align:left; white-space:nowrap; flex:none; }
+  #dlgGestao .eq-vista.fla > .gfi-abas [role=tab]{ justify-content:flex-start; gap:10px; padding:6px 12px; min-height:0; border-radius:10px; text-align:left; white-space:nowrap; flex:none; }
+  /* 07/12/2026: com 15 abas o menu passava da altura da janela e a última (Cobrança) ficava cortada. Abas mais justas; e, se a tela for baixa, o menu rola sozinho, sem esconder aba. */
+  #dlgGestao .eq-vista.fla > .gfi-abas{ gap:1px; max-height:calc(100dvh - 255px); overflow-y:auto; scrollbar-width:thin; }
   #dlgGestao .eq-vista.fla > .gfi-pilha{ min-width:0; }
 }
 @media (max-width:899.98px){ #dlgGestao .gfi-abas [role=tab]{ gap:6px; } }
@@ -91108,6 +91110,7 @@ function prepAbrir(){
 .ppv-ok{ background:color-mix(in oklab, #4ED19A 10%, var(--sup-0)); border-color:color-mix(in oklab, #4ED19A 45%, var(--fio)); }
 .ppv-hist{ font-size:calc(12.5px * var(--esc, 1)); color:var(--grafite); display:grid; gap:4px; }
 .ppv textarea{ min-height:64px; }
+.ppv-colar{ display:grid; gap:8px; } .ppv-colar[hidden]{ display:none; }
 @media (max-width:640px){ .ppv-topo{ padding:12px; } }
 </style>
 <script id="ppv-js">
@@ -91314,6 +91317,47 @@ function prepAbrir(){
     ];
   }
 
+  /* ── "Colar proposta pronta" (07/12/2026): a conversa do cliente no Claude entrega um bloco
+        {"vem_proposta":1, titulo, viajantes, servico, credito, siteTotal, pagamento, blocos:[{data, titulo,
+        consultado, linhas, opcoes:[{titulo, porPessoa, pax, grupo, linhas, rec}], aprovadoWhatsApp}]}.
+        Só preenche a ficha; o cliente só vê depois de "Publicar". Dia que já existia mantém o id
+        (as respostas do cliente continuam ligadas a ele). ──────────────────────────────────── */
+  function importar(cid, txt){
+    let j;
+    try { j = JSON.parse(String(txt || '').trim().replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '')); }
+    catch(_){ return avisar('Não entendi o texto colado. Na conversa, toque em Copiar no bloco inteiro e cole de novo.', 'erro', 9000); }
+    if (!j || typeof j !== 'object' || !Array.isArray(j.blocos) || !j.blocos.length) return avisar('O texto colado não tem os dias da viagem.', 'erro', 9000);
+    const L = v => Array.isArray(v) ? v.map(String).join('\n') : String(v == null ? '' : v);
+    const ach = conferir({titulo:j.titulo, viajantes:L(j.viajantes), pagamento:L(j.pagamento),
+      blocos:j.blocos.map(b => ({titulo:b.titulo, linhas:L(b.linhas), opcoes:(b.opcoes || []).map(o => ({titulo:o.titulo, linhas:L(o.linhas)}))}))});
+    if (ach.length) return avisar('Não trouxe, porque tem dado que não pode ir para o cliente: ' + ach.join('; '), 'erro', 12000);
+    let nZap = 0;
+    mudar(cid, q => {
+      if (j.titulo != null) q.titulo = String(j.titulo);
+      if (j.viajantes != null) q.viajantes = Array.isArray(j.viajantes) ? j.viajantes.join(', ') : String(j.viajantes);
+      ['servico', 'credito', 'siteTotal'].forEach(k => { if (k in j) q[k] = j[k] == null || j[k] === '' ? 0 : nnum(j[k]); });
+      if (j.pagamento != null) q.pagamento = L(j.pagamento);
+      const velhos = q.blocos;
+      q.blocos = j.blocos.map(b => {
+        const v = velhos.find(x => x.data === b.data && x.titulo === b.titulo) || velhos.find(x => x.data && x.data === b.data);
+        const ops = (b.opcoes || []).map((o, k) => { const vo = v && (v.opcoes || []).find(x => x.titulo === o.titulo);
+          return {id:vo ? vo.id : ID(5), titulo:String(o.titulo || ''), linhas:L(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || '', grupo:nnum(o.grupo), site:nnum(o.site), rec:o.rec != null ? !!o.rec : k === 0}; });
+        if (ops.length && !ops.some(o => o.rec)) ops[0].rec = true;
+        return {id:v ? v.id : ID(6), data:String(b.data || ''), titulo:String(b.titulo || ''), linhas:L(b.linhas), consultado:String(b.consultado || ''),
+          pub:b.pub !== false, loc:v && v.loc ? v.loc : String(b.loc || ''), opcoes:ops, _aberto:false};
+      });
+      j.blocos.forEach((b, i) => {
+        const em = b.aprovadoWhatsApp ? Date.parse(b.aprovadoWhatsApp) : NaN, bl = q.blocos[i];
+        if (!isFinite(em) || q.respostas.some(r => r.b === bl.id && r.c === 'zap' && r.em === em)) return;
+        const ult = q.versoes[q.versoes.length - 1], noUlt = ult && (ult.blocos || []).find(x => x.id === bl.id);
+        const ver = ult ? (noUlt && assin(noUlt) === assin(bl) ? ult.n : ult.n + 1) : 1;
+        const o = bl.opcoes.find(x => x.rec) || bl.opcoes[0];
+        q.respostas.push({srv:'zap' + em + '-' + i, ver, b:bl.id, r:'aprovo', o:o ? o.id : '', t:'', em, c:'zap'}); nZap++;
+      });
+    });
+    avisar(`Trouxe ${j.blocos.length} ${j.blocos.length === 1 ? 'dia' : 'dias'}${nZap ? ' e ' + nZap + (nZap === 1 ? ' aprovação' : ' aprovações') + ' do WhatsApp' : ''}. Confira e, quando estiver certo, toque em Publicar.`, 'ok', 9000);
+  }
+
   /* ── a aba Proposta na ficha ───────────────────────────────────────────── */
   const campo = (rot, html) => `<div class="campo"><label>${rot}</label>${html}</div>`;
   const inp = (k, v, ph, num) => `<input type="text" data-pk="${k}"${num ? ' inputmode="decimal" data-n="1"' : ''} value="${esc(v == null || (num && !nnum(v)) ? '' : num ? nBR2(nnum(v)) : v)}" placeholder="${esc(ph || '')}" autocomplete="off">`;
@@ -91347,10 +91391,13 @@ function prepAbrir(){
       ${p.novas ? `<p class="ppv-aviso"><b>${esc(acpNome(c.nome))} respondeu a proposta</b> (${p.novas} ${p.novas === 1 ? 'resposta nova' : 'respostas novas'}). <button type="button" class="bt fantasma p" data-lido>Marcar como lido</button></p>` : ''}
       <div class="ppv-topo">
         <div class="ppv-linha"><span class="ppv-sel ${V ? 'aprovado' : 'rascunho'}">${V ? 'Versão ' + V.n + ' · ' + esc(quando(V.em)) : 'Ainda não publicada'}</span><span class="esticar"></span>
+          <button type="button" class="bt fantasma p" data-colar-abrir><svg><use href="#i-copiar"/></svg>Colar proposta pronta</button>
           ${link ? `<button type="button" class="bt fantasma p" data-copiar-link>Copiar o link</button><a class="bt fantasma p" target="_blank" rel="noopener" href="${esc(link)}">Ver a página</a>` : ''}</div>
+        <div class="ppv-colar" hidden>${campo('Cole aqui o bloco que o Claude entregou na conversa do cliente (botão Copiar)', `<textarea id="ppvColarTx" rows="5" placeholder='{"vem_proposta": 1, ...}'></textarea>`)}
+          <div class="ppv-linha"><button type="button" class="bt primario p" data-colar>Trazer para a ficha</button><button type="button" class="bt perigo p" data-colar-fechar>Fechar</button><span class="esticar"></span><small class="ppv-hist">Nada vai para o cliente: só preenche a ficha. Você confere e toca em Publicar.</small></div></div>
         <div class="ppv-form">${campo('Nome da viagem', inp('titulo', p.titulo, 'África do Sul e Maurício · jan/fev 2027'))}${campo('Viajantes (primeiro nome, separados por vírgula)', inp('viajantes', p.viajantes, 'Alexandre, Vanessa'))}
           ${campo('Meu serviço de organização (R$)', inp('servico', p.servico, '900,00', 1))}${campo('Crédito de indicação (R$)', inp('credito', p.credito, '0,00', 1))}${campo('Total nos sites (R$)', inp('siteTotal', p.siteTotal, 'soma das opções, se preenchidas', 1))}</div>
-        ${campo('Como o cliente paga (uma linha cada; aparece no resumo da página)', `<textarea data-pk="pagamento" placeholder="Passagens: no seu cartão, na hora da emissão&#10;Meu serviço: no PIX">${esc(p.pagamento || '')}</textarea>`)}
+        ${campo('Como o cliente paga (uma linha cada; aparece no resumo da página)', `<textarea data-pk="pagamento" rows="${Math.max(2, linhas(p.pagamento).length + 1)}" style="min-height:0" placeholder="Passagens: no seu cartão, na hora da emissão&#10;Meu serviço: no PIX">${esc(p.pagamento || '')}</textarea>`)}
         ${res ? `<div class="ppv-res"><div class="ppv-k"><span>Passagens</span><b>${R(res.pass)}</b></div><div class="ppv-k"><span>Cliente paga</span><b>${R(res.paga)}</b></div><div class="ppv-k"><span>Nos sites</span><b>${res.site ? R(res.site) : 'falta'}</b></div><div class="ppv-k"><span>Economia</span><b class="${res.eco > 0 ? 'verde' : 'verm'}">${res.site ? R(res.eco) + ' (' + Math.round(res.pct) + '%)' : 'falta o site'}</b></div></div>
           ${res.site && res.paga >= res.site ? `<p class="ppv-aviso">Regra 18: o total ao cliente não fica abaixo dos sites. A Torre não publica assim.</p>` : ''}` : ''}
       </div>
@@ -91388,6 +91435,9 @@ function prepAbrir(){
     on('[data-copiar-link]', () => mtCopiar(linkDe(p), 'Link copiado. Espere a capa aparecer no WhatsApp antes de enviar.'));
     on('[data-msg]', b => mtCopiar(msgs(c, p)[b.dataset.msg][1], 'Mensagem copiada.'));
     on('[data-lido]', () => mudar(cid, q => { q.novas = 0; }));
+    on('[data-colar-abrir]', () => { const c2 = box.querySelector('.ppv-colar'); c2.hidden = false; box.querySelector('#ppvColarTx').focus(); });
+    on('[data-colar-fechar]', () => { box.querySelector('.ppv-colar').hidden = true; });
+    on('[data-colar]', () => importar(cid, box.querySelector('#ppvColarTx').value));
     /* 07/12/2026: aprovação que o cliente deu no WhatsApp (não na página) entra com o dia e a hora da mensagem dele */
     on('[data-zap-ok]', bt => {
       const i = bt.dataset.zapOk, cx = box.querySelector(`[data-zap-em="${i}"]`), em = cx && cx.value ? Date.parse(cx.value) : NaN;
@@ -91419,7 +91469,7 @@ function prepAbrir(){
         const n = String(bar.querySelectorAll('[role=tab]').length);
         const pn = document.createElement('div'); pn.className = 'gfi-painel'; pn.setAttribute('role', 'tabpanel'); pn.hidden = true; pn.inert = true; pn.dataset.i = n;
         pn.innerHTML = `<div class="eq-tit">Proposta</div><div id="ppvBox"></div>`; pilha.appendChild(pn);
-        const bt = document.createElement('button'); bt.type = 'button'; bt.setAttribute('role', 'tab'); bt.setAttribute('aria-selected', 'false'); bt.dataset.i = n; bt.textContent = 'Proposta';
+        const bt = document.createElement('button'); bt.type = 'button'; bt.setAttribute('role', 'tab'); bt.setAttribute('aria-selected', 'false'); bt.dataset.i = n; bt.innerHTML = '<svg aria-hidden="true"><use href="#i-mapa"/></svg>Proposta';   /* 07/12/2026: ícone igual às outras abas */
         const jor = [...bar.querySelectorAll('[role=tab]')].find(b => b.textContent.trim() === 'Jornadas');
         if (jor) jor.after(bt); else bar.appendChild(bt);
         bt.onclick = () => gfiIrAba._ir(n);
