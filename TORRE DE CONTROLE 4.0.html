@@ -91172,6 +91172,16 @@ function prepAbrir(){
 .ppv-nova{ display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:9px 12px; border-radius:12px; background:var(--sup-1, transparent); border:1px solid var(--fio); }
 .ppv-nova > span{ flex:1 1 260px; min-width:0; display:grid; gap:2px; } .ppv-nova small{ color:var(--grafite); } .ppv-nova em{ font-style:normal; color:var(--giz); }
 .ppv-nova.ajuste{ border-color:color-mix(in oklab, #F2A541 55%, var(--fio)); }
+.ppv-sel.pfmud{ color:#6FB1F0; border-color:color-mix(in oklab, #6FB1F0 55%, var(--fio)); }
+.ppv-pf{ border-color:color-mix(in oklab, var(--ouro, #E2BE6A) 40%, var(--fio)); }
+.ppv-pfg{ display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px; }
+.ppv-pfc{ padding:10px 12px; border-radius:12px; background:var(--sup-2); display:grid; gap:6px; align-content:start; min-width:0; }
+.ppv-pfc.larga{ grid-column:1 / -1; }
+.ppv-pfc > span{ font:600 calc(10.5px * var(--esc, 1))/1.2 var(--f-m, inherit); letter-spacing:.1em; text-transform:uppercase; color:#E2BE6A; }
+.ppv-pfc b{ color:var(--giz); font-size:calc(14px * var(--esc, 1)); font-weight:600; overflow-wrap:anywhere; } .ppv-pfc em{ font-style:normal; color:var(--grafite); }
+.ppv-pfl{ display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; padding:5px 0; border-top:1px solid var(--fio-suave, rgba(127,127,127,.18)); } .ppv-pfl:first-of-type{ border-top:0; }
+.ppv-pfl em{ font-size:calc(12px * var(--esc, 1)); min-width:150px; } .ppv-pfl small{ color:var(--grafite); font-size:calc(12px * var(--esc, 1)); }
+.ppv-topo.ppv-pisca{ outline:2px solid #4ED19A; outline-offset:2px; }
 .ppv-bloco.ppv-pisca{ outline:2px solid #4ED19A; outline-offset:2px; transition:outline-color .3s; }
 .ppv-sel.pend{ color:#F2A541; border-color:color-mix(in oklab, #F2A541 55%, var(--fio)); }
 @media (max-width:640px){ .ppv-topo{ padding:12px; } }
@@ -91222,7 +91232,7 @@ function prepAbrir(){
     return {pass, hosp, serv, cred, paga, site, eco:site ? site - paga : 0, pct:site ? (site - paga) / site * 100 : 0};
   }
   /* assinatura do conteúdo de um bloco (para saber o que mudou de uma versão para outra) */
-  const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])].concat(b.voos || b.avisos || b.conexao ? [b.voos || '', b.avisos || '', b.conexao || ''] : []).concat(b.tipo === 'hotel' ? ['hotel', b.checkin || '', b.checkout || '', JSON.stringify(b.hoteis || [])] : []));
+  const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])].concat(b.voos || b.avisos || b.conexao ? [b.voos || '', b.avisos || '', b.conexao || ''] : []).concat(b.tipo === 'hotel' ? ['hotel', b.checkin || '', b.checkout || '', JSON.stringify(b.hoteis || [])] : []).concat(b.tipo === 'preferencias' ? ['pref', JSON.stringify(b.quartos || []), JSON.stringify(b.paradas || []), b.lembrete || ''] : []));
   /* 07/12/2026: voo estruturado (um por linha): "Companhia | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg | Voo direto" */
   const pontoVoo = s => { const m = String(s || '').trim().match(/^([A-Z]{3})\b\s*[·-]?\s*(.*)$/); return m ? {c:m[1], n:m[2]} : {c:'', n:String(s || '').trim()}; };
   const vooDe = l => { const x = String(l).split('|').map(s => s.trim()); return {cia:x[0] || '', de:pontoVoo(x[1]), para:pontoVoo(x[2]), sai:x[3] || '', chega:x[4] || '', mala:x[5] || '', tipo:x[6] || ''}; };
@@ -91230,7 +91240,30 @@ function prepAbrir(){
   const precoDe = b => JSON.stringify((b.opcoes || []).map(o => [nnum(o.porPessoa), nnum(o.grupo), nnum(o.pax)]));
   /* 07/12/2026 (seção 11): bloco de HOTEL. Chave de cada dia = data + tipo (sem tipo = voo). Cada hotel vira uma opção do dia:
      o resumo, o controle de preço e a escolha do cliente usam o mesmo caminho testado do Aprovo. */
-  const tipoDe = b => b && b.tipo === 'hotel' ? 'hotel' : 'voo';
+  const tipoDe = b => b && b.tipo === 'hotel' ? 'hotel' : b && b.tipo === 'preferencias' ? 'preferencias' : 'voo';
+  /* 07/12/2026 (seção 12): formulário "Antes dos hotéis" (preferências de hospedagem). Um por proposta, sem data, no topo. */
+  const CAMA_TX = {casal:'1 cama de casal', solteiro:'2 camas de solteiro', tanto:'cama: tanto faz'};
+  const EST_TX = {pratico:'Prático ★', conforto:'Conforto ★★', luxo:'Luxo ★★★'};
+  const camaDe = v => /casal/i.test(v) ? 'casal' : /solt/i.test(v) ? 'solteiro' : 'tanto';
+  const quartosLimpos = v => (Array.isArray(v) ? v : []).map(q => ({p:(Array.isArray(q && (q.p || q.pessoas)) ? (q.p || q.pessoas) : []).map(x => String(x).trim().slice(0, 30)).filter(Boolean).slice(0, 8), cama:CAMA_TX[q && q.cama] ? q.cama : camaDe(q && q.cama)})).slice(0, 12);
+  const paradasLimpas = v => (Array.isArray(v) ? v : []).map(x => ({cidade:String((x && x.cidade) || '').trim().slice(0, 60), datas:String((x && x.datas) || '').trim().slice(0, 40)})).filter(x => x.cidade).slice(0, 12);
+  function prefLimpa(d){
+    d = d && typeof d === 'object' ? d : {}; const ok = (v, l) => l.includes(v) ? v : '';
+    return {q:quartosLimpos(d.q), com:ok(d.com, ['sim', 'tanto']), est:(Array.isArray(d.est) ? d.est : []).slice(0, 12).map(x => ok(x, ['pratico', 'conforto', 'luxo'])),
+      cafe:ok(d.cafe, ['sim', 'tanto']), canc:ok(d.canc, ['flex', 'barato']), obs:String(d.obs || '').slice(0, 600)};
+  }
+  const prefResps = (p, b) => p.respostas.filter(r => r.b === b.id && r.r === 'pref' && r.pf);
+  const prefBloco = p => p.blocos.find(b => b.tipo === 'preferencias');
+  /* hotel cotado antes da resposta atual das preferências (ou com outra resposta): a VEM precisa recotar */
+  function prefMudou(p, b){
+    if (tipoDe(b) !== 'hotel') return false;
+    const pb = prefBloco(p); if (!pb) return false;
+    const rs = prefResps(p, pb); if (!rs.length) return false;
+    const cot = nnum(b.cotadoEm), depois = rs.filter(r => r.em > cot); if (!depois.length) return false;
+    const antes = rs.filter(r => r.em <= cot).pop();
+    const base = antes ? antes.pf : {q:quartosLimpos(pb.quartos), com:'', est:[], cafe:'', canc:'', obs:''};
+    return JSON.stringify(depois[depois.length - 1].pf) !== JSON.stringify(base);
+  }
   const idHotel = n => { let h = 5381; String(n || '').trim().toLowerCase().split('').forEach(ch => { h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; }); return 'h' + h.toString(36); };
   const urlFoto = u => { u = String(u || '').trim(); return /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; };
   function hotelLimpo(h){
@@ -91274,6 +91307,7 @@ function prepAbrir(){
   }
   function situacao(p, b){
     if (b.pub === false) return ['rascunho', 'Rascunho'];
+    if (tipoDe(b) === 'preferencias') return prefResps(p, b).length ? ['aprovado', 'Respondido'] : ['decidir', 'Aguardando as respostas'];
     if (b.loc) return ['emitido', 'Emitido · ' + b.loc];
     const N = p.versoes.length ? p.versoes[p.versoes.length - 1].n : 0;
     const mv = verMudou(p, b.id), r = ultimaResp(p, b.id);
@@ -91302,7 +91336,7 @@ function prepAbrir(){
   ];
   function conferir(payload){
     /* só os textos que o cliente lê (ids, chave, horários e o telefone da VEM ficam de fora da busca) */
-    const tx = []; (function anda(x, k){ if (typeof x === 'string'){ if (!['id', 'k', 'tk', 'o', 'fone', 'st', 'fotos', 'tipo'].includes(k)) tx.push(x); } else if (Array.isArray(x)) x.forEach(y => anda(y, k)); else if (x && typeof x === 'object') Object.entries(x).forEach(([kk, y]) => anda(y, kk)); })(payload, '');
+    const tx = []; (function anda(x, k){ if (typeof x === 'string'){ if (!['id', 'k', 'tk', 'o', 'fone', 'st', 'fotos', 'tipo', 't', 'obs'].includes(k)) tx.push(x); } else if (Array.isArray(x)) x.forEach(y => anda(y, k)); else if (x && typeof x === 'object') Object.entries(x).forEach(([kk, y]) => anda(y, kk)); })(payload, '');
     const t = tx.join('\n');
     const achados = []; PROIBIDO.forEach(([re, n]) => { const m = t.match(re); if (m) achados.push(n + ': "' + m[0] + '"'); });
     return achados;
@@ -91312,6 +91346,13 @@ function prepAbrir(){
   function montarPayload(c, p){
     const vs = p.versoes, V = vs[vs.length - 1]; if (!V) return null;
     const blocos = (V.blocos || []).map(b => {
+      if (tipoDe(b) === 'preferencias'){
+        const rs = prefResps(p, b), r = rs[rs.length - 1];
+        return {id:b.id, tipo:'preferencias', data:'', dia:'', titulo:b.titulo || 'Antes dos hotéis', linhas:[], consultado:'', st:r ? 'aprovado' : 'decidir', stTx:r ? 'Respondido' : 'Responda antes dos hotéis', loc:'',
+          voos:[], conexao:'', avisos:[], checkin:'', checkout:'', hoteis:[], opcoes:[],
+          pref:{quartos:quartosLimpos(b.quartos), paradas:paradasLimpas(b.paradas), lembrete:String(b.lembrete || '')},
+          resp:r ? {r:'pref', o:'', t:'', c:'', em:r.em, pf:r.pf} : null};
+      }
       const [st, stTx] = situacao(p, b), r = ultimaResp(p, b.id);
       return {id:b.id, data:b.data || '', dia:diaTx(b.data), titulo:b.titulo || '', linhas:linhas(b.linhas), consultado:b.consultado || '', st, stTx, loc:b.loc || '',
         voos:linhas(b.voos).map(vooDe), conexao:String(b.conexao || '').trim(), avisos:linhas(b.avisos),
@@ -91387,8 +91428,9 @@ function prepAbrir(){
       r.j.forEach(row => {
         const m = mapa[row.token], d = row.dados || {}; if (!m || d.tipo !== 'prop') return;
         const c = cli(m.cid), p = prop(c); if (p.respostas.some(x => x.srv === row.id)) return;
-        const rr = ['aprovo', 'ajustar', 'tudo', 'obs'].includes(d.r) ? d.r : null; if (!rr) return;
+        const rr = ['aprovo', 'ajustar', 'tudo', 'obs', 'pref'].includes(d.r) ? d.r : null; if (!rr) return;
         const it = {srv:row.id, ver:m.ver, b:m.b || '', r:rr, o:String(d.o || '').slice(0, 20), t:String(d.t || '').slice(0, 1500), em:Date.parse(row.criado) || Date.now()};
+        if (rr === 'pref'){ it.pf = prefLimpa(d.pf); it.t = ''; it.o = ''; }
         novos[m.cid] = novos[m.cid] || []; novos[m.cid].push(it);
       });
       const cids = Object.keys(novos);
@@ -91410,7 +91452,7 @@ function prepAbrir(){
       try { gcDB().forEach(c => { const p = c.proposta; if (!p || !p.novas) return;
         const ult = p.respostas[p.respostas.length - 1] || {};
         L.push({grau:3, tipo:'cliente', dias:0, ref:'ppv:' + c.id + ':' + (ult.srv || 0), curto:acpNome(c.nome) + ' respondeu', ir:['inicio'],
-          t:`${acpNome(c.nome)} respondeu a proposta`, s:`${p.novas} ${p.novas === 1 ? 'resposta nova' : 'respostas novas'} · ${ult.r === 'ajustar' ? 'pediu ajuste' : ult.r === 'obs' ? 'mandou sugestão' : (() => { const bl = (p.blocos || []).find(x => x.id === ult.b), h = bl && bl.tipo === 'hotel' && (bl.opcoes || []).find(o => o.id === ult.o); return h ? 'escolheu o hotel ' + h.titulo : 'aprovou'; })()} · ${quando(ult.em)}`,
+          t:`${acpNome(c.nome)} respondeu a proposta`, s:`${p.novas} ${p.novas === 1 ? 'resposta nova' : 'respostas novas'} · ${ult.r === 'ajustar' ? 'pediu ajuste' : ult.r === 'obs' ? 'mandou sugestão' : ult.r === 'pref' ? 'respondeu as preferências de hospedagem' : (() => { const bl = (p.blocos || []).find(x => x.id === ult.b), h = bl && bl.tipo === 'hotel' && (bl.opcoes || []).find(o => o.id === ult.o); return h ? 'escolheu o hotel ' + h.titulo : 'aprovou'; })()} · ${quando(ult.em)}`,
           fn:`ppvAbrir('${c.id}')`}); }); } catch(e){ console.error(e); }
       return L;
     };
@@ -91449,6 +91491,7 @@ function prepAbrir(){
     const L = v => Array.isArray(v) ? v.map(String).join('\n') : String(v == null ? '' : v);
     const ach = conferir({titulo:j.titulo, viajantes:L(j.viajantes), pagamento:L(j.pagamento),
       blocos:j.blocos.map(b => ({titulo:b.titulo, linhas:L(b.linhas), avisos:L(b.avisos), conexao:L(b.conexao), voos:(Array.isArray(b.voos) ? b.voos : []).map(vooTx).join('\n'), opcoes:(b.opcoes || []).map(o => ({titulo:o.titulo, linhas:L(o.linhas)})),
+        lembrete:L(b.lembrete), paradas:(Array.isArray(b.paradas) ? b.paradas : []).map(x => [x && x.cidade, x && x.datas].join(' ')).join('\n'),
         checkin:L(b.checkin), checkout:L(b.checkout), hoteis:(Array.isArray(b.hoteis) ? b.hoteis : []).map(h => { const x = Object.assign({}, h); delete x.fotos; return x; })}))});
     if (ach.length) return avisar('Não trouxe, porque tem dado que não pode ir para o cliente: ' + ach.join('; '), 'erro', 12000);
     let nZap = 0;
@@ -91462,15 +91505,20 @@ function prepAbrir(){
          O que foi colado substitui só os dias do MESMO tipo; os dias de outro tipo ficam como estavam. */
       const velhos = q.blocos, usados = new Set();
       const novos = j.blocos.map(b => {
-        const t = tipoDe(b), mesmo = x => !usados.has(x) && tipoDe(x) === t && x.data && x.data === b.data;
+        const t = tipoDe(b), mesmo = x => !usados.has(x) && tipoDe(x) === t && (t === 'preferencias' || (x.data && x.data === b.data));
         const v = velhos.find(x => mesmo(x) && x.titulo === b.titulo) || velhos.find(mesmo);
         if (v) usados.add(v);
+        if (t === 'preferencias')
+          return {id:v ? v.id : ID(6), tipo:'preferencias', data:'', titulo:String(b.titulo || 'Antes dos hotéis'), quartos:quartosLimpos(b.quartos), paradas:paradasLimpas(b.paradas),
+            lembrete:String(b.lembrete || ''), linhas:'', consultado:'', pub:b.pub !== false, loc:'', opcoes:[], _aberto:false};
         if (t === 'hotel'){
           const hs = hoteisLimpos(b.hoteis), ops = opsDeHoteis(hs);
           if (ops.length && !ops.some(o => o.rec)) ops[0].rec = true;
-          return {id:v ? v.id : ID(6), tipo:'hotel', data:String(b.data || ''), titulo:String(b.titulo || ''), linhas:L(b.linhas), consultado:String(b.consultado || ''),
+          const nb = {id:v ? v.id : ID(6), tipo:'hotel', data:String(b.data || ''), titulo:String(b.titulo || ''), linhas:L(b.linhas), consultado:String(b.consultado || ''),
             checkin:String(b.checkin || ''), checkout:String(b.checkout || ''), hoteis:hs, avisos:L(b.avisos),
             pub:b.pub !== false, loc:v && v.loc ? v.loc : String(b.loc || ''), opcoes:ops, _aberto:false};
+          nb.cotadoEm = v && assin(v) === assin(nb) ? nnum(v.cotadoEm) : Date.now();   /* quando este hotel foi cotado (para saber se as preferências mudaram depois) */
+          return nb;
         }
         const ops = (b.opcoes || []).map((o, k) => { const vo = v && (v.opcoes || []).find(x => x.titulo === o.titulo);
           return {id:vo ? vo.id : ID(5), titulo:String(o.titulo || ''), linhas:L(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || '', grupo:nnum(o.grupo), site:nnum(o.site), rec:o.rec != null ? !!o.rec : k === 0}; });
@@ -91497,8 +91545,9 @@ function prepAbrir(){
     });
     /* a página no ar passa a mostrar a situação certa de cada dia na hora (mesma versão, mesmo link) */
     if (prop(cli(cid)).versoes.length && !pendente(prop(cli(cid)))) gravarServidor(cli(cid), prop(cli(cid))).catch(e => console.warn('proposta: situação no link', e));
-    const nHot = j.blocos.filter(b => tipoDe(b) === 'hotel').length, nVoo = j.blocos.length - nHot;
-    avisar(`Trouxe ${nVoo ? nVoo + (nVoo === 1 ? ' dia de voo' : ' dias de voo') : ''}${nVoo && nHot ? ' e ' : ''}${nHot ? nHot + (nHot === 1 ? ' bloco de hotel' : ' blocos de hotel') : ''}${nZap ? ' e ' + nZap + (nZap === 1 ? ' aprovação' : ' aprovações') + ' do WhatsApp' : ''}. Confira e, quando estiver certo, toque em Publicar.`, 'ok', 9000);
+    const nHot = j.blocos.filter(b => tipoDe(b) === 'hotel').length, nPref = j.blocos.filter(b => tipoDe(b) === 'preferencias').length, nVoo = j.blocos.length - nHot - nPref;
+    const partes = [nPref ? 'o formulário "Antes dos hotéis"' : '', nVoo ? nVoo + (nVoo === 1 ? ' dia de voo' : ' dias de voo') : '', nHot ? nHot + (nHot === 1 ? ' bloco de hotel' : ' blocos de hotel') : ''].filter(Boolean);
+    avisar(`Trouxe ${partes.length > 1 ? partes.slice(0, -1).join(', ') + ' e ' + partes[partes.length - 1] : partes[0] || 'nada'}${nZap ? ' e ' + nZap + (nZap === 1 ? ' aprovação' : ' aprovações') + ' do WhatsApp' : ''}. Confira e, quando estiver certo, toque em Publicar.`, 'ok', 9000);
   }
 
   /* ── 07/12/2026: qual versão está no ar e se há mudança ainda não publicada ── */
@@ -91548,6 +91597,7 @@ function prepAbrir(){
   function respTx(p, r){
     const b = p.blocos.find(x => x.id === r.b), o = b && r.o && (b.opcoes || []).find(x => x.id === r.o);
     const dia = b ? (diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || '') : '';
+    if (r.r === 'pref') return {dia:'Antes dos hotéis', acao:prefResps(p, b || {}).indexOf(r) > 0 ? 'Alterou as preferências de hospedagem' : 'Respondeu as preferências de hospedagem', t:'', bi:-2, ajuste:false};
     const acao = r.r === 'tudo' ? 'Aprovou a viagem toda' : r.r === 'obs' ? 'Mandou sugestão' : r.r === 'ajustar' ? 'Pediu ajuste'
       : b && b.tipo === 'hotel' ? 'Escolheu o hotel ' + (o ? o.titulo : '') : 'Aprovou' + (o && (b.opcoes || []).length > 1 ? ' · ' + o.titulo : '');
     return {dia, acao, t:r.t || '', bi:b ? p.blocos.indexOf(b) : -1, ajuste:r.r === 'ajustar'};
@@ -91556,7 +91606,7 @@ function prepAbrir(){
     const lista = (p.novas ? listaNovas(p, cid) : VISTAS[cid]) || [];
     if (!lista.length) return '';
     return `<div class="ppv-novas"><div class="ppv-linha"><b>${esc(acpNome(c.nome))} respondeu a proposta</b><small class="ppv-hist">${lista.length} ${lista.length === 1 ? 'resposta' : 'respostas'} · já ficou como lido (o aviso do sino apagou)</small></div>
-      ${lista.map(r => { const x = respTx(p, r); return `<div class="ppv-nova${x.ajuste ? ' ajuste' : ''}"><span><b>${esc(x.acao)}</b>${x.dia ? ` <small>${esc(x.dia)}</small>` : ''}${x.t ? `<em>“${esc(x.t)}”</em>` : ''}</span><small>${esc(quando(r.em))} · versão ${r.ver}</small>${x.bi >= 0 ? `<button type="button" class="bt fantasma p" data-ver-dia="${x.bi}">Ver o dia</button>` : ''}</div>`; }).join('')}</div>`;
+      ${lista.map(r => { const x = respTx(p, r); return `<div class="ppv-nova${x.ajuste ? ' ajuste' : ''}"><span><b>${esc(x.acao)}</b>${x.dia ? ` <small>${esc(x.dia)}</small>` : ''}${x.t ? `<em>“${esc(x.t)}”</em>` : ''}</span><small>${esc(quando(r.em))} · versão ${r.ver}</small>${x.bi >= 0 ? `<button type="button" class="bt fantasma p" data-ver-dia="${x.bi}">Ver o dia</button>` : x.bi === -2 ? `<button type="button" class="bt fantasma p" data-ver-pref>Ver as respostas</button>` : ''}</div>`; }).join('')}</div>`;
   }
 
   /* ── a aba Proposta na ficha ───────────────────────────────────────────── */
@@ -91570,9 +91620,41 @@ function prepAbrir(){
         <small class="ppv-hist">${'★'.repeat(h.estrelas)} · nota ${esc(nBR2(h.nota).replace(/,00$/, ''))} (${esc(String(h.avaliacoes))} avaliações) · ${esc(h.distancia)} · ${h.quartos || '?'} quartos · ${esc(R(h.grupo))} (${esc(R(h.porQuarto))} por quarto) · ${h.fotos.length} ${h.fotos.length === 1 ? 'foto' : 'fotos'}</small></div>`).join('') || '<p class="ppv-hist">Nenhum hotel ainda: use "Colar proposta pronta".</p>'}
       ${campo('Lista completa dos hotéis (formato do Colar; mexa só se souber)', `<textarea data-pk="b.${i}.hoteisTx" rows="4" spellcheck="false" style="font:12px/1.4 var(--mono, monospace)">${esc(JSON.stringify(hs.map(h => { const x = Object.assign({}, h); delete x.id; return x; }), null, 1))}</textarea>`)}`;
   }
+  function prefEditorHTML(p, b, i){
+    const [st, stTx] = situacao(p, b);
+    const qTx = (b.quartos || []).map(q => q.p.join(', ') + ' | ' + q.cama).join('\n'), pTx = (b.paradas || []).map(x => x.cidade + (x.datas ? ' | ' + x.datas : '')).join('\n');
+    return `<details class="ppv-bloco" data-bi="${i}"${b._aberto ? ' open' : ''}><summary><b>${esc(b.titulo || 'Antes dos hotéis')} · formulário de hospedagem</b><span class="ppv-sel ${st}">${esc(stTx)}</span></summary><div>
+      <small class="ppv-hist">É a sugestão que o cliente vê já preenchida. Ele confirma ou muda; as respostas aparecem em "Preferências de hospedagem", no alto da aba.</small>
+      ${campo('Quartos sugeridos (um por linha: nomes separados por vírgula | casal, solteiro ou tanto)', `<textarea data-pk="b.${i}.quartosTx" rows="${Math.max(3, (b.quartos || []).length + 1)}" placeholder="Alexandre, Vanessa | casal">${esc(qTx)}</textarea>`)}
+      ${campo('Paradas da viagem (uma por linha: Cidade | datas)', `<textarea data-pk="b.${i}.paradasTx" rows="${Math.max(3, (b.paradas || []).length + 1)}" placeholder="Cidade do Cabo | 24–27/01">${esc(pTx)}</textarea>`)}
+      ${campo('Lembrete já escrito na pergunta 6 (o cliente pode mudar)', inp(`b.${i}.lembrete`, b.lembrete, 'Ex.: Marcel tem 2,10 m: cama king ou mais comprida?'))}
+      <div class="ppv-form">${campo('Pronto para o cliente?', `<select data-pk="b.${i}.pub"><option value="1"${b.pub !== false ? ' selected' : ''}>Sim, entra na próxima versão</option><option value="0"${b.pub === false ? ' selected' : ''}>Não, rascunho</option></select>`)}</div>
+      <div class="ppv-linha"><span class="esticar"></span><button type="button" class="bt vermelho-solido p" data-tirar-b="${i}">Excluir bloco</button></div>
+    </div></details>`;
+  }
+  /* "Preferências de hospedagem": o que o cliente respondeu (ou, antes disso, a sugestão da VEM), em quadro */
+  function prefPainelHTML(p){
+    const pb = prefBloco(p); if (!pb) return '';
+    const rs = prefResps(p, pb), r = rs[rs.length - 1], a = r ? r.pf : {q:quartosLimpos(pb.quartos), com:'', est:[], cafe:'', canc:'', obs:''};
+    const mud = p.blocos.filter(b => prefMudou(p, b)), par = pb.paradas || [];
+    const card = (rot, html, larga) => `<div class="ppv-pfc${larga ? ' larga' : ''}"><span>${rot}</span>${html}</div>`;
+    const nada = '<em>—</em>';
+    return `<div class="ppv-topo ppv-pf" id="ppvPref"><div class="ppv-linha"><b style="color:var(--giz)">Preferências de hospedagem</b><span class="ppv-sel ${r ? 'aprovado' : 'decidir'}">${r ? 'Respondido' : 'Aguardando as respostas'}</span>${mud.length ? '<span class="ppv-sel pfmud">Preferências mudaram</span>' : ''}</div>
+      <small class="ppv-hist">${r ? `Respondido em ${esc(quando(r.em))} · versão ${r.ver}${rs.length > 1 ? ` · alterou ${rs.length - 1} ${rs.length === 2 ? 'vez' : 'vezes'} (primeira resposta em ${esc(quando(rs[0].em))})` : ''}` : 'O cliente ainda não respondeu. Abaixo, a sugestão da VEM que ele vê já preenchida.'}</small>
+      ${mud.length ? `<div class="ppv-aviso">As preferências mudaram depois da cotação de ${mud.map(b => `<b>${esc((diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + b.titulo)}</b>`).join(', ')}. Recote o hotel (cole a cotação nova) ou, se ele continua servindo, toque em "Já conferi". ${mud.map(b => `<button type="button" class="bt fantasma p" data-pf-conferi="${p.blocos.indexOf(b)}">Já conferi: ${esc(b.titulo)}</button>`).join(' ')}</div>` : ''}
+      <div class="ppv-pfg">
+        ${card('Quartos', (a.q || []).map((q, i) => `<div class="ppv-pfl"><em>Quarto ${i + 1}</em><b>${esc(q.p.join(', ') || 'vazio')}</b><small>${esc(CAMA_TX[q.cama] || '')}</small></div>`).join('') || nada, true)}
+        ${par.length ? card('Estilo de hotel', par.map((x, i) => `<div class="ppv-pfl"><em>${esc(x.cidade)}${x.datas ? ' · ' + esc(x.datas) : ''}</em><b>${esc(EST_TX[(a.est || [])[i]] || '—')}</b></div>`).join(''), true) : ''}
+        ${card('Porta interna', `<b>${a.com === 'sim' ? 'Sim, se possível' : a.com === 'tanto' ? 'Tanto faz' : '—'}</b>`)}
+        ${card('Café da manhã', `<b>${a.cafe === 'sim' ? 'Quer incluído' : a.cafe === 'tanto' ? 'Tanto faz' : '—'}</b>`)}
+        ${card('Cancelamento', `<b>${a.canc === 'flex' ? 'Prefere poder cancelar' : a.canc === 'barato' ? 'Prefere o menor preço' : '—'}</b>`)}
+        ${card('Pedido especial', `<b>${r ? esc(a.obs || 'nada') : esc(pb.lembrete || '—')}</b>`, true)}
+      </div></div>`;
+  }
   function blocoHTML(p, b, i){
+    if (tipoDe(b) === 'preferencias') return prefEditorHTML(p, b, i);
     const [st, stTx] = situacao(p, b), rs = p.respostas.filter(r => r.b === b.id || r.r === 'tudo');
-    return `<details class="ppv-bloco" data-bi="${i}"${b._aberto ? ' open' : ''}><summary><b>${esc((diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'Novo bloco'))}</b><span class="ppv-sel ${st}">${esc(stTx)}</span></summary><div>
+    return `<details class="ppv-bloco" data-bi="${i}"${b._aberto ? ' open' : ''}><summary><b>${esc((diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'Novo bloco'))}</b><span class="ppv-sel ${st}">${esc(stTx)}</span>${prefMudou(p, b) ? '<span class="ppv-sel pfmud">Preferências mudaram</span>' : ''}</summary><div>
       <div class="ppv-form">
         ${campo('Data', `<input type="date" data-pk="b.${i}.data" value="${esc(b.data || '')}">`)}
         ${campo('Título', inp(`b.${i}.titulo`, b.titulo, 'Joanesburgo → Cidade do Cabo'))}
@@ -91615,9 +91697,10 @@ function prepAbrir(){
         ${res ? `<div class="ppv-res"><div class="ppv-k"><span>Passagens</span><b>${R(res.pass)}</b></div>${res.hosp ? `<div class="ppv-k"><span>Hospedagem</span><b>${R(res.hosp)}</b></div>` : ''}<div class="ppv-k"><span>Cliente paga</span><b>${R(res.paga)}</b></div><div class="ppv-k"><span>Nos sites</span><b>${res.site ? R(res.site) : 'falta'}</b></div><div class="ppv-k"><span>Economia</span><b class="${res.eco > 0 ? 'verde' : 'verm'}">${res.site ? R(res.eco) + ' (' + Math.round(res.pct) + '%)' : 'falta o site'}</b></div></div>
           ${res.site && res.paga >= res.site ? `<p class="ppv-aviso">Regra 18: o total ao cliente não fica abaixo dos sites. A Torre não publica assim.</p>` : ''}` : ''}
       </div>
+      ${prefPainelHTML(p)}
       <b style="color:var(--giz);margin-top:4px">Blocos (um por dia ou trecho)</b>
       ${rot.length ? rot.map(b => blocoHTML(p, b, p.blocos.indexOf(b))).join('') : `<p class="ppv-hist">Nenhum bloco ainda. Comece pelo primeiro dia da viagem.</p>`}
-      <div class="ppv-linha"><button type="button" class="bt fantasma" data-novo-b><svg><use href="#i-mais"/></svg>Novo bloco</button></div>
+      <div class="ppv-linha"><button type="button" class="bt fantasma" data-novo-b><svg><use href="#i-mais"/></svg>Novo bloco</button>${prefBloco(p) ? '' : `<button type="button" class="bt fantasma" data-novo-pref><svg><use href="#i-mais"/></svg>Incluir o formulário "Antes dos hotéis"</button>`}</div>
       <div class="ppv-topo">
         ${campo('O que mudou nesta versão (o cliente vê; em branco, a Torre escreve sozinha)', `<textarea data-pk="mudouTx" placeholder="Ex.: o voo de Maurício passou para as 13h10">${esc(p.mudouTx || '')}</textarea>`)}
         <div class="ppv-linha">${estadoHTML(c, p)}</div>
@@ -91642,7 +91725,11 @@ function prepAbrir(){
         if (k[0] === 'b' && k[2] === 'hoteisTx'){ const b = q.blocos[k[1]]; if (!b) return; b._aberto = true;
           let hs; try { hs = hoteisLimpos(JSON.parse(el.value)); } catch(_){ avisar('Não entendi a lista de hotéis. Ela tem que ficar no formato do Colar (entre colchetes).', 'erro', 9000); return; }
           if (!hs.length) return avisar('A lista de hotéis ficou vazia; nada mudou.', 'alerta');
-          b.hoteis = hs; b.opcoes = opsDeHoteis(hs); if (!b.opcoes.some(o => o.rec)) b.opcoes[0].rec = true; }
+          b.hoteis = hs; b.opcoes = opsDeHoteis(hs); if (!b.opcoes.some(o => o.rec)) b.opcoes[0].rec = true; b.cotadoEm = Date.now(); }
+        else if (k[0] === 'b' && k[2] === 'quartosTx'){ const b = q.blocos[k[1]]; if (!b) return; b._aberto = true;
+          b.quartos = quartosLimpos(linhas(el.value).map(l => { const x = l.split('|'); return {p:x[0].split(',').map(n => n.trim()).filter(Boolean), cama:camaDe(x[1] || '')}; })).filter(x => x.p.length); }
+        else if (k[0] === 'b' && k[2] === 'paradasTx'){ const b = q.blocos[k[1]]; if (!b) return; b._aberto = true;
+          b.paradas = paradasLimpas(linhas(el.value).map(l => { const x = l.split('|'); return {cidade:x[0].trim(), datas:(x[1] || '').trim()}; })); }
         else if (k[0] === 'b'){ const b = q.blocos[k[1]]; if (!b) return; b._aberto = true; b[k[2]] = k[2] === 'pub' ? el.value === '1' : val; }
         else if (k[0] === 'o'){ const b = q.blocos[k[1]], o = b && b.opcoes[k[2]]; if (!o) return; b._aberto = true; o[k[3]] = val; }
         else q[k[0]] = val;
@@ -91652,6 +91739,11 @@ function prepAbrir(){
     box.querySelectorAll('.ppv-bloco[data-bi]').forEach(d => d.addEventListener('toggle', () => { const b = prop(cli(cid)).blocos[d.dataset.bi]; if (b) b._aberto = d.open; }));
     const on = (sel, fn) => box.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
     on('[data-novo-b]', () => mudar(cid, q => { const ult = q.blocos.slice().sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))[0]; q.blocos.push({id:ID(6), data:ult && ult.data ? somaDiasISO(ult.data, 1) : '', titulo:'', linhas:'', pub:true, _aberto:true, opcoes:[]}); }));
+    on('[data-novo-pref]', () => mudar(cid, q => { const vs = linhas(String(q.viajantes || '').replace(/,/g, '\n')).map(x => x.split(/\s+/)[0]), qs = [];
+      for (let k = 0; k < vs.length; k += 2) qs.push({p:vs.slice(k, k + 2), cama:'tanto'});
+      q.blocos.unshift({id:ID(6), tipo:'preferencias', data:'', titulo:'Antes dos hotéis', quartos:qs, paradas:[], lembrete:'', linhas:'', consultado:'', pub:true, opcoes:[], _aberto:true}); }));
+    on('[data-pf-conferi]', bt => mudar(cid, q => { const b = q.blocos[bt.dataset.pfConferi]; if (b) b.cotadoEm = Date.now(); }));
+    on('[data-ver-pref]', () => { const d = box.querySelector('#ppvPref'); if (d){ d.scrollIntoView({behavior:'smooth', block:'start'}); d.classList.add('ppv-pisca'); setTimeout(() => d.classList.remove('ppv-pisca'), 1600); } });
     on('[data-hrec]', bt => { const [i, j] = bt.dataset.hrec.split('.').map(Number); mudar(cid, q => { const b = q.blocos[i]; if (!b || !b.hoteis) return; b._aberto = true; b.hoteis.forEach((h, k) => { h.recomendado = k === j; }); b.opcoes = opsDeHoteis(b.hoteis); }); });
     on('[data-tirar-b]', b => confirmar('Excluir este bloco?', 'Ele sai da proposta na próxima versão. As respostas que já chegaram ficam no histórico.', () => mudar(cid, q => { q.blocos.splice(Number(b.dataset.tirarB), 1); })));
     on('[data-nova-op]', b => mudar(cid, q => { const bl = q.blocos[b.dataset.novaOp]; bl._aberto = true; const pax = (bl.opcoes[0] && bl.opcoes[0].pax) || (linhas(String(q.viajantes || '').replace(/,/g, '\n')).length || ''); bl.opcoes.push({id:ID(5), titulo:'', linhas:'', porPessoa:0, pax, rec:!bl.opcoes.length}); }));
@@ -91730,7 +91822,7 @@ html, body{ overflow-x:clip; }
 .pv-ver span{ display:inline-flex; gap:6px; align-items:center; padding:6px 12px; border-radius:99px; border:1px solid color-mix(in srgb, var(--gold) 45%, transparent); color:var(--gold); font:600 12px/1.2 var(--sans); letter-spacing:.04em; }
 .pv-mud{ margin:18px 0 0; padding:14px 16px; border-radius:18px; border:1px solid rgba(111,177,240,.45); background:rgba(111,177,240,.10); color:var(--ink); font-size:15px; line-height:1.5; }
 .pv-mud b{ display:block; color:#8EC5FF; font:600 12px/1.2 var(--sans); letter-spacing:.14em; text-transform:uppercase; margin-bottom:6px; }
-.pv-mud ul{ margin:0 0 10px; padding-left:18px; } .pv-mud button{ min-height:40px; padding:0 18px; border-radius:99px; border:1px solid rgba(111,177,240,.5); background:transparent; color:var(--ink); font:600 14px var(--sans); cursor:pointer; }
+.pv-mud{ display:grid; } .pv-mud ul{ margin:0 0 10px; padding-left:18px; } .pv-mud button{ justify-self:center; min-height:40px; padding:0 18px; border-radius:99px; border:1px solid rgba(111,177,240,.5); background:transparent; color:var(--ink); font:600 14px var(--sans); cursor:pointer; }
 .pv-res{ margin:18px 0 0; padding:16px 18px; border-radius:20px; background:linear-gradient(180deg, color-mix(in srgb, var(--gold) 16%, transparent), color-mix(in srgb, var(--gold) 6%, transparent)); border:1px solid color-mix(in srgb, var(--gold) 40%, transparent); font-size:16px; line-height:1.55; color:var(--ink); }
 .pv-res b{ color:var(--gold); white-space:nowrap; } .pv-res small{ display:block; margin-top:10px; padding-top:10px; border-top:1px solid color-mix(in srgb, var(--gold) 30%, transparent); color:var(--ink3); font-size:13px; }   /* 07/12: linha separando a nota, igual à de cima */
 .pv-res .pv-pag{ margin:10px 0 0; padding:10px 0 0 18px; border-top:1px solid color-mix(in srgb, var(--gold) 30%, transparent); display:grid; gap:4px; font-size:14px; color:var(--ink); }
@@ -91856,8 +91948,102 @@ html, body{ overflow-x:clip; }
 .pv-tudo{ display:flex; align-items:center; justify-content:center; width:100%; min-height:56px; border:0; border-radius:99px; background:linear-gradient(180deg, var(--gold2), var(--gold) 55%, var(--gold3)); color:#1A1405; font:700 16px/1 var(--sans); cursor:pointer; }
 .pv-tudo[hidden]{ display:none; }
 .pv-zap{ display:none; align-items:center; justify-content:center; gap:8px; min-height:50px; border-radius:99px; background:#1FAF5A; color:#fff; font:700 15px/1 var(--sans); text-decoration:none; } .pv-zap.on{ display:flex; }
-.pv-obs label{ display:block; font:600 15px/1.3 var(--sans); margin:0 0 8px; color:var(--ink); }
-.pv-obs button{ margin-top:8px; min-height:46px; padding:0 20px; border-radius:99px; border:1px solid var(--line2); background:transparent; color:var(--ink); font:600 15px var(--sans); cursor:pointer; }
+.pv-obs .ok-tx{ text-align:center; } .pv-obs label{ display:block; font:600 15px/1.3 var(--sans); margin:0 0 8px; color:var(--ink); }
+.pv-obs{ display:grid; } .pv-obs button{ justify-self:center; margin-top:8px; min-height:46px; padding:0 20px; border-radius:99px; border:1px solid var(--line2); background:transparent; color:var(--ink); font:600 15px var(--sans); cursor:pointer; }
+/* 07/12/2026 (seção 12): formulário "Antes dos hotéis" · uma pergunta por cartão, pílulas, fichinhas que se arrastam */
+.pf-ic{ flex:none; width:54px; height:54px; border-radius:14px; display:grid; place-items:center; color:var(--gold); background:linear-gradient(160deg, color-mix(in srgb, var(--gold) 24%, transparent), color-mix(in srgb, var(--gold) 6%, transparent)); border:1px solid color-mix(in srgb, var(--gold) 50%, transparent); box-shadow:0 8px 18px -12px rgba(0,0,0,.6); }
+.pf-ic svg{ width:28px; height:28px; }
+.pf-sub{ font-size:13px; line-height:1.35; opacity:.72; }
+.pb-pref{ border-color:color-mix(in srgb, var(--gold) 38%, transparent); }
+.pf{ display:grid; gap:16px; }
+.pf-prog{ display:grid; gap:8px; }
+.pf-prog-tx{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; font:700 12px/1.2 var(--sans); letter-spacing:.14em; text-transform:uppercase; color:var(--gold); }
+.pf-prog-tx span:last-child{ font-weight:500; letter-spacing:.04em; text-transform:none; font-size:13px; opacity:.75; color:inherit; }
+.pf-barra{ height:6px; border-radius:99px; background:color-mix(in srgb, currentColor 11%, transparent); overflow:hidden; }
+.pf-barra i{ display:block; height:100%; border-radius:99px; background:linear-gradient(90deg, var(--gold3), var(--gold) 60%, var(--gold2)); box-shadow:0 0 12px color-mix(in srgb, var(--gold) 55%, transparent); transition:width .5s cubic-bezier(.2,.8,.2,1); }
+.pf-card{ display:grid; gap:16px; padding:18px 16px; border-radius:20px; background:color-mix(in srgb, currentColor 4%, transparent); border:1px solid color-mix(in srgb, var(--gold) 24%, transparent); }
+.pf-card.ent{ animation:pfEnt .4s cubic-bezier(.2,.8,.2,1); } .pf-card.vol{ animation:pfVol .4s cubic-bezier(.2,.8,.2,1); }
+@keyframes pfEnt{ from{ opacity:0; transform:translateX(24px); } to{ opacity:1; transform:none; } }
+@keyframes pfVol{ from{ opacity:0; transform:translateX(-24px); } to{ opacity:1; transform:none; } }
+.pf-cab{ display:flex; gap:12px; align-items:flex-start; }
+.pf-qic{ flex:none; width:44px; height:44px; border-radius:50%; display:grid; place-items:center; color:var(--gold); background:color-mix(in srgb, var(--gold) 14%, transparent); border:1px solid color-mix(in srgb, var(--gold) 45%, transparent); }
+.pf-qic svg{ width:22px; height:22px; }
+.pf-cab h3{ margin:0; font:600 18px/1.3 var(--sans); }
+.pf-cab p{ margin:4px 0 0; font-size:14px; line-height:1.45; opacity:.78; }
+.pf-pils{ display:flex; flex-wrap:wrap; gap:10px; }
+.pf-pil{ flex:1 1 170px; min-height:58px; padding:10px 18px; border-radius:99px; border:1px solid color-mix(in srgb, var(--gold) 40%, transparent); background:color-mix(in srgb, currentColor 4%, transparent); color:inherit; font:600 15px/1.25 var(--sans); cursor:pointer; display:grid; place-content:center; gap:3px; text-align:center; -webkit-tap-highlight-color:transparent;
+  transition:background .25s, color .25s, border-color .25s, box-shadow .25s, transform .15s; }
+.pf-pil small{ font:500 12.5px/1.2 var(--sans); opacity:.72; }
+.pf-pil:active{ transform:scale(.97); }
+.pf-pil[aria-pressed=true], .pf-cama[aria-pressed=true]{ border-color:transparent; color:#1A1405; background:linear-gradient(180deg, var(--gold2), var(--gold) 55%, var(--gold3)); box-shadow:0 10px 24px -12px color-mix(in srgb, var(--gold) 95%, transparent); }
+.pf-pil[aria-pressed=true] small{ opacity:.85; }
+.pf-est{ color:var(--gold); letter-spacing:2px; font-size:13px; opacity:1 !important; }
+.pf-pil[aria-pressed=true] .pf-est{ color:#1A1405; }
+.pop{ animation:pfPop .42s cubic-bezier(.2,.9,.3,1.35); }
+@keyframes pfPop{ 0%{ transform:scale(.93); } 55%{ transform:scale(1.05); } 100%{ transform:scale(1); } }
+.pf-pars{ display:grid; gap:12px; }
+.pf-par{ display:grid; gap:10px; padding:12px; border-radius:16px; border:1px solid color-mix(in srgb, currentColor 11%, transparent); }
+.pf-par-t{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.pf-par-t b{ font:600 16px/1.25 var(--sans); }
+.pf-par-t span{ font:600 12px/1 var(--mono); letter-spacing:.06em; color:var(--gold); white-space:nowrap; }
+.pf-tres{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+.pf-tres .pf-pil{ min-height:60px; padding:8px 4px; font-size:14px; }
+.pf-quartos{ display:grid; gap:12px; }
+@media (min-width:560px){ .pf-quartos{ grid-template-columns:1fr 1fr; } }
+.pf-q{ display:grid; gap:10px; padding:12px; border-radius:18px; border:1px solid color-mix(in srgb, currentColor 13%, transparent); background:color-mix(in srgb, currentColor 3%, transparent); transition:border-color .2s, box-shadow .2s, background .2s; align-content:start; }
+.pf-q.alvo, .arrastando .pf-q{ border-style:dashed; border-color:color-mix(in srgb, var(--gold) 60%, transparent); cursor:pointer; }
+.pf-q.sobre{ border-style:solid; border-color:var(--gold); background:color-mix(in srgb, var(--gold) 11%, transparent); box-shadow:0 0 0 3px color-mix(in srgb, var(--gold) 24%, transparent); }
+.pf-sem{ border-color:color-mix(in srgb, #F2A541 60%, transparent); background:color-mix(in srgb, #F2A541 7%, transparent); }
+.pf-q-top{ display:flex; align-items:center; gap:8px; min-height:30px; }
+.pf-q-top svg{ width:22px; height:22px; color:var(--gold); flex:none; }
+.pf-q-top b{ font:600 15px/1.2 var(--sans); } .pf-q-top small{ font-size:12.5px; opacity:.65; }
+.pf-q-x{ margin-left:auto; width:32px; height:32px; border-radius:50%; border:1px solid color-mix(in srgb, currentColor 20%, transparent); background:transparent; color:inherit; font:500 18px/1 var(--sans); cursor:pointer; opacity:.75; }
+.pf-zona{ display:flex; flex-wrap:wrap; gap:8px; min-height:48px; align-items:center; padding:6px; border-radius:14px; background:color-mix(in srgb, currentColor 4%, transparent); }
+.pf-vazio{ font-size:13px; opacity:.55; padding:0 8px; }
+.pf-ficha{ display:inline-flex; align-items:center; gap:8px; padding:5px 14px 5px 5px; border-radius:99px; border:1px solid color-mix(in srgb, var(--gold) 45%, transparent); background:color-mix(in srgb, var(--gold) 13%, transparent); color:inherit; font:600 14px/1 var(--sans); cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; transition:transform .15s, box-shadow .2s, opacity .2s; }
+.pf-ficha i{ font-style:normal; width:28px; height:28px; border-radius:50%; display:grid; place-items:center; color:#1A1405; font:700 13px/1 var(--sans); background:linear-gradient(180deg, var(--gold2), var(--gold)); }
+.pf-ficha.sel{ box-shadow:0 0 0 2px var(--gold), 0 10px 20px -10px rgba(0,0,0,.6); transform:translateY(-2px); }
+.pf-ficha.pf-origem{ opacity:.3; }
+.pf-arrasto{ position:fixed; left:0; top:0; z-index:200; pointer-events:none; margin:0; color:#F4F1E8; background:color-mix(in srgb, var(--gold) 32%, #10183A); box-shadow:0 18px 34px -12px rgba(0,0,0,.65); }
+.pf-camas{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; }
+.pf-cama{ display:grid; justify-items:center; gap:4px; padding:8px 4px; border-radius:14px; border:1px solid color-mix(in srgb, currentColor 15%, transparent); background:transparent; color:inherit; font:600 12px/1.15 var(--sans); cursor:pointer; transition:background .25s, color .25s, border-color .25s, box-shadow .25s; }
+.pf-cama svg{ width:26px; height:26px; color:var(--gold); } .pf-cama[aria-pressed=true] svg{ color:#1A1405; }
+.pf-mais{ justify-self:center; min-height:46px; padding:0 22px; border-radius:99px; border:1px dashed color-mix(in srgb, var(--gold) 60%, transparent); background:transparent; color:var(--gold); font:600 14.5px/1 var(--sans); cursor:pointer; }
+.pf-dica{ margin:0; font-size:13px; opacity:.7; text-align:center; }
+.pf-tx{ width:100%; box-sizing:border-box; min-height:124px; resize:vertical; padding:14px 16px; border-radius:16px; border:1px solid color-mix(in srgb, var(--gold) 35%, transparent); background:color-mix(in srgb, currentColor 4%, transparent); color:inherit; font:16px/1.5 var(--sans); }
+.pf-tx:focus{ outline:none; border-color:var(--gold); box-shadow:0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent); }
+.pf-cont{ justify-self:end; font-size:12px; opacity:.6; margin-top:-8px; }
+.pf-nav{ display:flex; justify-content:center; align-items:center; gap:12px; flex-wrap:wrap; }
+.pf-volta{ min-height:50px; padding:0 22px; border-radius:99px; border:1px solid color-mix(in srgb, currentColor 24%, transparent); background:transparent; color:inherit; font:600 15px/1 var(--sans); cursor:pointer; }
+.pf-segue{ min-height:52px; padding:0 30px; border:0; border-radius:99px; background:linear-gradient(180deg, var(--gold2), var(--gold) 55%, var(--gold3)); color:#1A1405; font:700 15.5px/1 var(--sans); cursor:pointer; box-shadow:0 12px 26px -14px color-mix(in srgb, var(--gold) 95%, transparent); display:inline-flex; align-items:center; gap:8px; transition:opacity .2s; }
+.pf-segue.off{ opacity:.45; box-shadow:none; } .pf-segue:disabled{ opacity:.6; cursor:default; }
+.pf-segue svg{ width:18px; height:18px; }
+.pf-falta{ margin:0; font-size:14px; line-height:1.4; text-align:center; color:#FFB4A4; }
+.pf-obg{ display:grid; justify-items:center; text-align:center; gap:8px; padding:6px 0 2px; }
+.pf-ok{ width:70px; height:70px; border-radius:50%; display:grid; place-items:center; background:linear-gradient(180deg, var(--gold2), var(--gold) 55%, var(--gold3)); box-shadow:0 14px 32px -12px color-mix(in srgb, var(--gold) 95%, transparent); animation:pfPop .55s cubic-bezier(.2,.9,.3,1.35); }
+.pf-ok svg{ width:36px; height:36px; color:#1A1405; } .pf-ok path{ stroke-dasharray:30; stroke-dashoffset:30; animation:pfRisco .5s .3s forwards; }
+@keyframes pfRisco{ to{ stroke-dashoffset:0; } }
+.pf-obg h3{ margin:8px 0 0; font:600 26px/1.2 var(--sans); }
+.pf-obg p{ margin:0; font-size:16px; line-height:1.45; opacity:.85; }
+.pf-res{ display:grid; gap:12px; }
+.pf-res-t{ display:grid; gap:2px; text-align:center; } .pf-res-t b{ font:600 16px/1.3 var(--sans); } .pf-res-t small{ font-size:13px; opacity:.65; }
+.pf-rcs{ display:grid; gap:10px; grid-template-columns:1fr 1fr; }
+.pf-rc{ display:grid; gap:6px; align-content:start; padding:12px 14px; border-radius:16px; border:1px solid color-mix(in srgb, currentColor 11%, transparent); background:color-mix(in srgb, currentColor 3%, transparent); min-width:0; }
+.pf-rc.larga{ grid-column:1 / -1; }
+.pf-rc > span{ display:flex; align-items:center; gap:7px; font:700 11px/1.2 var(--sans); letter-spacing:.12em; text-transform:uppercase; color:var(--gold); }
+.pf-rc > span svg{ width:17px; height:17px; flex:none; }
+.pf-rc > b{ font:600 15px/1.4 var(--sans); overflow-wrap:anywhere; }
+.pf-rq{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:7px 0; border-top:1px solid color-mix(in srgb, currentColor 9%, transparent); }
+.pf-rc > span + .pf-rq{ border-top:0; padding-top:2px; }
+.pf-rq em{ font-style:normal; font:600 13px/1.2 var(--sans); opacity:.75; margin-right:2px; }
+.pf-rq small{ margin-left:auto; display:inline-flex; align-items:center; gap:5px; font-size:13px; } .pf-rq small svg{ width:18px; height:18px; color:var(--gold); }
+.pf-mini{ display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 3px; border-radius:99px; background:color-mix(in srgb, var(--gold) 13%, transparent); font:600 13px/1 var(--sans); }
+.pf-mini i{ font-style:normal; width:22px; height:22px; border-radius:50%; display:grid; place-items:center; color:#1A1405; font:700 11px/1 var(--sans); background:linear-gradient(180deg, var(--gold2), var(--gold)); }
+.pf-alt{ justify-self:center; min-height:48px; padding:0 30px; border-radius:99px; border:1px solid color-mix(in srgb, var(--gold) 60%, transparent); background:transparent; color:var(--gold); font:600 15px/1 var(--sans); cursor:pointer; }
+@media (max-width:420px){ .pf-rcs{ grid-template-columns:1fr; } }
+@media (max-width:400px){ .pb-pref .pf-ic{ width:46px; height:46px; border-radius:12px; } .pb-pref .pf-ic svg{ width:24px; height:24px; } .pb-pref .st{ font-size:11.5px; padding:5px 9px; white-space:nowrap; } }
+@media (prefers-color-scheme: light){ .pf-pil[aria-pressed=true], .pf-cama[aria-pressed=true], .pf-segue, .pf-ok, .pf-ficha i, .pf-mini i{ background:linear-gradient(180deg, #F7E2A0, #EAC25E 55%, #D9AA45); } .pf-pil[aria-pressed=true] small{ opacity:.9; } .st.decidir{ color:#8A6310; border-color:#C99A33; background:rgba(242,201,76,.16); } .pf-falta{ color:#B4472F; } .pf-par-t span, .pf-prog-tx{ color:#9A6E12; } .pf-alt, .pf-mais{ color:#8A6310; } .pf-rc > span{ color:#8A6310; } .pf-est{ color:#A57A16; } }
+@media (prefers-reduced-motion: reduce){ .pf-card.ent, .pf-card.vol, .pop, .pf-ok{ animation:none; } .pf-ok path{ animation:none; stroke-dashoffset:0; } .pf-barra i{ transition:none; } }
 .pv-pe{ margin-top:30px; text-align:center; color:var(--ink3); font-size:13px; }
 .pv-erro{ text-align:center; padding:60px 20px; color:var(--ink2); font-size:16px; }
 ${GPV_LUZ_CSS}
@@ -91976,7 +92162,171 @@ ${GPV_LUZ_JS}
         + '<p class="ok-tx" data-ok>' + okTx + '</p><p class="err" data-err></p>')
       + '</div></details>';
   }
+  /* ── 07/12/2026 (seção 12): formulário "Antes dos hotéis" ── */
+  var SV2 = function(d, w){ return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="' + (w || 1.8) + '" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; };
+  var SP = {
+    cama:SH.cama, cafe:SH.cafe, cancela:SH.cancela,
+    casal:SV2('<path d="M3 19v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7M3 15h18M6 10V7.5a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1V10M12.5 10V7.5a1 1 0 0 1 1-1H17a1 1 0 0 1 1 1V10"/>'),
+    solteiro:SV2('<path d="M2 18.5v-5A1.5 1.5 0 0 1 3.5 12h6a1.5 1.5 0 0 1 1.5 1.5v5M2 16h9M13 18.5v-5a1.5 1.5 0 0 1 1.5-1.5h6a1.5 1.5 0 0 1 1.5 1.5v5M13 16h9M4 12v-1.5M15 12v-1.5"/>'),
+    tanto:SV2('<path d="M4 8h12l-3-3M20 16H8l3 3"/>'),
+    porta:SV2('<path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5V21M3 21h18M15 12.5v.01"/>'),
+    hotel:SV2('<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"/>'),
+    lapis:SV2('<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>'),
+    seta:SV2('<path d="M5 12h14M13 6l6 6-6 6"/>', 2),
+    ok:SV2('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 2.8)
+  };
+  var CAMA = {casal:'Casal', solteiro:'2 de solteiro', tanto:'Tanto faz'};
+  var EST = {pratico:['Prático', 1], conforto:['Conforto', 2], luxo:['Luxo', 3]};
+  var PQ = {
+    quartos:{ic:'cama', c:'Quartos', t:'Como vocês dividem os quartos?', a:'Já deixei a minha sugestão. Arraste os nomes de um quarto para outro, ou toque no nome e depois no quarto. Embaixo de cada quarto, escolha a cama.'},
+    porta:{ic:'porta', c:'Porta interna', t:'Quartos ligados por dentro?', a:'Para quem é da mesma família: quartos com porta interna entre eles (comunicantes), quando o hotel tiver.'},
+    estilo:{ic:'hotel', c:'Estilo de hotel', t:'Que estilo de hotel em cada parada?', a:'Prático: simples e bem localizado. Conforto: mais espaço e estrutura. Luxo: o topo da cidade.'},
+    cafe:{ic:'cafe', c:'Café da manhã', t:'Café da manhã incluído?', a:'Com café incluído, a diária costuma subir um pouco.'},
+    canc:{ic:'cancela', c:'Cancelamento', t:'E se precisar cancelar?', a:'A tarifa que permite cancelar sem custo costuma ser um pouco mais cara.'},
+    obs:{ic:'lapis', c:'Pedido especial', t:'Algo importante para os quartos?', a:'Cama maior, andar baixo, acessibilidade, berço... Se já deixei um lembrete, mude ou complete à vontade.'}
+  };
+  var PF = {}, PF_SUP = 0, PF_ARR = null;
+  function cl(x){ return JSON.parse(JSON.stringify(x)); }
+  function blocoDe(id){ return D.blocos.filter(function(x){ return x.id === id; })[0]; }
+  function pfResp(b){ return L[b.id] && L[b.id].pf ? L[b.id] : (b.resp && b.resp.pf ? b.resp : null); }
+  function pfAjeita(b, q){ var n = ((b.pref || {}).paradas || []).length; q.q = (q.q || []).map(function(x){ return {p:(x.p || []).slice(), cama:CAMA[x.cama] ? x.cama : 'tanto'}; }); if (!q.q.length) q.q = [{p:[], cama:'tanto'}];
+    q.est = (q.est || []).slice(0, n); while (q.est.length < n) q.est.push(''); q.obs = String(q.obs || ''); return q; }
+  function pfEstado(b){
+    var s = PF[b.id]; if (s) return s;
+    var P = b.pref || {}, r = pfResp(b);
+    var q = pfAjeita(b, r ? cl(r.pf) : {q:cl(P.quartos || []), com:'', est:[], cafe:'', canc:'', obs:P.lembrete || ''});
+    return (PF[b.id] = {passo:0, q:q, modo:r ? 'resumo' : 'form', sel:'', em:r ? r.em : 0, falta:''});
+  }
+  function pfTodos(b, s){ var vis = {}, out = []; function add(n){ n = String(n || '').trim(); if (n && !vis[n]){ vis[n] = 1; out.push(n); } }
+    ((b.pref || {}).quartos || []).forEach(function(q){ (q.p || []).forEach(add); }); (D.viajantes || []).forEach(add); s.q.q.forEach(function(q){ q.p.forEach(add); }); return out; }
+  function pfSem(b, s){ var tem = {}; s.q.q.forEach(function(q){ q.p.forEach(function(n){ tem[n] = 1; }); }); return pfTodos(b, s).filter(function(n){ return !tem[n]; }); }
+  function pfPassos(b, s){ return ['quartos'].concat(s.q.q.length > 1 ? ['porta'] : []).concat(((b.pref || {}).paradas || []).length ? ['estilo'] : []).concat(['cafe', 'canc', 'obs']); }
+  function lista(a){ return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1]; }
+  function ficha(n, s){ var sel = s && s.sel === n; return '<button type="button" class="pf-ficha' + (sel ? ' sel' : '') + '" data-pf-ficha="' + e(n) + '" aria-pressed="' + !!sel + '"><i aria-hidden="true">' + e(n.charAt(0).toUpperCase()) + '</i>' + e(n) + '</button>'; }
+  function estrelas(k){ return '<span class="pf-est" aria-hidden="true">' + new Array(k + 1).join('★') + '</span>'; }
+  function pil(chave, val, tit, sub, atual){ return '<button type="button" class="pf-pil" data-pf-op="' + e(chave + '|' + val) + '" aria-pressed="' + (atual === val) + '">' + tit + (sub ? '<small>' + sub + '</small>' : '') + '</button>'; }
+  function pfCorpo(b, s, passo){
+    var q = s.q, P = b.pref || {};
+    if (passo === 'quartos'){
+      var sem = pfSem(b, s), h = '';
+      if (sem.length) h += '<div class="pf-q pf-sem' + (s.sel ? ' alvo' : '') + '" data-pf-quarto="-1"><div class="pf-q-top"><b>Ainda sem quarto</b><small>' + sem.length + (sem.length === 1 ? ' pessoa' : ' pessoas') + '</small></div><div class="pf-zona">' + sem.map(function(n){ return ficha(n, s); }).join('') + '</div></div>';
+      h += '<div class="pf-quartos">' + q.q.map(function(x, i){
+        return '<div class="pf-q' + (s.sel ? ' alvo' : '') + '" data-pf-quarto="' + i + '"><div class="pf-q-top">' + SP.cama + '<b>Quarto ' + (i + 1) + '</b><small>' + (x.p.length ? x.p.length + (x.p.length === 1 ? ' pessoa' : ' pessoas') : 'vazio') + '</small>'
+          + (q.q.length > 1 ? '<button type="button" class="pf-q-x" data-pf-tirar="' + i + '" aria-label="Tirar o quarto ' + (i + 1) + '">×</button>' : '') + '</div>'
+          + '<div class="pf-zona">' + (x.p.length ? x.p.map(function(n){ return ficha(n, s); }).join('') : '<span class="pf-vazio">Arraste um nome para cá</span>') + '</div>'
+          + '<div class="pf-camas" role="group" aria-label="Cama do quarto ' + (i + 1) + '">' + ['casal', 'solteiro', 'tanto'].map(function(c){ return '<button type="button" class="pf-cama" data-pf-cama="' + i + '.' + c + '" aria-pressed="' + (x.cama === c) + '">' + SP[c] + '<span>' + CAMA[c] + '</span></button>'; }).join('') + '</div></div>';
+      }).join('') + '</div><button type="button" class="pf-mais" data-pf-mais>+ Incluir quarto</button>';
+      return h + (s.sel ? '<p class="pf-dica">Agora toque no quarto para onde ' + e(s.sel) + ' vai.</p>' : '');
+    }
+    if (passo === 'porta') return '<div class="pf-pils">' + pil('com', 'sim', 'Sim, se possível', 'quartos lado a lado, com porta entre eles', q.com) + pil('com', 'tanto', 'Tanto faz', '', q.com) + '</div>';
+    if (passo === 'estilo') return '<div class="pf-pars">' + (P.paradas || []).map(function(x, i){
+      return '<div class="pf-par"><div class="pf-par-t"><b>' + e(x.cidade) + '</b>' + (x.datas ? '<span>' + e(x.datas) + '</span>' : '') + '</div><div class="pf-tres" role="group" aria-label="Estilo de hotel em ' + e(x.cidade) + '">'
+        + ['pratico', 'conforto', 'luxo'].map(function(k){ return pil('est.' + i, k, EST[k][0], estrelas(EST[k][1]), q.est[i]); }).join('') + '</div></div>'; }).join('') + '</div>';
+    if (passo === 'cafe') return '<div class="pf-pils">' + pil('cafe', 'sim', 'Quero incluído', '', q.cafe) + pil('cafe', 'tanto', 'Tanto faz', '', q.cafe) + '</div>';
+    if (passo === 'canc') return '<div class="pf-pils">' + pil('canc', 'flex', 'Prefiro poder cancelar', 'um pouco mais caro', q.canc) + pil('canc', 'barato', 'Prefiro o menor preço', 'sem reembolso', q.canc) + '</div>';
+    return '<textarea class="pf-tx" data-pf-obs maxlength="600" placeholder="Ex.: cama maior, andar baixo, acessibilidade, berço">' + e(q.obs) + '</textarea><span class="pf-cont" data-pf-cont>' + q.obs.length + '/600</span>';
+  }
+  function pfFalta(b, s, passo){
+    var q = s.q, P = b.pref || {};
+    if (passo === 'quartos'){ var sem = pfSem(b, s); if (sem.length) return 'Falta colocar ' + lista(sem) + ' num quarto.';
+      for (var i = 0; i < q.q.length; i++) if (!q.q[i].p.length) return 'O Quarto ' + (i + 1) + ' ficou vazio: tire esse quarto (×) ou arraste alguém para ele.'; return ''; }
+    if (passo === 'porta') return q.com ? '' : 'Toque em uma das opções.';
+    if (passo === 'estilo'){ for (var j = 0; j < q.est.length; j++) if (!q.est[j]) return 'Falta escolher o estilo em ' + P.paradas[j].cidade + '.'; return ''; }
+    if (passo === 'cafe') return q.cafe ? '' : 'Toque em uma das opções.';
+    if (passo === 'canc') return q.canc ? '' : 'Toque em uma das opções.';
+    if (/\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}/.test(q.obs) || /\\b[A-Za-z]{2}\\d{6,7}\\b/.test(q.obs) || /\\b\\d{1,2}\\/\\d{1,2}\\/(19|20)?\\d{2}\\b/.test(q.obs) || /passaporte|\\bcpf\\b|nascimento|nasceu/i.test(q.obs))
+      return 'Aqui não precisa de CPF, passaporte nem data de nascimento. Tire esses dados, por favor.';
+    return '';
+  }
+  function pfForm(b, s, dir){
+    var ps = pfPassos(b, s); if (s.passo >= ps.length) s.passo = ps.length - 1;
+    var passo = ps[s.passo], m = PQ[passo], ult = s.passo === ps.length - 1, w = Math.round((s.passo + 1) / ps.length * 100);
+    return '<div class="pf-prog"><div class="pf-prog-tx"><span>' + (s.passo + 1) + ' de ' + ps.length + '</span><span>' + m.c + '</span></div><div class="pf-barra" role="progressbar" aria-valuemin="0" aria-valuemax="' + ps.length + '" aria-valuenow="' + (s.passo + 1) + '"><i data-w="' + w + '" style="width:' + (s.w0 == null ? w : s.w0) + '%"></i></div></div>'
+      + '<div class="pf-card' + (dir > 0 ? ' ent' : dir < 0 ? ' vol' : '') + '" data-passo="' + passo + '"><div class="pf-cab"><span class="pf-qic">' + SP[m.ic] + '</span><div><h3>' + m.t + '</h3><p>' + m.a + '</p></div></div>' + pfCorpo(b, s, passo) + '</div>'
+      + (s.falta ? '<p class="pf-falta" role="alert">' + e(s.falta) + '</p>' : '')
+      + '<div class="pf-nav">' + (s.passo ? '<button type="button" class="pf-volta" data-pf-volta>Voltar</button>' : s.em ? '<button type="button" class="pf-volta" data-pf-cancelar>Cancelar</button>' : '')
+      + (ult ? '<button type="button" class="pf-segue' + (pfFalta(b, s, passo) ? ' off' : '') + '" data-pf-enviar>Enviar respostas</button>' : '<button type="button" class="pf-segue' + (pfFalta(b, s, passo) ? ' off' : '') + '" data-pf-prox>Continuar' + SP.seta + '</button>') + '</div>';
+  }
+  function pfResumoHTML(b, s){
+    var q = s.q, P = b.pref || {}, meias = [];
+    function rc(ic, rot, val){ return '<div class="pf-rc"><span>' + SP[ic] + rot + '</span><b>' + val + '</b></div>'; }
+    var h = '<div class="pf-rc larga"><span>' + SP.cama + 'Quartos</span>' + q.q.map(function(x, i){ return '<div class="pf-rq"><em>Quarto ' + (i + 1) + '</em>' + x.p.map(function(n){ return '<span class="pf-mini"><i aria-hidden="true">' + e(n.charAt(0).toUpperCase()) + '</i>' + e(n) + '</span>'; }).join('') + '<small>' + SP[x.cama] + CAMA[x.cama] + '</small></div>'; }).join('') + '</div>';
+    if ((P.paradas || []).length) h += '<div class="pf-rc larga"><span>' + SP.hotel + 'Estilo de hotel</span>' + P.paradas.map(function(x, i){ var k = EST[q.est[i]] || ['—', 0]; return '<div class="pf-rq"><em>' + e(x.cidade) + (x.datas ? ' · ' + e(x.datas) : '') + '</em><small>' + k[0] + ' ' + estrelas(k[1]) + '</small></div>'; }).join('') + '</div>';
+    if (q.q.length > 1) meias.push(rc('porta', 'Porta interna', q.com === 'sim' ? 'Sim, se possível' : 'Tanto faz'));
+    meias.push(rc('cafe', 'Café da manhã', q.cafe === 'sim' ? 'Quero incluído' : 'Tanto faz'));
+    meias.push(rc('cancela', 'Cancelamento', q.canc === 'flex' ? 'Prefiro poder cancelar' : 'Prefiro o menor preço'));
+    if (meias.length % 2) meias[meias.length - 1] = meias[meias.length - 1].replace('class="pf-rc"', 'class="pf-rc larga"');
+    return h + meias.join('') + (q.obs.trim() ? '<div class="pf-rc larga"><span>' + SP.lapis + 'Pedido especial</span><b>' + e(q.obs.trim()) + '</b></div>' : '');
+  }
+  function pfHTML(b, dir){
+    var s = pfEstado(b);
+    if (s.modo === 'form') return pfForm(b, s, dir);
+    return (s.modo === 'obrigado' ? '<div class="pf-obg" role="status"><span class="pf-ok">' + SP.ok + '</span><h3>Recebi.</h3><p>Agora monto os hotéis do jeito de vocês.</p></div>' : '')
+      + '<div class="pf-res"><div class="pf-res-t"><b>' + (s.modo === 'obrigado' ? 'O que vocês escolheram' : 'Suas preferências de hospedagem') + '</b><small>Respondido em ' + hora(s.em) + '</small></div><div class="pf-rcs">' + pfResumoHTML(b, s) + '</div>'
+      + '<button type="button" class="pf-alt" data-pf-alterar>Alterar</button></div>';
+  }
+  function pfBlocoHTML(b){
+    var s = pfEstado(b), st = s.em ? 'aprovado' : 'decidir';
+    return '<details class="pb pb-pref" data-b="' + e(b.id) + '"' + (s.modo !== 'resumo' ? ' open' : '') + '><summary><div class="pb-c"><span class="pf-ic" aria-hidden="true">' + SP.cama + '</span><span class="pb-cab"><span class="pb-t">' + e(b.titulo || 'Antes dos hotéis') + '</span>'
+      + '<span class="st ' + st + '">' + IC[st] + ' ' + (s.em ? 'Respondido' : 'Responda antes dos hotéis') + '</span><span class="pf-sub">' + (s.em ? 'Vale para todos os hotéis da viagem.' : 'Cerca de 1 minuto. Vale para todos os hotéis da viagem.') + '</span></span><span class="pb-x" aria-hidden="true">+</span></div></summary>'
+      + '<div class="pb-in"><div class="pf" data-pf="' + e(b.id) + '">' + pfHTML(b) + '</div></div></details>';
+  }
+  function pfPintar(bid, dir, pop){
+    var box = document.querySelector('[data-pf="' + bid + '"]'), b = blocoDe(bid); if (!box || !b) return;
+    var s = pfEstado(b); box.innerHTML = pfHTML(b, dir);
+    var barra = box.querySelector('.pf-barra i'); if (barra){ var w = barra.getAttribute('data-w'); s.w0 = +w; requestAnimationFrame(function(){ requestAnimationFrame(function(){ barra.style.width = w + '%'; }); }); }
+    if (pop){ var el = null; [].forEach.call(box.querySelectorAll('[data-pf-op],[data-pf-cama],[data-pf-ficha]'), function(x){ if (x.getAttribute('data-pf-op') === pop || x.getAttribute('data-pf-cama') === pop || x.getAttribute('data-pf-ficha') === pop) el = x; }); if (el) el.classList.add('pop'); }
+  }
+  function pfTopo(box){ if (!box) return; var r = box.getBoundingClientRect(); if (r.top < 8) window.scrollBy({top:r.top - 14, behavior:'smooth'}); }
+  function pfMover(b, s, nome, qi){ s.q.q.forEach(function(x){ x.p = x.p.filter(function(n){ return n !== nome; }); }); if (qi >= 0 && s.q.q[qi]) s.q.q[qi].p.push(nome); s.sel = ''; s.falta = ''; pfPintar(b.id, 0, nome); }
+  document.addEventListener('click', function(ev){
+    var box = ev.target.closest('[data-pf]'); if (!box) return;
+    var b = blocoDe(box.getAttribute('data-pf')); if (!b) return; var s = pfEstado(b), t, bid = b.id;
+    if ((t = ev.target.closest('[data-pf-ficha]'))){ if (Date.now() - PF_SUP < 400) return; var n = t.getAttribute('data-pf-ficha'); s.sel = s.sel === n ? '' : n; s.falta = ''; return pfPintar(bid); }
+    if ((t = ev.target.closest('[data-pf-cama]'))){ var c = t.getAttribute('data-pf-cama').split('.'); s.q.q[+c[0]].cama = c[1]; return pfPintar(bid, 0, t.getAttribute('data-pf-cama')); }
+    if ((t = ev.target.closest('[data-pf-tirar]'))){ s.q.q.splice(+t.getAttribute('data-pf-tirar'), 1); s.sel = ''; s.falta = ''; return pfPintar(bid); }
+    if (ev.target.closest('[data-pf-mais]')){ s.q.q.push({p:[], cama:'tanto'}); s.falta = ''; return pfPintar(bid); }
+    if ((t = ev.target.closest('[data-pf-op]'))){ var k = t.getAttribute('data-pf-op').split('|'); if (k[0].indexOf('est.') === 0) s.q.est[+k[0].slice(4)] = k[1]; else s.q[k[0]] = k[1]; s.falta = ''; return pfPintar(bid, 0, t.getAttribute('data-pf-op')); }
+    if ((t = ev.target.closest('[data-pf-quarto]')) && s.sel) return pfMover(b, s, s.sel, +t.getAttribute('data-pf-quarto'));
+    var ps = pfPassos(b, s);
+    if (ev.target.closest('[data-pf-prox]')){ var f = pfFalta(b, s, ps[s.passo]); if (f){ s.falta = f; return pfPintar(bid); } s.falta = ''; s.sel = ''; s.passo++; pfPintar(bid, 1); return pfTopo(box); }
+    if (ev.target.closest('[data-pf-volta]')){ s.falta = ''; s.sel = ''; s.passo = Math.max(0, s.passo - 1); pfPintar(bid, -1); return pfTopo(box); }
+    if (ev.target.closest('[data-pf-cancelar]')){ var r0 = pfResp(b); if (r0) s.q = pfAjeita(b, cl(r0.pf)); s.modo = 'resumo'; s.falta = ''; s.sel = ''; return pfPintar(bid); }
+    if (ev.target.closest('[data-pf-alterar]')){ s.modo = 'form'; s.passo = 0; s.w0 = null; s.falta = ''; pfPintar(bid, 1); return pfTopo(box); }
+    if ((t = ev.target.closest('[data-pf-enviar]'))){
+      for (var i = 0; i < ps.length; i++){ var f2 = pfFalta(b, s, ps[i]); if (f2){ var volta = i < s.passo; s.passo = i; s.falta = f2; pfPintar(bid, volta ? -1 : 0); return pfTopo(box); } }
+      var pf = cl(s.q); pf.obs = pf.obs.trim().slice(0, 600); if (ps.indexOf('porta') < 0) pf.com = '';
+      t.disabled = true; t.textContent = 'Enviando...';
+      enviar(tok(bid), {tipo:'prop', r:'pref', pf:pf}).then(function(){ var em = Date.now(); L[bid] = {r:'pref', pf:pf, em:em}; gravarL(); s.q = pfAjeita(b, cl(pf)); s.em = em; s.modo = 'obrigado'; s.passo = 0; s.w0 = null;
+          var aberto = [].map.call(document.querySelectorAll('.pb[open]'), function(x){ return x.dataset.b; }); pintar(); aberto.forEach(function(id){ var x = document.querySelector('.pb[data-b="' + id + '"]'); if (x) x.open = true; });
+          zap(resumoZap()); var pbx = document.querySelector('.pb[data-b="' + bid + '"]'); if (pbx){ pbx.open = true; pfTopo(pbx); } })
+        .catch(function(){ s.falta = 'Não consegui enviar agora. Confira a internet e tente de novo.'; pfPintar(bid); });
+    }
+  });
+  document.addEventListener('input', function(ev){ var t = ev.target; if (!t.matches || !t.matches('[data-pf-obs]')) return;
+    var box = t.closest('[data-pf]'), b = blocoDe(box.getAttribute('data-pf')), s = pfEstado(b); s.q.obs = t.value.slice(0, 600);
+    var c = box.querySelector('[data-pf-cont]'); if (c) c.textContent = s.q.obs.length + '/600';
+    var sg = box.querySelector('.pf-segue'); if (sg) sg.classList.toggle('off', !!pfFalta(b, s, 'obs')); });
+  /* arrastar as fichinhas (dedo e mouse): Pointer Events */
+  function pfAlvo(x, y, box){ var el = document.elementFromPoint(x, y), q = el && el.closest('[data-pf-quarto]'); return q && box.contains(q) ? q : null; }
+  document.addEventListener('pointerdown', function(ev){ var f = ev.target.closest && ev.target.closest('.pf-ficha'); if (!f || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    PF_ARR = {f:f, box:f.closest('[data-pf]'), nome:f.getAttribute('data-pf-ficha'), x:ev.clientX, y:ev.clientY, id:ev.pointerId, on:false, alvo:null}; });
+  document.addEventListener('pointermove', function(ev){ var a = PF_ARR; if (!a || ev.pointerId !== a.id) return;
+    var dx = ev.clientX - a.x, dy = ev.clientY - a.y;
+    if (!a.on){ if (dx * dx + dy * dy < 49) return; a.on = true; var r = a.f.getBoundingClientRect(); a.ox = a.x - r.left; a.oy = a.y - r.top;
+      var g = a.f.cloneNode(true); g.classList.remove('sel'); g.classList.add('pf-arrasto'); g.style.width = r.width + 'px'; document.body.appendChild(g); a.g = g; a.f.classList.add('pf-origem'); a.box.classList.add('arrastando'); }
+    ev.preventDefault();
+    a.g.style.transform = 'translate(' + (ev.clientX - a.ox) + 'px,' + (ev.clientY - a.oy) + 'px) rotate(-2deg) scale(1.06)';
+    var q = pfAlvo(ev.clientX, ev.clientY, a.box); if (q !== a.alvo){ if (a.alvo) a.alvo.classList.remove('sobre'); if (q) q.classList.add('sobre'); a.alvo = q; }
+    if (ev.clientY < 70) window.scrollBy(0, -10); else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 10);
+  }, {passive:false});
+  function pfSoltar(ev, cancelou){ var a = PF_ARR; if (!a || ev.pointerId !== a.id) return; PF_ARR = null; if (!a.on) return;
+    PF_SUP = Date.now(); if (a.g) a.g.remove(); a.f.classList.remove('pf-origem'); a.box.classList.remove('arrastando'); if (a.alvo) a.alvo.classList.remove('sobre');
+    if (cancelou) return; var q = pfAlvo(ev.clientX, ev.clientY, a.box); if (!q) return; var b = blocoDe(a.box.getAttribute('data-pf')); pfMover(b, pfEstado(b), a.nome, +q.getAttribute('data-pf-quarto')); }
+  document.addEventListener('pointerup', function(ev){ pfSoltar(ev, false); });
+  document.addEventListener('pointercancel', function(ev){ pfSoltar(ev, true); });
   function blocoHTML(b, i){
+    if (b.tipo === 'preferencias') return pfBlocoHTML(b);
     if (b.tipo === 'hotel') return hotelBlocoHTML(b);
     var r = resp(b), st = stDe(b), escolha = (r && r.o) || '', emit = b.st === 'emitido';
     var ops = b.opcoes.length > 1 ? '<div class="ops" role="group" aria-label="Escolha uma opção">' + b.opcoes.map(function(o){
@@ -92008,8 +92358,8 @@ ${GPV_LUZ_JS}
         + ((D.pag || []).length ? '<ul class="pv-pag">' + D.pag.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul>' : '')
         + '<small>Conta feita com os blocos já com valor e as opções escolhidas (ou as recomendadas).</small></div>' : '')
       + '<p class="pv-dica">' + SH.ok + '<span>Cada toque em <b>Aprovo</b>' + (D.blocos.some(function(b){ return b.tipo === 'hotel'; }) ? ', <b>Escolho este hotel</b>' : '') + ' ou <b>Quero ajustar</b> já chega para mim na hora. Não precisa enviar nada no final.</span></p>'
-      + '<div class="pv-dias">' + D.blocos.map(blocoHTML).join('') + '</div>'
-      + '<div class="pv-fim"><button type="button" class="pv-tudo" id="tudo"' + (abertos || !D.blocos.some(function(b){ return b.st !== 'emitido'; }) ? ' hidden' : '') + '>Aprovo a viagem toda</button>'
+      + '<div class="pv-dias">' + D.blocos.filter(function(b){ return b.tipo === 'preferencias'; }).concat(D.blocos.filter(function(b){ return b.tipo !== 'preferencias'; })).map(blocoHTML).join('') + '</div>'
+      + '<div class="pv-fim"><button type="button" class="pv-tudo" id="tudo"' + (abertos || !D.blocos.some(function(b){ return b.st !== 'emitido' && b.tipo !== 'preferencias'; }) ? ' hidden' : '') + '>Aprovo a viagem toda</button>'
       + '<a class="pv-zap" id="zap" target="_blank" rel="noopener">Avisar o Jadiel no WhatsApp</a>'
       + '<div class="pv-obs"><label for="obs">Sugestões ou dúvidas</label><textarea id="obs" placeholder="Escreva aqui; fica registrado comigo."></textarea><button type="button" id="obsEnv">Enviar sugestão</button><p class="ok-tx" id="obsOk"></p></div></div>';
     $('conteudo').innerHTML = html;
@@ -92023,7 +92373,7 @@ ${GPV_LUZ_JS}
   function tok(bid){ return C.id + 'v' + D.v + (bid ? 'b' + bid : 'g'); }
   function zap(txt){ var z = $('zap'); z.href = 'https://wa.me/' + D.fone + '?text=' + encodeURIComponent(txt); z.classList.add('on'); }
   function resumoZap(){
-    return 'Jadiel, respondi a proposta (versão ' + D.v + '): ' + D.blocos.map(function(b){ var r = L[b.id] || b.resp; if (!r) return ''; var o = r.o ? b.opcoes.filter(function(x){ return x.id === r.o; })[0] : null;
+    return 'Jadiel, respondi a proposta (versão ' + D.v + '): ' + D.blocos.map(function(b){ var r = L[b.id] || b.resp; if (!r) return ''; if (b.tipo === 'preferencias') return '\\n• Antes dos hotéis: respondi as preferências de hospedagem'; var o = r.o ? b.opcoes.filter(function(x){ return x.id === r.o; })[0] : null;
       return '\\n• ' + b.dia + ' ' + b.titulo + ': ' + (r.r === 'ajustar' ? 'quero ajustar' + (r.t ? ' (' + r.t + ')' : '') : b.tipo === 'hotel' ? 'escolho o hotel ' + (o ? o.titulo : '') : 'aprovo') + (o && b.tipo !== 'hotel' ? ' · ' + o.titulo : ''); }).join('');
   }
   document.addEventListener('click', function(ev){
@@ -92045,7 +92395,7 @@ ${GPV_LUZ_JS}
   });
   document.addEventListener('click', function(ev){
     if (ev.target.id === 'tudo'){ var bt = ev.target; bt.disabled = true; bt.textContent = 'Enviando...';
-      enviar(tok(''), {tipo:'prop', r:'tudo'}).then(function(){ D.blocos.forEach(function(b){ if (b.st !== 'emitido' && !(L[b.id] && L[b.id].r === 'ajustar')) L[b.id] = {r:'aprovo', o:(L[b.id] && L[b.id].o) || (b.resp && b.resp.o) || ((b.opcoes.filter(function(o){ return o.rec; })[0] || b.opcoes[0] || {}).id || ''), t:'', em:Date.now()}; }); gravarL(); pintar(); zap('Jadiel, aprovei a viagem toda (versão ' + D.v + ').'); })
+      enviar(tok(''), {tipo:'prop', r:'tudo'}).then(function(){ D.blocos.forEach(function(b){ if (b.st !== 'emitido' && b.tipo !== 'preferencias' && !(L[b.id] && L[b.id].r === 'ajustar')) L[b.id] = {r:'aprovo', o:(L[b.id] && L[b.id].o) || (b.resp && b.resp.o) || ((b.opcoes.filter(function(o){ return o.rec; })[0] || b.opcoes[0] || {}).id || ''), t:'', em:Date.now()}; }); gravarL(); pintar(); zap('Jadiel, aprovei a viagem toda (versão ' + D.v + ').'); })
         .catch(function(){ bt.disabled = false; bt.textContent = 'Aprovo a viagem toda'; alert('Não consegui enviar agora. Confira a internet e tente de novo.'); }); }
     if (ev.target.id === 'obsEnv'){ var t = $('obs').value.trim().slice(0, 1500); if (!t) return; var b = ev.target; b.disabled = true;
       enviar(tok(''), {tipo:'prop', r:'obs', t:t}).then(function(){ $('obsOk').textContent = 'Recebido em ' + hora(Date.now()) + '. Obrigado!'; $('obs').value = ''; var rz = resumoZap(); zap((/:\\s*$/.test(rz) ? 'Jadiel, ' : rz + '\\n') + 'Deixei uma sugestão na proposta: ' + t); })
