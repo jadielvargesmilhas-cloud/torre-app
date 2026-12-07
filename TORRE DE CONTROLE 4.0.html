@@ -91245,9 +91245,10 @@ function prepAbrir(){
     const mudouAuto = pubs.filter(b => !ult || !(ult.blocos || []).some(x => x.id === b.id && assin(x) === assin(b))).map(b => (diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'bloco'));
     const pag = String(p.pagamento || '').trim(), pagMudou = !!ult && pag !== String(ult.pag || '').trim();
     if (pagMudou) mudouAuto.push('forma de pagamento');
+    if (ult && ult.cab != null && ult.cab !== cabDe(p)) mudouAuto.push('valores do resumo');
     if (ult && !mudouAuto.length && !String(p.mudouTx || '').trim()) return avisar('Nada mudou desde a versão ' + ult.n + '.', 'alerta');
     const n = (ult ? ult.n : 0) + 1;
-    const V = {n, em:Date.now(), mudou:String(p.mudouTx || '').trim() || (ult ? 'Atualizado: ' + mudouAuto.join('; ') : ''), pag, blocos:JSON.parse(JSON.stringify(pubs))};
+    const V = {n, em:Date.now(), mudou:String(p.mudouTx || '').trim() || (ult ? 'Atualizado: ' + mudouAuto.join('; ') : ''), pag, cab:cabDe(p), blocos:JSON.parse(JSON.stringify(pubs))};
     const antes = JSON.parse(JSON.stringify(p));
     mudar(cid, q => { if (!q.id) q.id = ID(12); if (!q.k) q.k = gpvB64(crypto.getRandomValues(new Uint8Array(16))); q.versoes.push(V); q.mudouTx = ''; }, true);
     try {
@@ -91370,12 +91371,14 @@ function prepAbrir(){
   }
 
   /* ── 07/12/2026: qual versão está no ar e se há mudança ainda não publicada ── */
+  const cabDe = p => JSON.stringify([String(p.titulo || ''), String(p.viajantes || ''), nnum(p.servico), nnum(p.credito), nnum(p.siteTotal)]);
   function pendente(p){
     const V = p.versoes[p.versoes.length - 1], pubs = p.blocos.filter(b => b.pub !== false);
     if (!V) return pubs.length > 0;
     if (pubs.length !== (V.blocos || []).length) return true;
     if (pubs.some(b => { const x = (V.blocos || []).find(y => y.id === b.id); return !x || assin(x) !== assin(b); })) return true;
     if (String(p.pagamento || '').trim() !== String(V.pag || '').trim()) return true;
+    if (V.cab != null && V.cab !== cabDe(p)) return true;   /* nome da viagem, viajantes, serviço, crédito, total nos sites */
     return !!String(p.mudouTx || '').trim();
   }
   function estadoHTML(c, p){
@@ -91456,7 +91459,11 @@ function prepAbrir(){
       <div class="ppv-topo">
         ${campo('O que mudou nesta versão (o cliente vê; em branco, a Torre escreve sozinha)', `<textarea data-pk="mudouTx" placeholder="Ex.: o voo de Maurício passou para as 13h10">${esc(p.mudouTx || '')}</textarea>`)}
         <div class="ppv-linha">${estadoHTML(c, p)}</div>
-        <div class="ppv-linha"><button type="button" class="bt fantasma" data-previa><svg><use href="#i-olho"/></svg>Prévia: ver como o cliente vai ver</button><button type="button" class="bt primario" data-publicar>${V ? 'Publicar a versão ' + (V.n + 1) + ' (mesmo link)' : 'Publicar a versão 1 e criar o link'}</button></div>
+        ${!p.blocos.length
+          ? `<p class="ppv-hist" style="font-size:14px">Nenhuma proposta carregada. Toque em <b>Colar proposta pronta</b>, no alto, para começar.</p>`
+          : !pendente(p)
+            ? `<p class="ppv-hist" style="font-size:14px">Nada novo para publicar: o cliente já vê tudo o que está aqui. Para mudar, cole uma proposta nova ou altere um dia; o botão Publicar volta sozinho.</p>`
+            : `<div class="ppv-linha"><button type="button" class="bt fantasma" data-previa><svg><use href="#i-olho"/></svg>Prévia: ver como o cliente vai ver</button><button type="button" class="bt primario" data-publicar>${V ? 'Publicar a versão ' + (V.n + 1) + ' (mesmo link)' : 'Publicar a versão 1 e criar o link'}</button></div>`}
         <small class="ppv-hist">Publicar não manda nada ao cliente: quem envia o link ou o aviso é você, no WhatsApp.</small>
       </div>
       ${link ? `<div class="ppv-topo"><b style="color:var(--giz)">Mensagens para o WhatsApp</b>${msgs(c, p).map(([n, t], i) => `<div class="ppv-resp"><div class="ppv-linha"><small class="ppv-hist">${esc(n)}</small><span class="esticar"></span><button type="button" class="bt fantasma p" data-msg="${i}">Copiar</button></div><pre class="ppv-msg">${esc(t)}</pre></div>`).join('')}
