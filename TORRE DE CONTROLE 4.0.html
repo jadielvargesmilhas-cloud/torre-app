@@ -83369,9 +83369,28 @@ function cobMensagem(id, cbId){
       if (pend.length){ const s = card.querySelector('.gc-sinais'); if (s) s.insertAdjacentHTML('afterbegin', `<span class="gc-sinal alerta">${pend.length === 1 ? 'Cobrança de ' + esc(relMesTxt(pend[0].mes)) + ' esperando o pagamento' : pend.length + ' cobranças esperando o pagamento'}</span>`); }
       const ac = card.querySelector('.eq-acoes');
       if (ac) ac.insertAdjacentHTML('afterend', `<div class="gc-acoes2"><button type="button" class="bt p fantasma" data-gc="relatorio"${c.carteiraId && gcLinhaServ(c) ? '' : ' disabled'}><svg><use href="#i-documento"/></svg>Relatório</button><button type="button" class="bt p fantasma" data-gc="cobrar"><svg><use href="#i-dinheiro"/></svg>Cobrança</button></div>`);
-      const br = card.querySelector('[data-gc="relatorio"]'); if (br) br.onclick = () => { const l = gcLinhaServ(c); if (l){ d.close(); abrirRelatorio(contaDesembrulha(l.dados), c.nome); } };
+      const br = card.querySelector('[data-gc="relatorio"]'); if (br) br.onclick = () => { const l = gcLinhaServ(c); if (l){ d.close(); abrirRelatorio(contaDesembrulha(l.dados), c.nome); window._relVolta = () => gcVoltarAoCartao(c.id); } };
       const bc = card.querySelector('[data-gc="cobrar"]'); if (bc) bc.onclick = () => cobAbrir(c.id);
     });
+    return v;
+  };
+  /* Fechar o relatório volta para a tela de onde ele foi aberto (Jadiel, 07/12/2026, 08h29).
+     Aberto pela lista da Gestão, a lista é fechada para o relatório aparecer; ao fechar
+     (botão Fechar, fundo ou Esc), ela reabre no cartão do mesmo cliente. */
+  window.gcVoltarAoCartao = function(id){
+    try {
+      abrirGestaoClientes();
+      setTimeout(() => {
+        const card = document.querySelector(`#dlgGestao .eq-card[data-id="${CSS.escape(id)}"]`);
+        if (card) card.scrollIntoView({block:'center', behavior:'instant'});
+      }, 60);
+    } catch(e){ console.error(e); }
+  };
+  const _ff = fecharFolha;
+  fecharFolha = function(){
+    const volta = window._relVolta, eraRel = /Relatório do mês/.test(($('#folhaTit') || {}).textContent || '');
+    const v = _ff.apply(this, arguments);
+    if (volta){ window._relVolta = null; if (eraRel) setTimeout(volta, 0); }
     return v;
   };
   if (GC_CARTEIRA){
