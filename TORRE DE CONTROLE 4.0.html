@@ -16109,7 +16109,7 @@ function programasEmUso(){
   const u = new Set();
   const sal = saldoPorPrograma();
   Object.keys(sal).forEach(p => { if ((sal[p] || 0) > 0) u.add(p); });
-  (DB.metas || []).filter(m => !m.feita).forEach(m => u.add(m.prog));
+  minhasMetas().filter(m => !m.feita).forEach(m => u.add(m.prog));
   (DB.lancamentos || []).forEach(l => u.add(l.prog));
   return [...u].filter(p => PROGRAMAS[p]);
 }
@@ -16122,7 +16122,7 @@ function janelasDeFabricacao(){
   const saida = [];
 
   programasEmUso().forEach(p => {
-    const meta = (DB.metas || []).filter(m => !m.feita && m.prog === p)
+    const meta = minhasMetas().filter(m => !m.feita && m.prog === p)
       .sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999'))[0];
     const qtd = meta ? Math.max(1000, Number(meta.precisa) || 50000) : 50000;
 
@@ -16400,7 +16400,7 @@ function avisos(){
     }
   });
 
-  DB.metas.filter(m => !m.feita).forEach(m => {
+  minhasMetas().filter(m => !m.feita).forEach(m => {
     const dias = diasAte(m.prazo);
     const s = saldoPorPrograma()[m.prog] || 0;
     /* Avisar só depois de vencido chegava tarde: no dia do prazo ainda dá para
@@ -17352,7 +17352,7 @@ function renderHeroiViagens(){
   const hoje = hojeISO();
   const lado = typeof filtroRoteiro !== 'undefined' && filtroRoteiro !== 'todas' ? filtroRoteiro : null;
   const doLado = p => !lado || escopoPlano(p) === lado;
-  const futuras = (DB.planos || []).filter(doLado).filter(p => (p.fim || p.inicio || '') >= hoje).sort((a, b) => String(a.inicio || '').localeCompare(String(b.inicio || '')));
+  const futuras = minhasJornadas().filter(doLado).filter(p => (p.fim || p.inicio || '') >= hoje).sort((a, b) => String(a.inicio || '').localeCompare(String(b.inicio || '')));
   const prox = futuras.find(p => (p.inicio || '') >= hoje) || futuras[0];
   const emitidas = (DB.reservas || []).filter(r => r.quem !== 'terceiro' && r.status !== 'cancelada' && Number(r.milhas) > 0 && (!lado || escopoViagem(r) === lado));
   if (!prox && !emitidas.length){ montarHeroi(alvo, {rot:lado ? `Próxima viagem ${lado === 'nac' ? 'nacional' : 'internacional'}` : 'Próxima viagem', vazio:'Nenhuma viagem planejada ainda. Crie uma jornada e a Torre acompanha prazos, trechos e quanto cada emissão economizou.'}); return; }
@@ -17360,7 +17360,7 @@ function renderHeroiViagens(){
   const ecoProx = prox ? economiaJornada(prox) : 0;
   const ts = futuras.flatMap(p => trechosDe(p));
   const emit = ts.filter(t => (t.situacao || 'planejado') !== 'planejado').length;
-  const ecoTodas = soma((DB.planos || []).filter(doLado).map(p => economiaJornada(p) || 0));
+  const ecoTodas = soma(minhasJornadas().filter(doLado).map(p => economiaJornada(p) || 0));
   const porProg = {}; emitidas.forEach(r => { porProg[r.prog] = (porProg[r.prog] || 0) + Number(r.milhas); });
   const porMes = {}; emitidas.forEach(r => { const k = String(r.criada || r.data || '').slice(0, 7); if (k) porMes[k] = (porMes[k] || 0) + Number(r.milhas); });
   const meses = Object.keys(porMes).sort().slice(-12);
@@ -17794,7 +17794,7 @@ function renderHeroiResultadosViagens(alvo){
   if (!X.viagens.length && X.garantida){ montarHeroi(alvo, {rot:`Economia das viagens${nomeLado}`, valor:brl(X.garantida),
       linha:`<span>Garantida em <b>${X.nGarantida} ${X.nGarantida === 1 ? 'trecho emitido' : 'trechos emitidos'}</b></span><span class="heroi-chip sobe">passa para "economizou" quando o voo acontecer</span>`,
       numeros:[[brl(X.garantida), 'garantida, a voar'], [X.ganho ? brl(X.ganho) : 'R$ 0,00', 'já economizado'], [nBR(X.agenda), X.agenda === 1 ? 'reservada à frente' : 'reservadas à frente']],
-      fatias:fatiasHeroi((DB.planos || []).filter(p => !lado || escopoPlano(p) === lado).flatMap(trechosDe).filter(t => t.situacao === 'emitido').map(t => ({t, v:economiaTrecho(t).valor})).filter(x => x.v > 0), x => rotuloTrecho(x.t)),
+      fatias:fatiasHeroi(minhasJornadas().filter(p => !lado || escopoPlano(p) === lado).flatMap(trechosDe).filter(t => t.situacao === 'emitido').map(t => ({t, v:economiaTrecho(t).valor})).filter(x => x.v > 0), x => rotuloTrecho(x.t)),
       fmtFatia:v => brl(v), compRot:'Economia garantida por trecho',
       serie:[], semSerie:'A curva aparece quando as viagens forem voadas.'}); return; }
   if (!X.viagens.length){ montarHeroi(alvo, {rot:`Resultados das viagens${nomeLado}`, vazio:'Nenhum resgate registrado ainda. Quando uma viagem com milhas for voada, ela entra aqui com quanto valeu cada milheiro e quanto economizou.'}); return; }
@@ -18382,7 +18382,7 @@ function renderMesaHorizonte(){
   DB.assinaturas.filter(a => a.status === 'ativa').forEach(a => { const d = diasAte(a.renova); if (d >= 0 && d <= 90) eventos.push({d, t:`Renova Clube ${prog(a.prog).n} · ${brl2(a.valor)}`, c:'var(--aco)', k:'clube'}); });
   DB.reservas.filter(r => r.status !== 'realizada' && r.status !== 'cancelada').forEach(r => { const d = diasAte(r.data); if (d >= 0 && d <= 90) eventos.push({d, t:r.desc, c:'var(--jade)', k:'viagem'}); });
   campanhasVivas().forEach(c => { const d = diasAte(c.fim); if (d >= 0 && d <= 90) eventos.push({d, t:c.titulo, c:'var(--ouro)', k:'campanha'}); });
-  DB.metas.filter(m => !m.feita).forEach(m => { const d = diasAte(m.prazo); if (d >= 0 && d <= 90) eventos.push({d, t:`Prazo da meta "${m.n}"`, c:'var(--lilas)', k:'meta'}); });
+  minhasMetas().filter(m => !m.feita).forEach(m => { const d = diasAte(m.prazo); if (d >= 0 && d <= 90) eventos.push({d, t:`Prazo da meta "${m.n}"`, c:'var(--lilas)', k:'meta'}); });
   eventos.sort((a, b) => a.d - b.d);
 
   if (!eventos.length){
@@ -30698,10 +30698,15 @@ function prazosDeViagem(){
 /* ── a tela ───────────────────────────────────────────────────────────────── */
 /* Ordem das viagens no menu: as que ainda vão acontecer, da mais próxima para
    a mais distante; depois as encerradas, da mais recente para a mais antiga. */
+/* Jornadas do Jadiel. As dos clientes da Gestão (plano.gcId) ficam só na ficha do
+   cliente (aba Jornadas) e na página dele; não entram em Viagens, Início, Resultados,
+   agenda nem relatórios pessoais (pedido do Jadiel, 07/12/2026, 06h42). */
+function minhasJornadas(){ return (DB.planos || []).filter(p => !p.gcId); }
+function minhasMetas(){ const doCli = new Set((DB.planos || []).filter(p => p.gcId && p.metaId).map(p => p.metaId)); return (DB.metas || []).filter(m => !doCli.has(m.id)); }
 function planosOrdenados(){
   const hoje = hojeISO();
-  const vem = (DB.planos || []).filter(p => (p.fim || p.inicio || '') >= hoje).sort((a, b) => (a.inicio || '').localeCompare(b.inicio || ''));
-  const foi = (DB.planos || []).filter(p => (p.fim || p.inicio || '') < hoje).sort((a, b) => (b.inicio || '').localeCompare(a.inicio || ''));
+  const vem = minhasJornadas().filter(p => (p.fim || p.inicio || '') >= hoje).sort((a, b) => (a.inicio || '').localeCompare(b.inicio || ''));
+  const foi = minhasJornadas().filter(p => (p.fim || p.inicio || '') < hoje).sort((a, b) => (b.inicio || '').localeCompare(a.inicio || ''));
   return vem.concat(foi);
 }
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -33046,7 +33051,7 @@ function trilhoRota(pr, grande, ativa){
 
 function montarSegRoteiro(){
   const seg = $('#segRoteiro'); if (!seg) return;
-  const ps = DB.planos || [];
+  const ps = minhasJornadas();
   const n = ps.filter(p => escopoPlano(p) === 'nac').length, i = ps.filter(p => escopoPlano(p) === 'int').length;
   segLados('#segRoteiro', filtroRoteiro, n, i, f => { filtroRoteiro = f; roteiroAberto = false; renderPlano(); });
 }
@@ -33083,7 +33088,7 @@ function renderListaRoteiros(){
     </div>` : '';
   let lados = '';
   if (filtroRoteiro === 'todas' && lista.length){
-    const ps = DB.planos || [];
+    const ps = minhasJornadas();
     const N = numerosJornadas(ps.filter(p => escopoPlano(p) === 'nac')), I = numerosJornadas(ps.filter(p => escopoPlano(p) === 'int'));
     lados = cabecalhoSecao('Nacional e internacional', 'Os mesmos números, separados por lado. Toque em "Ver jornadas" para abrir só as daquele lado.')
       + cartoesDosLados(N, I, [
@@ -33233,7 +33238,7 @@ function renderPlano(){
 
 function renderPlanoDias(){
   const host = $('#rtPlano'); if (!host) return;
-  const planos = DB.planos;
+  const planos = minhasJornadas();
 
   if (!planos.length){
     host.innerHTML = `<div class="vazio" style="padding:34px">
@@ -34537,14 +34542,14 @@ const escopoViagem = r => {
    descontar), mas são viagem marcada: entram na agenda de Resultados até serem
    voados. Cada um vira uma linha com o que foi pago. */
 function trechosEmDinheiroNaAgenda(esc){
-  return (DB.planos || []).filter(p => !esc || escopoPlano(p) === esc).flatMap(p => trechosDe(p)
+  return minhasJornadas().filter(p => !esc || escopoPlano(p) === esc).flatMap(p => trechosDe(p)
     .filter(t => t.forma === 'dinheiro' && t.situacao !== 'voado' && !t.reservaId)
     .map(t => ({trecho:true, id:'t:' + p.id + ':' + t.id, planoId:p.id, trechoId:t.id, data:t.data, hora:horaDoTrecho(t),
       desc:[rotuloTrecho(t), t.cia].filter(Boolean).join(' · '), pago:Number(t.pago) || 0, taxas:taxasDoTrechoDinheiro(t).v, taxasOrigem:taxasDoTrechoDinheiro(t).origem, plano:p.nome})));
 }
 function numerosViagens(esc){
   const sal = saldoPorPrograma();
-  const metas = (DB.metas || []).filter(m => !esc || escopoMeta(m) === esc);
+  const metas = minhasMetas().filter(m => !esc || escopoMeta(m) === esc);
   const abertas = metas.filter(m => !m.feita);
   const viagens = viagensProprias().filter(r => !esc || escopoViagem(r) === esc);
   const feitas = viagens.filter(r => r.status === 'usada');
@@ -34555,7 +34560,7 @@ function numerosViagens(esc){
      voado e medido (05/11/2026): o valor vem do trecho. Antes ficava n/d, e a
      economia do trecho não entrava em lugar nenhum. */
   const trechoDaRes = {};
-  (DB.planos || []).filter(p => !esc || escopoPlano(p) === esc).flatMap(trechosDe)
+  minhasJornadas().filter(p => !esc || escopoPlano(p) === esc).flatMap(trechosDe)
     .forEach(t => { if (t.reservaId && t.situacao === 'voado') trechoDaRes[t.reservaId] = t; });
   const pelosTrechos = feitas.map((r, i) => ({r, v:vals[i], t:trechoDaRes[r.id]}))
     .filter(x => x.v.porMilheiro == null && x.t && x.t.forma !== 'dinheiro' && Number(x.t.milhas) > 0 && Number(x.t.vista) > 0)
@@ -34571,14 +34576,14 @@ function numerosViagens(esc){
     milhas, vista:soma(vals.map(v => v.vista)) + soma(pelosTrechos.map(x => Number(x.t.vista) || 0)), taxas:soma(vals.map(v => v.taxas)),
     ganho:soma(comValor.filter(v => v.ganho != null).map(v => v.ganho))
       + soma(pelosTrechos.map(x => x.eco).filter(v => v != null))
-      + soma((DB.planos || []).filter(p => !esc || escopoPlano(p) === esc).flatMap(trechosDe)
+      + soma(minhasJornadas().filter(p => !esc || escopoPlano(p) === esc).flatMap(trechosDe)
           .filter(t => t.situacao === 'voado' && (t.forma === 'dinheiro' || !t.reservaId)).map(t => economiaTrecho(t).valor).filter(v => v != null)),
     /* Resultados conversa com as Jornadas (04/11/2026): o trecho emitido já tem
        a economia travada (compra, passagem espelho, upgrade). Ela aparece como
        garantida até o voo acontecer; voado, passa para "economizou". */
-    garantida:soma((DB.planos || []).filter(p => !esc || escopoPlano(p) === esc).flatMap(trechosDe)
+    garantida:soma(minhasJornadas().filter(p => !esc || escopoPlano(p) === esc).flatMap(trechosDe)
           .filter(t => t.situacao === 'emitido').map(t => economiaTrecho(t).valor).filter(v => v != null)),
-    nGarantida:(DB.planos || []).filter(p => !esc || escopoPlano(p) === esc).flatMap(trechosDe).filter(t => t.situacao === 'emitido' && economiaTrecho(t).valor != null).length,
+    nGarantida:minhasJornadas().filter(p => !esc || escopoPlano(p) === esc).flatMap(trechosDe).filter(t => t.situacao === 'emitido' && economiaTrecho(t).valor != null).length,
     medio: milhasComValor && liquido ? liquido / milhasComValor * 1000 : 0,
     agenda:viagens.filter(r => r.status !== 'usada').length + trechosEmDinheiroNaAgenda(esc).length
   };
@@ -34586,7 +34591,7 @@ function numerosViagens(esc){
 
 function renderMetas(){
   const sal = saldoPorPrograma();
-  const abertasTodas = DB.metas.filter(m => !m.feita);
+  const abertasTodas = minhasMetas().filter(m => !m.feita);
   if ($('#contMetas')) $('#contMetas').textContent = abertasTodas.length;
   const T = numerosViagens(null), N = numerosViagens('nac'), I = numerosViagens('int');
 
@@ -36738,7 +36743,7 @@ function editarViagemAntigo(id, fechando){
       <div class="campo"><label>Cartão que pagou</label><select id="viCartao"><option value="">não informado</option>${
         (DB.cartoes || []).map(c => `<option value="${c.id}"${c.id === r.cartaoId ? ' selected' : ''}>${esc(nomeCartao(c.id))}</option>`).join('')}</select></div>
       ${campoParcelas('viParcelas', r.parcelas)}
-      <div class="campo"><label>Meta</label><select id="viMeta"><option value="">avulsa</option>${DB.metas.map(m => `<option value="${m.id}"${m.id === r.metaId ? ' selected' : ''}>${esc(m.n)}</option>`).join('')}</select></div>
+      <div class="campo"><label>Meta</label><select id="viMeta"><option value="">avulsa</option>${minhasMetas().map(m => `<option value="${m.id}"${m.id === r.metaId ? ' selected' : ''}>${esc(m.n)}</option>`).join('')}</select></div>
     </div>
     <div class="campo rotulo-inteiro" style="margin-top:14px"><label>Preço na pagante (R$)</label>
       <input type="text" inputmode="decimal" data-moeda id="viVista" value="${moedaTxt(r.precoVista || 0)}">
@@ -37353,7 +37358,7 @@ function editarReserva(id, rascunho){
            realiza; emissão vendida se mede contra o que o cliente pagou. Cada par
            aparece no seu caso. -->
       <div class="campo" id="rsMetaBox"><label>Jornada</label><select id="rsMeta"><option value="">avulsa</option>${
-        (DB.metas || []).map(m => `<option value="${m.id}"${m.id === r.metaId ? ' selected' : ''}>${esc(m.n)}</option>`).join('')}</select></div>
+        minhasMetas().map(m => `<option value="${m.id}"${m.id === r.metaId ? ' selected' : ''}>${esc(m.n)}</option>`).join('')}</select></div>
       <div class="campo" id="rsVistaBox"><label>Preço na pagante (R$)</label>
         <input type="text" inputmode="decimal" data-moeda id="rsVista" value="${moedaTxt(r.precoVista || 0)}"></div>
 
@@ -40139,7 +40144,7 @@ function pintarFaixaModulo(v){
     vendas:   () => plural((DB.reservas || []).filter(r => r.quem === 'terceiro').length, 'emissão para cliente', 'emissões para cliente'),
     clientes: () => typeof contagemCadastro === 'function' ? contagemCadastro() : plural((DB.pessoas || []).length, 'passageiro cadastrado', 'passageiros cadastrados'),
     cartoes:  () => plural((DB.cartoes || []).length, 'cartão', 'cartões'),
-    rota:     () => plural((DB.planos || []).length, 'jornada', 'jornadas'),
+    rota:     () => plural(minhasJornadas().length, 'jornada', 'jornadas'),
     radar:    () => plural((DB.monitores || []).length, 'monitor', 'monitores')
   };
   res.textContent = resumo[v] ? resumo[v]() : '';
@@ -41336,7 +41341,7 @@ function pintarAntesDepoisCT(){
     if (linhas.length > 1) return '';
     const depois = (saldos[dest] || 0) + Math.round(r.qtd);
 
-    const meta = (DB.metas || [])
+    const meta = minhasMetas()
       .filter(m => !m.feita && m.prog === dest && Number(m.precisa) > 0)
       .sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999'))[0];
 
@@ -52221,7 +52226,7 @@ function abrirResumoDia(){
   const totMilhas = soma(Object.keys(est).filter(p => prog(p).tipo === 'milhas').map(p => est[p].qtd || 0));
   const totPontos = soma(Object.keys(est).filter(p => prog(p).tipo === 'pontos').map(p => est[p].qtd || 0));
   const vencem = av.filter(a => a.tipo === 'lote' && a.dias !== null && a.dias <= 30);
-  const viagem = (DB.planos || []).filter(p => p.inicio && p.inicio >= hojeISO()).sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
+  const viagem = minhasJornadas().filter(p => p.inicio && p.inicio >= hojeISO()).sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
   const dv = viagem ? diasAte(viagem.inicio) : null;
   const melhor = rsMelhorOportunidade();
   const abertas = (DB.mural || []).filter(m => !(m.fim && m.fim < hojeISO())).length + campanhasVivas().length;
@@ -53227,7 +53232,7 @@ function eventosAgenda(esc0){
     E.push({uid:'venc-' + (lo.id || lo.prog + lo.vence + lo.qtd), dia:lo.vence, t:`Vencem ${nBR(lo.qtd)} pontos ${prog(lo.prog).n}`,
       d:`Conta: ${nomeConta(lo.contaId)}. Use, transfira ou proteja antes desta data. (Torre de Controle)`, alarmes:['-P30D', '-P7D', '-P1D']});
   });
-  if (esc0.voos) (DB.planos || []).forEach(p => {
+  if (esc0.voos) minhasJornadas().forEach(p => {
     if (p.fim && p.fim < hoje) return;
     if (p.inicio && p.fim) E.push({uid:'viagem-' + p.id, dia:p.inicio, ate:p.fim, t:`Viagem: ${p.nome || 'viagem'}`, d:'Roteiro completo na Torre de Controle.', alarmes:['-P7D']});
     (typeof trechosDe === 'function' ? trechosDe(p) : (p.trechos || [])).forEach(t => {
@@ -78949,7 +78954,7 @@ window.rotuloAcaoAviso = function(a){
     const comp = progs.map(p => ({p, v:vp(p)})).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
     const pend = typeof comprasPendentes === 'function' ? comprasPendentes() : [];
     let gar = 0, eco = 0; try { const X = numerosViagens(null); gar = X.garantida || 0; eco = X.ganho || 0; } catch(e){}
-    const prox = (DB.planos || []).filter(p => (p.inicio || '') >= hoje).sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)))[0];
+    const prox = minhasJornadas().filter(p => (p.inicio || '') >= hoje).sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)))[0];
     return {vale, investido, dif:vale - investido, difPct:investido ? (vale - investido) / investido * 100 : null, milhas, pontos, nM:pm.length, nP:pp.length,
       pctPronto:vale ? valeM / vale * 100 : 0, entrou30, comp, pend, ptsR:soma(pend.map(c => c.pts)), atras:pend.filter(c => diasAte(c.previsto) < 0).length, gar, eco, prox};
   }
@@ -82262,7 +82267,7 @@ function gcResumo(dadosTxt){
     out.vence90 = soma(lotesEmRisco(90).map(l => Number(l.qtd) || 0));
     out.vence30 = soma(lotesEmRisco(30).map(l => Number(l.qtd) || 0));
     out.contas = (DB.contas || []).length;
-    out.viagens = (DB.planos || []).length;
+    out.viagens = minhasJornadas().length;
     (DB.contas || []).forEach(ct => PROG_IDS.forEach(p => {
       const pol = politicaCPF(p); if (!pol || !pol.limite) return;
       const u = cpfsUsados(ct.id, p).length;
@@ -82891,7 +82896,7 @@ const MTJ_PASSOS = [
   {k:'M', n:'Mensuração', cor:'#B8901A', t:'Mensuração da economia', d:'Veja a Prova da economia da viagem.', bt:'Ver o resultado', ir:() => { irPara('rota'); irParaAba('rota', 'rt-viagens'); }}
 ];
 function mtjAuto(){
-  const lan = DB.lancamentos || [], planos = DB.planos || [], tr = [].concat(...planos.map(p => p.trechos || []));
+  const lan = DB.lancamentos || [], planos = minhasJornadas(), tr = [].concat(...planos.map(p => p.trechos || []));
   const tipo = t => lan.some(l => l.tipo === t);
   let econ = false; try { econ = tr.some(t => (t.situacao === 'emitido') && ((economiaTrecho(t) || {}).valor || 0) > 0); } catch(_){}
   return {
@@ -83164,7 +83169,7 @@ function relMes(ym){
     .map(l => ({data:l.data, tipo:nomeTipo(l.tipo), prog:(prog(l.prog) || {}).n || l.prog || '', qtd:Number(l.qtd) || 0, nota:l.nota || ''}));
   const sal = saldoPorPrograma(), saldos = Object.keys(sal).filter(p => sal[p] > 0).sort((a, b) => sal[b] - sal[a]).map(p => ({n:prog(p).n, q:sal[p], tipo:prog(p).tipo}));
   const vence = lotesEmRisco(90).map(l => ({n:prog(l.prog).n, q:Number(l.qtd) || 0, vence:l.vence})).sort((a, b) => String(a.vence).localeCompare(String(b.vence)));
-  const viagens = (DB.planos || []).map(p => {
+  const viagens = minhasJornadas().map(p => {
     const em = (p.trechos || []).filter(t => t.situacao === 'emitido');
     let econ = 0; em.forEach(t => { try { econ = centavos(econ + (Number((economiaTrecho(t) || {}).valor) || 0)); } catch(_){} });
     let estadia = 0; (p.reservas || []).forEach(r => { try { const e = rvEconomia(r); if (e != null && e > 0) estadia = centavos(estadia + e); } catch(_){} });
@@ -83518,12 +83523,12 @@ function askResponder(q){
   }
   if (/econom/.test(n)){
     let tot = 0, nv = 0;
-    (DB.planos || []).forEach(p => { let e = 0; (p.trechos || []).filter(t => t.situacao === 'emitido').forEach(t => { try { e = centavos(e + (Number((economiaTrecho(t) || {}).valor) || 0)); } catch(_){} }); (p.reservas || []).forEach(r => { try { const x = rvEconomia(r); if (x > 0) e = centavos(e + x); } catch(_){} }); if (e > 0){ tot = centavos(tot + e); nv++; } });
+    minhasJornadas().forEach(p => { let e = 0; (p.trechos || []).filter(t => t.situacao === 'emitido').forEach(t => { try { e = centavos(e + (Number((economiaTrecho(t) || {}).valor) || 0)); } catch(_){} }); (p.reservas || []).forEach(r => { try { const x = rvEconomia(r); if (x > 0) e = centavos(e + x); } catch(_){} }); if (e > 0){ tot = centavos(tot + e); nv++; } });
     out.push(nv ? {t:`Você economizou ${brl(tot)} em ${nv} ${nv === 1 ? 'viagem' : 'viagens'}`, s:'Voos emitidos contra a mesma companhia na pagante, mais hospedagem e passeios pagos com pontos.', f:ir('rota', 'rt-viagens')}
       : {t:'Ainda não há economia registrada', s:'Ela aparece quando um trecho da Jornada é marcado como emitido.', f:ir('rota', 'rt-plano')});
   }
   if (/viagem|viajo|embarque|proxima/.test(n) && !/econom/.test(n)){
-    const h = hojeISO(), px = (DB.planos || []).filter(p => p.inicio && p.inicio >= h).sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
+    const h = hojeISO(), px = minhasJornadas().filter(p => p.inicio && p.inicio >= h).sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
     out.push(px ? {t:`Próxima viagem: ${px.nome || px.destino} em ${dataBR(px.inicio)}`, s:`Faltam ${diasAte(px.inicio)} dias.`, f:ir('rota', 'rt-plano')} : {t:'Nenhuma viagem marcada à frente', s:'Crie uma Jornada para a Torre acompanhar.', f:ir('rota', 'rt-plano')});
   }
   if (/transfer|bonus|bônus|promo|campanha/.test(n)){
@@ -84401,7 +84406,7 @@ function svDesenhar(){
      milhas que foi comparada;
    - milheiro = o mesmo da prova (a base escolhida no trecho).
    Cortesia do cartão não entra (é outra conta): a Torre avisa quando houver. */
-function svJornadasComTrechos(){ return (DB.planos || []).filter(p => trechosDe(p).length).sort((a, b) => String(b.inicio || '').localeCompare(String(a.inicio || ''))); }
+function svJornadasComTrechos(){ return minhasJornadas().filter(p => trechosDe(p).length).sort((a, b) => String(b.inicio || '').localeCompare(String(a.inicio || ''))); }
 function svRotaDe(t){ const cid = c => (AEROPORTOS[String(c || '').toUpperCase()] || {}).c || c || ''; return t.origem && t.destino ? `${cid(t.origem)} → ${cid(t.destino)}` : ''; }
 function svDoTrecho(t){
   const base = t.baseMilheiro || 'custo';
