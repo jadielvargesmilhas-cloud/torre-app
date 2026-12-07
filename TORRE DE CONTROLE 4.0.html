@@ -85935,7 +85935,10 @@ function geImportarTexto(txt){
   (j.emissoes || []).forEach(e0 => {
     const loc = String(e0.loc || '').toUpperCase();
     /* a mesma emissão: mesmo código de reserva; sem código, mesmo trecho no mesmo dia de voo */
-    const ja = geDoCliente(c).find(x => loc && String(x.loc || '').toUpperCase() === loc)
+    /* 06/12/2026: a mesma reserva pode ter vários trechos (ida e volta com o mesmo código): só é a mesma emissão se o código bate
+       E (falta a data ou o trecho de um dos lados, ou a data do voo e o trecho são os mesmos) */
+    const mesmoTrecho = x => !e0.dataVoo || !x.dataVoo || !e0.trecho || !x.trecho || (x.dataVoo === e0.dataVoo && norm(x.trecho) === norm(e0.trecho));
+    const ja = geDoCliente(c).find(x => loc && String(x.loc || '').toUpperCase() === loc && mesmoTrecho(x))
       || geDoCliente(c).find(x => !String(x.loc || '').trim() && e0.dataVoo && x.dataVoo === e0.dataVoo && norm(x.trecho) === norm(e0.trecho));
     if (ja){
       /* 28/11/2026: completa só o que está vazio (viagem, horários, companhia, passageiros...); nunca troca o que já foi digitado */
@@ -85956,7 +85959,7 @@ function geImportarAbrir(){
   if (!d || !d.open){ abrirGestaoClientes(); d = document.getElementById('dlgGestao'); }
   d.innerHTML = `<div class="dr-painel">${gcCab('Colar dados prontos', 'Cliente e emissões de uma vez, a partir do bloco que o Claude preparou.')}
     <div class="dr-corpo"><div class="eq-vista">
-      <div class="ge-alerta info" style="margin:0 0 12px"><svg><use href="#i-info"/></svg><span>Cole abaixo o bloco inteiro (começa com <b>{</b> e termina com <b>}</b>). Se o cliente já existir, as emissões entram nele; emissão com o mesmo código de reserva não entra duas vezes.</span></div>
+      <div class="ge-alerta info" style="margin:0 0 12px"><svg><use href="#i-info"/></svg><span>Cole abaixo o bloco inteiro (começa com <b>{</b> e termina com <b>}</b>). Se o cliente já existir, as emissões entram nele; o mesmo trecho (código de reserva, data do voo e rota) não entra duas vezes. Assentos e passageiros vêm junto.</span></div>
       <textarea class="ge-msg" id="geImpTxt" placeholder="Cole aqui"></textarea></div></div>
     <footer class="dr-pe"><button type="button" class="bt perigo" id="geImpF">Fechar</button><span class="esticar"></span>
       <button type="button" class="bt primario" id="geImpOk"><svg><use href="#i-ok"/></svg>Cadastrar</button></footer></div>`;
