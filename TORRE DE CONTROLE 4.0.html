@@ -91111,6 +91111,7 @@ function prepAbrir(){
 .ppv-hist{ font-size:calc(12.5px * var(--esc, 1)); color:var(--grafite); display:grid; gap:4px; }
 .ppv textarea{ min-height:64px; }
 .ppv-colar{ display:grid; gap:8px; } .ppv-colar[hidden]{ display:none; }
+.ppv-sel.pend{ color:#F2A541; border-color:color-mix(in oklab, #F2A541 55%, var(--fio)); }
 @media (max-width:640px){ .ppv-topo{ padding:12px; } }
 </style>
 <script id="ppv-js">
@@ -91368,6 +91369,40 @@ function prepAbrir(){
     avisar(`Trouxe ${j.blocos.length} ${j.blocos.length === 1 ? 'dia' : 'dias'}${nZap ? ' e ' + nZap + (nZap === 1 ? ' aprovação' : ' aprovações') + ' do WhatsApp' : ''}. Confira e, quando estiver certo, toque em Publicar.`, 'ok', 9000);
   }
 
+  /* ── 07/12/2026: qual versão está no ar e se há mudança ainda não publicada ── */
+  function pendente(p){
+    const V = p.versoes[p.versoes.length - 1], pubs = p.blocos.filter(b => b.pub !== false);
+    if (!V) return pubs.length > 0;
+    if (pubs.length !== (V.blocos || []).length) return true;
+    if (pubs.some(b => { const x = (V.blocos || []).find(y => y.id === b.id); return !x || assin(x) !== assin(b); })) return true;
+    if (String(p.pagamento || '').trim() !== String(V.pag || '').trim()) return true;
+    return !!String(p.mudouTx || '').trim();
+  }
+  function estadoHTML(c, p){
+    const V = p.versoes[p.versoes.length - 1], pend = pendente(p);
+    const salvo = c.alterado ? `<small class="ppv-hist">rascunho salvo sozinho às ${esc(new Date(c.alterado).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}))}</small>` : '';
+    if (!V) return `<span class="ppv-sel rascunho">Ainda não publicada</span>${salvo}`;
+    return `<span class="ppv-sel aprovado">No ar: versão ${V.n} · ${esc(quando(V.em))}</span><span class="ppv-sel ${pend ? 'pend' : 'aprovado'}">${pend ? 'Há alterações não publicadas' : 'Tudo publicado'}</span>${pend ? salvo : ''}`;
+  }
+  /* ── Prévia: a página exatamente como o cliente vai ver, com o que está na ficha agora (sem publicar) ── */
+  function previa(cid){
+    const c = cli(cid), p = prop(c), pubs = p.blocos.filter(b => b.pub !== false);
+    if (!pubs.length) return avisar('Marque pelo menos um dia como pronto para o cliente.', 'alerta');
+    const ult = p.versoes[p.versoes.length - 1], tmp = JSON.parse(JSON.stringify(p));
+    if (!ult || pendente(p)){
+      const mud = pubs.filter(b => !ult || !(ult.blocos || []).some(x => x.id === b.id && assin(x) === assin(b))).map(b => (diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'bloco'));
+      tmp.versoes.push({n:(ult ? ult.n : 0) + 1, em:Date.now(), mudou:String(p.mudouTx || '').trim() || (ult && mud.length ? 'Atualizado: ' + mud.join('; ') : ''), pag:String(p.pagamento || '').trim(), blocos:JSON.parse(JSON.stringify(pubs))});
+    }
+    const pl = montarPayload(c, tmp), ach = conferir(pl);
+    let html; try { html = propPaginaHTML(); } catch(e){ return avisar('Não consegui montar a prévia.', 'erro'); }
+    html = html.replace('<head>', '<head><script>window.PV_CFG = ' + JSON.stringify({id:'previa', k:'', url:'', chave:'', previa:pl}).replace(/</g, '\\u003c') + ';<\/script>');
+    const w = window.open('', '_blank');
+    if (!w) return avisar('O navegador bloqueou a janela da prévia. Permita janelas para este site e toque de novo.', 'erro', 9000);
+    w.document.open(); w.document.write(html); w.document.close();
+    if (ach.length) avisar('Na prévia há dado que não pode ir para o cliente (a Torre não vai publicar assim): ' + ach.join('; '), 'erro', 12000);
+  }
+  window.ppvPrevia = previa;
+
   /* ── a aba Proposta na ficha ───────────────────────────────────────────── */
   const campo = (rot, html) => `<div class="campo"><label>${rot}</label>${html}</div>`;
   const inp = (k, v, ph, num) => `<input type="text" data-pk="${k}"${num ? ' inputmode="decimal" data-n="1"' : ''} value="${esc(v == null || (num && !nnum(v)) ? '' : num ? nBR2(nnum(v)) : v)}" placeholder="${esc(ph || '')}" autocomplete="off">`;
@@ -91403,9 +91438,10 @@ function prepAbrir(){
     box.innerHTML = `<div class="ppv">
       ${p.novas ? `<p class="ppv-aviso"><b>${esc(acpNome(c.nome))} respondeu a proposta</b> (${p.novas} ${p.novas === 1 ? 'resposta nova' : 'respostas novas'}). <button type="button" class="bt fantasma p" data-lido>Marcar como lido</button></p>` : ''}
       <div class="ppv-topo">
-        <div class="ppv-linha"><span class="ppv-sel ${V ? 'aprovado' : 'rascunho'}">${V ? 'Versão ' + V.n + ' · ' + esc(quando(V.em)) : 'Ainda não publicada'}</span><span class="esticar"></span>
+        <div class="ppv-linha">${estadoHTML(c, p)}<span class="esticar"></span>
           <button type="button" class="bt fantasma p" data-colar-abrir><svg><use href="#i-copiar"/></svg>Colar proposta pronta</button>
-          ${link ? `<button type="button" class="bt fantasma p" data-copiar-link>Copiar o link</button><a class="bt fantasma p" target="_blank" rel="noopener" href="${esc(link)}">Ver a página</a>` : ''}</div>
+          <button type="button" class="bt fantasma p" data-previa><svg><use href="#i-olho"/></svg>Prévia</button>
+          ${link ? `<button type="button" class="bt fantasma p" data-copiar-link>Copiar o link</button><a class="bt fantasma p" target="_blank" rel="noopener" href="${esc(link)}">Ver a publicada</a>` : ''}</div>
         <div class="ppv-colar" hidden>${campo('Cole aqui o bloco que o Claude entregou na conversa do cliente (botão Copiar)', `<textarea id="ppvColarTx" rows="5" placeholder='{"vem_proposta": 1, ...}'></textarea>`)}
           <div class="ppv-linha"><button type="button" class="bt primario p" data-colar>Trazer para a ficha</button><button type="button" class="bt perigo p" data-colar-fechar>Fechar</button><span class="esticar"></span><small class="ppv-hist">Nada vai para o cliente: só preenche a ficha. Você confere e toca em Publicar.</small></div></div>
         <div class="ppv-form">${campo('Nome da viagem', inp('titulo', p.titulo, 'África do Sul e Maurício · jan/fev 2027'))}${campo('Viajantes (primeiro nome, separados por vírgula)', inp('viajantes', p.viajantes, 'Alexandre, Vanessa'))}
@@ -91419,7 +91455,8 @@ function prepAbrir(){
       <div class="ppv-linha"><button type="button" class="bt fantasma" data-novo-b><svg><use href="#i-mais"/></svg>Novo bloco</button></div>
       <div class="ppv-topo">
         ${campo('O que mudou nesta versão (o cliente vê; em branco, a Torre escreve sozinha)', `<textarea data-pk="mudouTx" placeholder="Ex.: o voo de Maurício passou para as 13h10">${esc(p.mudouTx || '')}</textarea>`)}
-        <div class="ppv-linha"><button type="button" class="bt primario" data-publicar>${V ? 'Publicar a versão ' + (V.n + 1) + ' (mesmo link)' : 'Publicar a versão 1 e criar o link'}</button></div>
+        <div class="ppv-linha">${estadoHTML(c, p)}</div>
+        <div class="ppv-linha"><button type="button" class="bt fantasma" data-previa><svg><use href="#i-olho"/></svg>Prévia: ver como o cliente vai ver</button><button type="button" class="bt primario" data-publicar>${V ? 'Publicar a versão ' + (V.n + 1) + ' (mesmo link)' : 'Publicar a versão 1 e criar o link'}</button></div>
         <small class="ppv-hist">Publicar não manda nada ao cliente: quem envia o link ou o aviso é você, no WhatsApp.</small>
       </div>
       ${link ? `<div class="ppv-topo"><b style="color:var(--giz)">Mensagens para o WhatsApp</b>${msgs(c, p).map(([n, t], i) => `<div class="ppv-resp"><div class="ppv-linha"><small class="ppv-hist">${esc(n)}</small><span class="esticar"></span><button type="button" class="bt fantasma p" data-msg="${i}">Copiar</button></div><pre class="ppv-msg">${esc(t)}</pre></div>`).join('')}
@@ -91444,6 +91481,7 @@ function prepAbrir(){
     on('[data-nova-op]', b => mudar(cid, q => { const bl = q.blocos[b.dataset.novaOp]; bl._aberto = true; const pax = (bl.opcoes[0] && bl.opcoes[0].pax) || (linhas(String(q.viajantes || '').replace(/,/g, '\n')).length || ''); bl.opcoes.push({id:ID(5), titulo:'', linhas:'', porPessoa:0, pax, rec:!bl.opcoes.length}); }));
     on('[data-tirar-op]', b => { const [i, j] = b.dataset.tirarOp.split('.'); mudar(cid, q => { const bl = q.blocos[i]; const era = bl.opcoes[j] && bl.opcoes[j].rec; bl.opcoes.splice(j, 1); if (era && bl.opcoes[0]) bl.opcoes[0].rec = true; }); });
     on('[data-rec]', b => { const [i, j] = b.dataset.rec.split('.'); mudar(cid, q => { q.blocos[i].opcoes.forEach((o, k) => o.rec = String(k) === j); }); });
+    on('[data-previa]', () => previa(cid));
     on('[data-publicar]', b => { b.disabled = true; b.textContent = 'Publicando...'; publicar(cid).finally(() => repintar(cid)); });
     on('[data-copiar-link]', () => mtCopiar(linkDe(p), 'Link copiado. Espere a capa aparecer no WhatsApp antes de enviar.'));
     on('[data-msg]', b => mtCopiar(msgs(c, p)[b.dataset.msg][1], 'Mensagem copiada.'));
@@ -91534,6 +91572,14 @@ html, body{ overflow-x:clip; }
 .st{ justify-self:start; display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:99px; font:600 12px/1.2 var(--sans); border:1px solid currentColor; }
 .st.decidir{ color:#F2C94C; } .st.aprovado{ color:#4ED19A; } .st.emitido{ color:#8EC5FF; } .st.atualizado{ color:#6FB1F0; } .st.preco, .st.ajustar{ color:#FF8A7A; }
 .pb-in{ padding:0 16px 18px; display:grid; gap:12px; }
+.pb-cal{ flex:none; width:54px; border-radius:12px; overflow:hidden; text-align:center; background:color-mix(in srgb, currentColor 6%, transparent); border:1px solid color-mix(in srgb, var(--gold) 45%, transparent); box-shadow:0 8px 18px -12px rgba(0,0,0,.6); }
+.pb-cal i{ display:block; font:700 10px/1 var(--sans); font-style:normal; letter-spacing:.12em; text-transform:uppercase; padding:5px 0 4px; color:#1A1405; background:linear-gradient(180deg, var(--gold2), var(--gold)); }
+.pb-cal b{ display:block; font:700 24px/1 var(--sans); padding:6px 0 1px; font-variant-numeric:tabular-nums; }
+.pb-cal small{ display:block; font:600 10.5px/1 var(--sans); letter-spacing:.1em; text-transform:uppercase; opacity:.75; padding:0 0 7px; }
+.pb-cab{ flex:1 1 auto; min-width:0; display:grid; gap:8px; justify-items:start; padding-top:2px; }
+.pb-c{ align-items:center; }
+.vh{ position:absolute !important; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.pv-previa{ position:sticky; top:0; z-index:50; padding:10px 16px; text-align:center; font:700 13px/1.35 var(--sans); letter-spacing:.04em; color:#1A1405; background:#F2A541; }
 .fv{ border-radius:16px; padding:12px 14px; display:grid; gap:12px; background:color-mix(in srgb, currentColor 5%, transparent); border:1px solid color-mix(in srgb, currentColor 13%, transparent); }
 .fv-top{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
 .fv-cia{ display:inline-flex; align-items:center; gap:9px; font:600 14.5px/1.2 var(--sans); min-width:0; }
@@ -91618,17 +91664,24 @@ ${GPV_LUZ_JS}
       + '<div class="fv-rota">' + ponto({h:v.sai, c:v.de.c, n:v.de.n}) + '<div class="fv-linha" aria-hidden="true"><span></span>' + SV.aviao + '<span></span></div>' + ponto({h:v.chega, c:v.para.c, n:v.para.n}, true) + '</div>'
       + (v.mala ? '<div class="fv-mala">' + SV.mala + '<span>' + e(v.mala) + '</span></div>' : '') + '</div>';
   }
+  /* 07/12/2026: folhinha de calendário no lugar do texto da data */
+  var MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  function calHTML(b){
+    var m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(b.data || ''), sem = String(b.dia || '').split(' ')[0];
+    if (!m) return '<span class="pb-d">' + e(b.dia) + '</span>';
+    return '<span class="pb-cal" aria-hidden="true"><i>' + e(sem) + '</i><b>' + Number(m[3]) + '</b><small>' + MESES[Number(m[2]) - 1] + '</small></span><span class="pb-d vh">' + e(b.dia) + '</span>';
+  }
   function blocoHTML(b, i){
     var r = resp(b), st = stDe(b), escolha = (r && r.o) || '', emit = b.st === 'emitido';
     var ops = b.opcoes.length > 1 ? '<div class="ops" role="group" aria-label="Escolha uma opção">' + b.opcoes.map(function(o){
       return '<button type="button" class="op" data-op="' + e(o.id) + '" aria-pressed="' + (escolha === o.id) + '"' + (emit ? ' disabled' : '') + '>' + (o.rec ? '<span class="rec">Recomendada</span>' : '') + '<b>' + e(o.titulo || 'Opção') + '</b><span class="v">' + R0(o.porPessoa) + ' <small>por pessoa</small></span><small>' + R0(o.grupo) + ' para ' + o.pax + (o.pax === 1 ? ' pessoa' : ' pessoas') + '</small>' + (o.linhas.length ? '<small>' + o.linhas.map(e).join('<br>') + '</small>' : '') + '</button>'; }).join('') + '</div>'
       : (b.opcoes[0] ? '<div class="pb-preco"><span><b>' + R0(b.opcoes[0].porPessoa) + '</b> por pessoa</span><small>' + R0(b.opcoes[0].grupo) + ' · ' + b.opcoes[0].pax + (b.opcoes[0].pax === 1 ? ' pessoa' : ' pessoas') + '</small></div>' + (b.opcoes[0].linhas.length ? '<ul class="pb-l">' + b.opcoes[0].linhas.map(function(x){ return '<li>' + e(x) + '</li>'; }).join('') + '</ul>' : '') : '');
     var precisaEscolha = b.opcoes.length > 1 && !escolha;
-    return '<details class="pb" data-b="' + e(b.id) + '"' + (st === 'decidir' || st === 'atualizado' || st === 'preco' ? ' open' : '') + '><summary><div class="pb-c"><span class="pb-d">' + e(b.dia) + '</span><span class="pb-t">' + e(b.titulo) + '</span><span class="pb-x" aria-hidden="true">+</span></div>'
-      + '<span class="st ' + st + '">' + IC[st] + ' ' + ST[st] + (st === 'emitido' && b.loc ? ' · código ' + e(b.loc) : '') + '</span></summary><div class="pb-in">'
+    return '<details class="pb" data-b="' + e(b.id) + '"' + (st === 'decidir' || st === 'atualizado' || st === 'preco' ? ' open' : '') + '><summary><div class="pb-c">' + calHTML(b) + '<span class="pb-cab"><span class="pb-t">' + e(b.titulo) + '</span>'
+      + '<span class="st ' + st + '">' + IC[st] + ' ' + ST[st] + (st === 'emitido' && b.loc ? ' · código ' + e(b.loc) : '') + '</span></span><span class="pb-x" aria-hidden="true">+</span></div></summary><div class="pb-in">'
       + (b.voos || []).map(function(v, k){ return (k && b.conexao ? '<div class="fv-con">' + SV.relogio + '<span>' + e(b.conexao) + '</span></div>' : '') + vooHTML(v); }).join('')
       + ((b.voos || []).length < 2 && b.conexao ? '<div class="fv-con">' + SV.relogio + '<span>' + e(b.conexao) + '</span></div>' : '')
-      + ((b.avisos || []).length ? '<div class="pb-av">' + SV.alerta + '<div><b>Importante</b>' + b.avisos.map(function(x){ return '<p>' + e(x) + '</p>'; }).join('') + '</div></div>' : '')
+      + ((b.avisos || []).length ? '<div class="pb-av">' + SV.alerta + '<div><b>Observação</b>' + b.avisos.map(function(x){ return '<p>' + e(x) + '</p>'; }).join('') + '</div></div>' : '')
       + (b.linhas.length ? '<ul class="pb-l">' + b.linhas.map(function(x){ return '<li>' + e(x) + '</li>'; }).join('') + '</ul>' : '') + ops
       + (b.consultado ? '<p class="pb-fix">Valor consultado em ' + e(b.consultado) + '. Os valores mudam; eu reconfirmo antes de emitir.</p>' : '<p class="pb-fix">Os valores mudam; eu reconfirmo antes de emitir.</p>')
       + (emit ? '' : '<div class="bts"><button type="button" class="bt2 sim" data-r="aprovo"' + (precisaEscolha ? ' disabled title="Escolha uma opção"' : '') + ' aria-pressed="' + (r && r.r === 'aprovo') + '">Aprovo</button><button type="button" class="bt2" data-r="ajustar" aria-pressed="' + (r && r.r === 'ajustar') + '">Quero ajustar</button></div>'
@@ -91656,6 +91709,7 @@ ${GPV_LUZ_JS}
     var en = $('entendi'); if (en) en.onclick = function(){ try { localStorage.setItem(chaveL() + '-mudou', '1'); } catch(x){} $('mud').remove(); };
   }
   function enviar(token, dados){
+    if (C.previa){ alert('Prévia: aqui os botões não gravam nada. Na página publicada, o toque do cliente grava na Torre.'); return Promise.reject(new Error('previa')); }
     return fetch(C.url + '/rest/v1/rpc/vem_aval_enviar', {method:'POST', headers:{apikey:C.chave, Authorization:'Bearer ' + C.chave, 'Content-Type':'application/json'}, body:JSON.stringify({p_token:token, p_dados:dados})})
       .then(function(r){ if (!r.ok) throw new Error(r.status); return true; });
   }
@@ -91691,7 +91745,8 @@ ${GPV_LUZ_JS}
         .catch(function(){ $('obsOk').textContent = 'Não consegui enviar agora. Tente de novo.'; }).then(function(){ b.disabled = false; }); }
   });
   /* tudo também quando a escolha de opção já veio salva: ao tocar em "Aprovo" usa a escolhida */
-  fetch(C.url + '/rest/v1/rpc/vem_passe_ler', {method:'POST', headers:{apikey:C.chave, 'Content-Type':'application/json'}, body:JSON.stringify({p_id:'pv' + C.id})})
+  if (C.previa){ D = C.previa; document.title = 'PRÉVIA · ' + document.title; pintar(); var pv0 = document.createElement('div'); pv0.className = 'pv-previa'; pv0.textContent = 'PRÉVIA · o cliente ainda não vê isto. Os botões aqui não gravam nada.'; document.body.insertBefore(pv0, document.body.firstChild); }
+  else fetch(C.url + '/rest/v1/rpc/vem_passe_ler', {method:'POST', headers:{apikey:C.chave, 'Content-Type':'application/json'}, body:JSON.stringify({p_id:'pv' + C.id})})
     .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function(cif){ if (!cif) throw new Error('vazio'); var tudo = de64(cif), iv = tudo.slice(0, 12), ct = tudo.slice(12);
       return crypto.subtle.importKey('raw', de64(C.k), 'AES-GCM', false, ['decrypt']).then(function(k){ return crypto.subtle.decrypt({name:'AES-GCM', iv:iv}, k, ct); }); })
