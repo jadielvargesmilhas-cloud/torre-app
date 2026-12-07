@@ -90015,15 +90015,27 @@ const GPV_ASS_JS = `
     function sobreDe(g){ if (g.sobreRes) return semAc(g.sobreRes); var ix = g.paxIdx && g.paxIdx.length ? g.paxIdx : V.pax.map(function(_, k){ return k; }), r = ''; ix.some(function(k){ var p = V.pax[k]; if (!p) return false; var w = String(p.nome || '').trim().split(/\\s+/); if (w.length < 2) return false; r = w.slice(w.length >= 4 ? 2 : 1).join(' ').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase(); return true; }); return r; }
     function sobreHTML(g){ var sn = sobreDe(g); if (!sn) return '';
       /* 29/11/2026: o sobrenome inteiro do primeiro passageiro do trecho (com 4 nomes ou mais, os 2 primeiros são o nome: Rodrigo Antonio Nardoni Gonçales = NARDONI GONCALES); se a VEM informou "Sobrenome na reserva", vale ele */
-      return '<div class="p-loc p-sob"><div><small>Sobrenome</small><span class="cod">' + esc(sn) + '</span></div><button type="button" data-copiar="' + esc(sn) + '">' + ic('copiar') + 'Copiar</button></div>'; }
+      return '<div class="p-loc p-sob"><div><small>Sobrenome</small><span class="cod" style="--n:' + sn.length + '">' + esc(sn) + '</span></div><button type="button" data-copiar="' + esc(sn) + '">' + ic('copiar') + 'Copiar</button></div>'; }
     /* 29/11/2026: botão para o cliente administrar a reserva no site da companhia (Minhas viagens), abaixo do sobrenome */
-    var GERIR = {CM:['Copa', 'https://mytrips.copaair.com/'], AA:['American', 'https://www.aa.com/reservation/view/find-your-trip'], AV:['Avianca', 'https://gestiona.avianca.com/pt']};
-    function gerirDe(nome, cod){ cod = String(cod || '').toUpperCase(); return GERIR[cod] || (/copa/i.test(nome || '') ? GERIR.CM : /american/i.test(nome || '') ? GERIR.AA : /avianca|lifemiles/i.test(nome || '') ? GERIR.AV : null); }
+    /* 06/12/2026 (Jadiel): o botão "Minhas viagens" é padrão para TODA companhia, não só Copa, American e Avianca.
+       LATAM, GOL, Azul, TAP, Iberia e Qatar: páginas oficiais de "Minhas viagens" conferidas no navegador em 06/12, 23h (LATAM pede
+       código ou nº de compra + sobrenome; GOL pede código, origem e sobrenome). Nelas o botão abre a busca da reserva;
+       o localizador e o sobrenome ficam logo acima, com Copiar. Abrir já dentro da reserva só onde o link direto foi
+       conferido com reserva real (Copa, Avianca, American). */
+    var GERIR = {CM:['Copa', 'https://mytrips.copaair.com/'], AA:['American', 'https://www.aa.com/reservation/view/find-your-trip'], AV:['Avianca', 'https://gestiona.avianca.com/pt'],
+      LA:['LATAM', 'https://www.latamairlines.com/br/pt/minhas-viagens'], G3:['GOL', 'https://b2c.voegol.com.br/minhas-viagens/encontrar-viagem'], AD:['Azul', 'https://www.voeazul.com.br/br/pt/home/minhas-viagens'],
+      TP:['TAP', 'https://www.flytap.com/pt-br/gerenciar-reserva'], IB:['Iberia', 'https://www.iberia.com/br/gesta-o-reservas/'], QR:['Qatar', 'https://www.qatarairways.com/pt-br/manage-booking.html']};
+    GERIR.JJ = GERIR.LA;
+    var GERIR_DIRETO = [GERIR.CM, GERIR.AA, GERIR.AV];
+    function gerirDe(nome, cod){ cod = String(cod || '').toUpperCase(); return GERIR[cod] || (/copa/i.test(nome || '') ? GERIR.CM : /american/i.test(nome || '') ? GERIR.AA : /avianca|lifemiles/i.test(nome || '') ? GERIR.AV : /latam|tam\\b/i.test(nome || '') ? GERIR.LA : /\\bgol\\b|smiles/i.test(nome || '') ? GERIR.G3 : /azul/i.test(nome || '') ? GERIR.AD : /\\btap\\b|air portugal/i.test(nome || '') ? GERIR.TP : /iberia/i.test(nome || '') ? GERIR.IB : /qatar/i.test(nome || '') ? GERIR.QR : gerirOutra(nome)); }
+    /* companhia sem página cadastrada: o botão existe do mesmo jeito e leva à busca da página oficial de reservas dela */
+    var _gerirOutras = {};
+    function gerirOutra(nome){ nome = String(nome || '').trim(); if (!nome) return null; return _gerirOutras[nome] || (_gerirOutras[nome] = [nome, 'https://www.google.com/search?q=' + encodeURIComponent(nome + ' gerenciar reserva site oficial')]); }
     function outraEmissora(g){ return g.emissor && String(g.emissor).toLowerCase() !== String(g.cia || '').toLowerCase(); }
     /* 29/11/2026: o botão leva à companhia onde a RESERVA foi feita (voo da Copa emitido pela American: American, com o localizador dela);
        se a VEM informou o localizador na companhia do voo, também o botão da companhia do voo */
     function gerirHTML(g){ var lista = [], em = outraEmissora(g) ? gerirDe(g.emissor, '') : gerirDe(g.cia, g.ciaCod), op = outraEmissora(g) && g.locCia ? gerirDe(g.cia, g.ciaCod) : null;
-      if (em) lista.push([em, outraEmissora(g) ? 'Onde a reserva foi feita: assentos, bagagem e alterações' : 'Administrar a reserva: assentos, bagagem e alterações']);
+      if (em) lista.push([em, outraEmissora(g) ? 'Onde a reserva foi feita: assentos, bagagem e alterações' : (GERIR_DIRETO.indexOf(em) < 0 ? 'Administrar a reserva: use o localizador e o sobrenome acima' : 'Administrar a reserva: assentos, bagagem e alterações')]);
       if (op && op !== em) lista.push([op, 'Companhia do voo: use o localizador ' + g.locCia, g.locCia]);
       /* 29/11/2026: na Copa o botão já abre a reserva (localizador + sobrenome sem espaço), conferido em mytrips.copaair.com/trip-detail/BOPXGZ/NARDONIGONCALES */
       /* 29/11/2026: links diretos conferidos com as reservas reais: Copa trip-detail/LOC/SOBRENOME; Avianca gestiona?pnr&lastname; American find-your-trip?recordLocator&firstName&lastName */
@@ -90063,7 +90075,16 @@ const GPV_ASS_CSS = `.sj-sub .sj-l{ display:block; }
 .ass-ed-multi{ flex-wrap:wrap; align-items:flex-end; }
 .ass-ed-multi label{ flex:1 1 110px; display:grid; gap:5px; min-width:0; }
 .ass-ed-multi label small{ font:700 10.5px/1 var(--sans); letter-spacing:.12em; text-transform:uppercase; color:#E6BE62; }
-.ass-ed-multi button{ flex:0 0 auto; }`;
+.ass-ed-multi button{ flex:0 0 auto; }
+/* 06/12/2026 (Jadiel): no computador e no tablet, o sobrenome numa linha só e os botões
+   "Resumo VEM em PDF" e "Minhas viagens" lado a lado, em duas colunas */
+@media (min-width:700px){
+  .p-sob .cod, .p-locs .p-loc .cod{ white-space:nowrap !important; overflow-wrap:normal !important; word-break:normal !important; padding-right:44px; }
+  .p-docs{ grid-template-columns:repeat(2, minmax(0, 1fr)) !important; }
+  .p-docs > :only-child{ grid-column:1 / -1; }
+  .p-locs .p-loc.p-sob{ container-type:inline-size; }
+  .p-locs .p-loc.p-sob .cod{ font-size:clamp(12px, calc((100cqi - 70px) / (var(--n, 12) * 0.68)), 26px) !important; }
+}`;
 const GPV_ABAS_CSS = `.abas{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; width:100%; padding:0; background:none; border:0; border-radius:0; margin:36px 0 16px; }
 .abas button{ display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; text-align:left; padding:13px 16px 14px; border-radius:18px; background:var(--card); border:1px solid var(--line); color:var(--ink); box-shadow:0 1px 0 rgba(255,255,255,.6) inset, 0 8px 22px -18px rgba(14,21,48,.45); transition:transform .2s, box-shadow .2s, background .2s; -webkit-tap-highlight-color:transparent; }
 .abas button:active{ transform:scale(.98); }
@@ -90208,7 +90229,10 @@ async function gpvPublicar(cid, chave, repintar, quieto){
    O link é criado uma vez e não muda. Quando uma emissão da viagem entra ou muda
    (um trecho interno comprado depois, um horário, um passageiro), a Torre refaz a
    página sozinha, no MESMO link, uns segundos depois de gravar. */
-function gpvAssin(c, v){ try { const t = JSON.stringify(gpvDados(c, v)); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); } catch(_){ return ''; } }
+/* 06/12/2026: a versão do modelo entra na conta; quando o modelo muda (ex.: botão "Minhas viagens" para toda companhia),
+   as páginas já publicadas são refeitas sozinhas, no mesmo link, na próxima vez que a Torre abrir */
+const GPV_VER = '2026-12-06-gerir';
+function gpvAssin(c, v){ try { const t = JSON.stringify(gpvDados(c, v)) + GPV_VER; let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); } catch(_){ return ''; } }
 let _gpvAutoT = 0, _gpvAutoIndo = false;
 function gpvAutoAgendar(ms){ clearTimeout(_gpvAutoT); _gpvAutoT = setTimeout(gpvAutoRodar, ms == null ? 15000 : ms); }
 async function gpvAutoRodar(){
