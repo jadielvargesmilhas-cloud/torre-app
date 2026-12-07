@@ -91182,13 +91182,21 @@ function prepAbrir(){
     const v = p.versoes.find(x => (x.blocos || []).some(y => y.id === r.b)), b = v && v.blocos.find(y => y.id === r.b);
     return b ? precoDe(b) : '';
   }
+  /* a aprovação continua valendo se o preço ficou igual ou MENOR (por pessoa e do grupo, mesmo número de pessoas); subiu → nova aprovação */
+  function precoCoberto(aprov, atual){
+    try {
+      const A = JSON.parse(aprov || '[]'), B = JSON.parse(atual || '[]');
+      if (!A.length || A.length !== B.length) return false;
+      return B.every((o, i) => o[2] === A[i][2] && o[0] <= A[i][0] + 0.005 && o[1] <= A[i][1] + 0.005);
+    } catch(_){ return false; }
+  }
   function situacao(p, b){
     if (b.pub === false) return ['rascunho', 'Rascunho'];
     if (b.loc) return ['emitido', 'Emitido · ' + b.loc];
     const N = p.versoes.length ? p.versoes[p.versoes.length - 1].n : 0;
     const mv = verMudou(p, b.id), r = ultimaResp(p, b.id);
     /* 07/12/2026: aprovação dada no WhatsApp vale só para o preço que ele viu; preço diferente pede nova aprovação */
-    if (r && r.c === 'zap' && r.r !== 'ajustar' && ppZap(p, r) !== precoDe(b)) return ['preco', 'Preço mudou'];
+    if (r && r.c === 'zap' && r.r !== 'ajustar' && !precoCoberto(ppZap(p, r), precoDe(b))) return ['preco', 'Preço mudou'];
     if (r && r.ver >= mv){
       if (r.r === 'ajustar') return ['ajustar', 'Pediu ajuste'];
       return ['aprovado', 'Aprovado'];
@@ -91235,11 +91243,21 @@ function prepAbrir(){
   }
   function propBase(){ if (location.protocol === 'file:') return location.origin + location.pathname; return location.origin + location.pathname.replace(/\/(a|v|p|proposta)\/(index\.html)?$/, '/').replace(/index\.html$/, '').replace(/\/?$/, '/') + 'proposta/'; }
   const linkDe = p => p.id && p.k ? propBase() + '?pv=' + p.id + '#k=' + p.k : '';
+  const chaveSit = pl => JSON.stringify((pl.blocos || []).map(b => [b.id, b.st, b.resp ? b.resp.r + (b.resp.c || '') : '']));
+  /* 07/12/2026: ao abrir a ficha, se a situação de algum dia no link estiver diferente da certa, regrava o link (mesma versão) */
+  async function autoSituacao(cid){
+    try {
+      const c = cli(cid), p = c && c.proposta; if (!p || !p.id || !(p.versoes || []).length) return;
+      const pl = montarPayload(c, prop(c)); if (!pl || chaveSit(pl) === p.stPub) return;
+      await gravarServidor(c, prop(c)); salvar();
+    } catch(e){ console.warn('proposta: corrigir situação no link', e); }
+  }
   async function gravarServidor(c, p){
     const pl = montarPayload(c, p); if (!pl) throw new Error('nenhuma versão publicada');
     const ach = conferir(pl); if (ach.length) throw new Error('A página tem dado que não pode aparecer: ' + ach.join('; '));
     const r = await contaRest('POST', '/rest/v1/rpc/vem_passe_gravar', {p_id:'pv' + p.id, p_dados:await passeCifrar(JSON.stringify(pl), p.k)});
     if (!r.ok) throw new Error((r.j && (r.j.message || r.j.msg)) || ('servidor ' + r.status));
+    p.stPub = chaveSit(pl);   /* o que o link mostra agora (situação de cada dia) */
     return pl;
   }
   /* publicar = nova versão (o link não muda) */
@@ -91551,7 +91569,7 @@ function prepAbrir(){
         if (j) j.insertAdjacentHTML('afterend', html); else vista.insertAdjacentHTML('beforeend', html);
       }
       pintar(vista.querySelector('#ppvBox'), _gcEd.id);
-      sincronizar();
+      const idAberto = _gcEd.id; sincronizar().then(() => autoSituacao(idAberto));
     } catch(e){ console.error(e); }
     return v;
   };
