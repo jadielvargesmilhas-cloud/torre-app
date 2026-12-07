@@ -91153,19 +91153,39 @@ function prepAbrir(){
   function resumo(p, blocos){
     const bs = (blocos || p.blocos).filter(b => b.pub !== false && (b.opcoes || []).length);
     if (!bs.length) return null;
-    let pass = 0, siteSoma = 0, siteTodos = true;
-    bs.forEach(b => { const o = opValida(p, b); if (!o) return; pass += opGrupo(o); if (nnum(o.site) > 0) siteSoma += nnum(o.site); else siteTodos = false; });
+    let pass = 0, hosp = 0, siteSoma = 0, siteTodos = true;
+    bs.forEach(b => { const o = opValida(p, b); if (!o) return; if (tipoDe(b) === 'hotel'){ hosp += opGrupo(o); return; } pass += opGrupo(o); if (nnum(o.site) > 0) siteSoma += nnum(o.site); else siteTodos = false; });
     const site = nnum(p.siteTotal) > 0 ? nnum(p.siteTotal) : (siteTodos ? siteSoma : 0);
-    const serv = nnum(p.servico), cred = nnum(p.credito), paga = pass + serv - cred;
-    return {pass, serv, cred, paga, site, eco:site ? site - paga : 0, pct:site ? (site - paga) / site * 100 : 0};
+    const serv = nnum(p.servico), cred = nnum(p.credito), paga = pass + hosp + serv - cred;
+    return {pass, hosp, serv, cred, paga, site, eco:site ? site - paga : 0, pct:site ? (site - paga) / site * 100 : 0};
   }
   /* assinatura do conteúdo de um bloco (para saber o que mudou de uma versão para outra) */
-  const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])].concat(b.voos || b.avisos || b.conexao ? [b.voos || '', b.avisos || '', b.conexao || ''] : []));
+  const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])].concat(b.voos || b.avisos || b.conexao ? [b.voos || '', b.avisos || '', b.conexao || ''] : []).concat(b.tipo === 'hotel' ? ['hotel', b.checkin || '', b.checkout || '', JSON.stringify(b.hoteis || [])] : []));
   /* 07/12/2026: voo estruturado (um por linha): "Companhia | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg | Voo direto" */
   const pontoVoo = s => { const m = String(s || '').trim().match(/^([A-Z]{3})\b\s*[·-]?\s*(.*)$/); return m ? {c:m[1], n:m[2]} : {c:'', n:String(s || '').trim()}; };
   const vooDe = l => { const x = String(l).split('|').map(s => s.trim()); return {cia:x[0] || '', de:pontoVoo(x[1]), para:pontoVoo(x[2]), sai:x[3] || '', chega:x[4] || '', mala:x[5] || '', tipo:x[6] || ''}; };
   const vooTx = v => typeof v === 'string' ? v : [v.cia, [v.deCod, v.de].filter(Boolean).join(' '), [v.paraCod, v.para].filter(Boolean).join(' '), v.sai, v.chega, v.mala, v.tipo].map(x => String(x == null ? '' : x).replace(/\|/g, '/')).join(' | ');
   const precoDe = b => JSON.stringify((b.opcoes || []).map(o => [nnum(o.porPessoa), nnum(o.grupo), nnum(o.pax)]));
+  /* 07/12/2026 (seção 11): bloco de HOTEL. Chave de cada dia = data + tipo (sem tipo = voo). Cada hotel vira uma opção do dia:
+     o resumo, o controle de preço e a escolha do cliente usam o mesmo caminho testado do Aprovo. */
+  const tipoDe = b => b && b.tipo === 'hotel' ? 'hotel' : 'voo';
+  const idHotel = n => { let h = 5381; String(n || '').trim().toLowerCase().split('').forEach(ch => { h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; }); return 'h' + h.toString(36); };
+  const urlFoto = u => { u = String(u || '').trim(); return /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; };
+  function hotelLimpo(h){
+    h = h || {};
+    const lista = v => (Array.isArray(v) ? v : linhas(v)).map(x => String(x).trim()).filter(Boolean);
+    return {id:idHotel(h.nome), nome:String(h.nome || '').trim(), estrelas:Math.max(0, Math.min(5, Math.round(nnum(h.estrelas)))), nota:nnum(h.nota), avaliacoes:Math.round(nnum(h.avaliacoes)),
+      distancia:String(h.distancia || ''), fotos:lista(h.fotos).map(urlFoto).filter(Boolean).slice(0, 5), destaques:lista(h.destaques).slice(0, 3),
+      quarto:String(h.quarto || ''), quartos:Math.round(nnum(h.quartos)) || 0, porQuarto:nnum(h.porQuarto), grupo:nnum(h.grupo), porPessoa:nnum(h.porPessoa),
+      cafe:String(h.cafe || ''), cancelamento:String(h.cancelamento || ''), recomendado:!!h.recomendado, porque:String(h.porque || '')};
+  }
+  function hoteisLimpos(v){
+    const hs = (Array.isArray(v) ? v : []).map(hotelLimpo).filter(h => h.nome);
+    let jaRec = false; hs.forEach(h => { if (h.recomendado){ if (jaRec) h.recomendado = false; jaRec = true; } });
+    return hs;
+  }
+  /* as opções do dia saem dos hotéis (id do hotel = id da opção; mesmo nome → mesmo id, então colar de novo mantém a escolha) */
+  const opsDeHoteis = hs => hs.map(h => ({id:h.id, titulo:h.nome, linhas:'', porPessoa:h.porPessoa, pax:h.porPessoa > 0 ? Math.max(1, Math.round(h.grupo / h.porPessoa)) : 1, grupo:h.grupo, site:0, rec:h.recomendado}));
   function verMudou(p, bid){   /* a última versão em que este bloco mudou */
     let ult = 0, ant = null;
     p.versoes.forEach(v => { const b = (v.blocos || []).find(x => x.id === bid); const a = b ? assin(b) : null; if (a !== ant){ if (a) ult = v.n; ant = a; } });
@@ -91220,7 +91240,7 @@ function prepAbrir(){
   ];
   function conferir(payload){
     /* só os textos que o cliente lê (ids, chave, horários e o telefone da VEM ficam de fora da busca) */
-    const tx = []; (function anda(x, k){ if (typeof x === 'string'){ if (!['id', 'k', 'tk', 'o', 'fone', 'st'].includes(k)) tx.push(x); } else if (Array.isArray(x)) x.forEach(y => anda(y, k)); else if (x && typeof x === 'object') Object.entries(x).forEach(([kk, y]) => anda(y, kk)); })(payload, '');
+    const tx = []; (function anda(x, k){ if (typeof x === 'string'){ if (!['id', 'k', 'tk', 'o', 'fone', 'st', 'fotos', 'tipo'].includes(k)) tx.push(x); } else if (Array.isArray(x)) x.forEach(y => anda(y, k)); else if (x && typeof x === 'object') Object.entries(x).forEach(([kk, y]) => anda(y, kk)); })(payload, '');
     const t = tx.join('\n');
     const achados = []; PROIBIDO.forEach(([re, n]) => { const m = t.match(re); if (m) achados.push(n + ': "' + m[0] + '"'); });
     return achados;
@@ -91233,6 +91253,7 @@ function prepAbrir(){
       const [st, stTx] = situacao(p, b), r = ultimaResp(p, b.id);
       return {id:b.id, data:b.data || '', dia:diaTx(b.data), titulo:b.titulo || '', linhas:linhas(b.linhas), consultado:b.consultado || '', st, stTx, loc:b.loc || '',
         voos:linhas(b.voos).map(vooDe), conexao:String(b.conexao || '').trim(), avisos:linhas(b.avisos),
+        tipo:tipoDe(b), checkin:b.tipo === 'hotel' ? String(b.checkin || '') : '', checkout:b.tipo === 'hotel' ? String(b.checkout || '') : '', hoteis:b.tipo === 'hotel' ? hoteisLimpos(b.hoteis) : [],
         resp:st !== 'preco' && r && r.ver >= verMudou(p, b.id) ? {r:r.r === 'tudo' ? 'aprovo' : r.r, o:r.o || '', t:r.t || '', em:r.em || 0, c:r.c === 'zap' ? 'zap' : ''} : null,
         opcoes:(b.opcoes || []).map(o => ({id:o.id, titulo:o.titulo || '', linhas:linhas(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || 1, grupo:opGrupo(o), rec:!!o.rec}))};
     });
@@ -91327,7 +91348,7 @@ function prepAbrir(){
       try { gcDB().forEach(c => { const p = c.proposta; if (!p || !p.novas) return;
         const ult = p.respostas[p.respostas.length - 1] || {};
         L.push({grau:3, tipo:'cliente', dias:0, ref:'ppv:' + c.id + ':' + (ult.srv || 0), curto:acpNome(c.nome) + ' respondeu', ir:['inicio'],
-          t:`${acpNome(c.nome)} respondeu a proposta`, s:`${p.novas} ${p.novas === 1 ? 'resposta nova' : 'respostas novas'} · ${ult.r === 'ajustar' ? 'pediu ajuste' : ult.r === 'obs' ? 'mandou sugestão' : 'aprovou'} · ${quando(ult.em)}`,
+          t:`${acpNome(c.nome)} respondeu a proposta`, s:`${p.novas} ${p.novas === 1 ? 'resposta nova' : 'respostas novas'} · ${ult.r === 'ajustar' ? 'pediu ajuste' : ult.r === 'obs' ? 'mandou sugestão' : (() => { const bl = (p.blocos || []).find(x => x.id === ult.b), h = bl && bl.tipo === 'hotel' && (bl.opcoes || []).find(o => o.id === ult.o); return h ? 'escolheu o hotel ' + h.titulo : 'aprovou'; })()} · ${quando(ult.em)}`,
           fn:`ppvAbrir('${c.id}')`}); }); } catch(e){ console.error(e); }
       return L;
     };
@@ -91365,7 +91386,8 @@ function prepAbrir(){
     if (!j || typeof j !== 'object' || !Array.isArray(j.blocos) || !j.blocos.length) return avisar('O texto colado não tem os dias da viagem.', 'erro', 9000);
     const L = v => Array.isArray(v) ? v.map(String).join('\n') : String(v == null ? '' : v);
     const ach = conferir({titulo:j.titulo, viajantes:L(j.viajantes), pagamento:L(j.pagamento),
-      blocos:j.blocos.map(b => ({titulo:b.titulo, linhas:L(b.linhas), avisos:L(b.avisos), conexao:L(b.conexao), voos:(Array.isArray(b.voos) ? b.voos : []).map(vooTx).join('\n'), opcoes:(b.opcoes || []).map(o => ({titulo:o.titulo, linhas:L(o.linhas)}))}))});
+      blocos:j.blocos.map(b => ({titulo:b.titulo, linhas:L(b.linhas), avisos:L(b.avisos), conexao:L(b.conexao), voos:(Array.isArray(b.voos) ? b.voos : []).map(vooTx).join('\n'), opcoes:(b.opcoes || []).map(o => ({titulo:o.titulo, linhas:L(o.linhas)})),
+        checkin:L(b.checkin), checkout:L(b.checkout), hoteis:(Array.isArray(b.hoteis) ? b.hoteis : []).map(h => { const x = Object.assign({}, h); delete x.fotos; return x; })}))});
     if (ach.length) return avisar('Não trouxe, porque tem dado que não pode ir para o cliente: ' + ach.join('; '), 'erro', 12000);
     let nZap = 0;
     mudar(cid, q => {
@@ -91374,9 +91396,20 @@ function prepAbrir(){
       ['servico', 'credito', 'siteTotal'].forEach(k => { if (k in j) q[k] = j[k] == null || j[k] === '' ? 0 : nnum(j[k]); });
       if (j.pagamento != null) q.pagamento = L(j.pagamento);
       if (j.mudou != null){ const mt = L(j.mudou).trim(), uv = q.versoes[q.versoes.length - 1]; q.mudouTx = uv && String(uv.mudou || '').trim() === mt ? '' : mt; }   /* o mesmo texto já publicado não conta como novidade */
-      const velhos = q.blocos;
-      q.blocos = j.blocos.map(b => {
-        const v = velhos.find(x => x.data === b.data && x.titulo === b.titulo) || velhos.find(x => x.data && x.data === b.data);
+      /* 07/12/2026 (seção 11): cada dia é DATA + TIPO. Um hotel em 02/02 nunca toma o lugar do voo de 02/02.
+         O que foi colado substitui só os dias do MESMO tipo; os dias de outro tipo ficam como estavam. */
+      const velhos = q.blocos, usados = new Set();
+      const novos = j.blocos.map(b => {
+        const t = tipoDe(b), mesmo = x => !usados.has(x) && tipoDe(x) === t && x.data && x.data === b.data;
+        const v = velhos.find(x => mesmo(x) && x.titulo === b.titulo) || velhos.find(mesmo);
+        if (v) usados.add(v);
+        if (t === 'hotel'){
+          const hs = hoteisLimpos(b.hoteis), ops = opsDeHoteis(hs);
+          if (ops.length && !ops.some(o => o.rec)) ops[0].rec = true;
+          return {id:v ? v.id : ID(6), tipo:'hotel', data:String(b.data || ''), titulo:String(b.titulo || ''), linhas:L(b.linhas), consultado:String(b.consultado || ''),
+            checkin:String(b.checkin || ''), checkout:String(b.checkout || ''), hoteis:hs, avisos:L(b.avisos),
+            pub:b.pub !== false, loc:v && v.loc ? v.loc : String(b.loc || ''), opcoes:ops, _aberto:false};
+        }
         const ops = (b.opcoes || []).map((o, k) => { const vo = v && (v.opcoes || []).find(x => x.titulo === o.titulo);
           return {id:vo ? vo.id : ID(5), titulo:String(o.titulo || ''), linhas:L(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || '', grupo:nnum(o.grupo), site:nnum(o.site), rec:o.rec != null ? !!o.rec : k === 0}; });
         if (ops.length && !ops.some(o => o.rec)) ops[0].rec = true;
@@ -91384,8 +91417,11 @@ function prepAbrir(){
           voos:(Array.isArray(b.voos) ? b.voos : b.voos ? [b.voos] : []).map(vooTx).join('\n'), conexao:L(b.conexao), avisos:L(b.avisos),
           pub:b.pub !== false, loc:v && v.loc ? v.loc : String(b.loc || ''), opcoes:ops, _aberto:false};
       });
+      const tiposColados = new Set(j.blocos.map(tipoDe));
+      const ficam = velhos.filter(x => !tiposColados.has(tipoDe(x)));
+      q.blocos = novos.concat(ficam).sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')) || (tipoDe(a) === tipoDe(b) ? 0 : tipoDe(a) === 'voo' ? -1 : 1));
       j.blocos.forEach((b, i) => {
-        const em = b.aprovadoWhatsApp ? Date.parse(b.aprovadoWhatsApp) : NaN, bl = q.blocos[i];
+        const em = b.aprovadoWhatsApp ? Date.parse(b.aprovadoWhatsApp) : NaN, bl = novos[i];
         if (!isFinite(em)) return;
         const ult = q.versoes[q.versoes.length - 1], noUlt = ult && (ult.blocos || []).find(x => x.id === bl.id);
         const ver = ult ? (noUlt && assin(noUlt) === assin(bl) ? ult.n : ult.n + 1) : 1;
@@ -91399,7 +91435,8 @@ function prepAbrir(){
     });
     /* a página no ar passa a mostrar a situação certa de cada dia na hora (mesma versão, mesmo link) */
     if (prop(cli(cid)).versoes.length && !pendente(prop(cli(cid)))) gravarServidor(cli(cid), prop(cli(cid))).catch(e => console.warn('proposta: situação no link', e));
-    avisar(`Trouxe ${j.blocos.length} ${j.blocos.length === 1 ? 'dia' : 'dias'}${nZap ? ' e ' + nZap + (nZap === 1 ? ' aprovação' : ' aprovações') + ' do WhatsApp' : ''}. Confira e, quando estiver certo, toque em Publicar.`, 'ok', 9000);
+    const nHot = j.blocos.filter(b => tipoDe(b) === 'hotel').length, nVoo = j.blocos.length - nHot;
+    avisar(`Trouxe ${nVoo ? nVoo + (nVoo === 1 ? ' dia de voo' : ' dias de voo') : ''}${nVoo && nHot ? ' e ' : ''}${nHot ? nHot + (nHot === 1 ? ' bloco de hotel' : ' blocos de hotel') : ''}${nZap ? ' e ' + nZap + (nZap === 1 ? ' aprovação' : ' aprovações') + ' do WhatsApp' : ''}. Confira e, quando estiver certo, toque em Publicar.`, 'ok', 9000);
   }
 
   /* ── 07/12/2026: qual versão está no ar e se há mudança ainda não publicada ── */
@@ -91441,6 +91478,14 @@ function prepAbrir(){
   /* ── a aba Proposta na ficha ───────────────────────────────────────────── */
   const campo = (rot, html) => `<div class="campo"><label>${rot}</label>${html}</div>`;
   const inp = (k, v, ph, num) => `<input type="text" data-pk="${k}"${num ? ' inputmode="decimal" data-n="1"' : ''} value="${esc(v == null || (num && !nnum(v)) ? '' : num ? nBR2(nnum(v)) : v)}" placeholder="${esc(ph || '')}" autocomplete="off">`;
+  /* bloco de HOTEL na ficha: check-in/out, cada hotel resumido (com "marcar como recomendado") e a lista completa para editar */
+  function hotelEditorHTML(b, i){
+    const hs = b.hoteis || [];
+    return `${campo('Check-in', inp(`b.${i}.checkin`, b.checkin, 'Ter 02/02, a partir das 14h'))}${campo('Check-out', inp(`b.${i}.checkout`, b.checkout, 'Qua 03/02, até 11h'))}
+      ${hs.map((h, j) => `<div class="ppv-op"><div class="ppv-linha"><b style="color:var(--giz)">${esc(h.nome)}</b>${h.recomendado ? '<span class="ppv-sel aprovado">Recomendado</span>' : ''}<span class="esticar"></span>${hs.length > 1 && !h.recomendado ? `<button type="button" class="bt fantasma p" data-hrec="${i}.${j}">Marcar como recomendado</button>` : ''}</div>
+        <small class="ppv-hist">${'★'.repeat(h.estrelas)} · nota ${esc(nBR2(h.nota).replace(/,00$/, ''))} (${esc(String(h.avaliacoes))} avaliações) · ${esc(h.distancia)} · ${h.quartos || '?'} quartos · ${esc(R(h.grupo))} (${esc(R(h.porQuarto))} por quarto) · ${h.fotos.length} ${h.fotos.length === 1 ? 'foto' : 'fotos'}</small></div>`).join('') || '<p class="ppv-hist">Nenhum hotel ainda: use "Colar proposta pronta".</p>'}
+      ${campo('Lista completa dos hotéis (formato do Colar; mexa só se souber)', `<textarea data-pk="b.${i}.hoteisTx" rows="4" spellcheck="false" style="font:12px/1.4 var(--mono, monospace)">${esc(JSON.stringify(hs.map(h => { const x = Object.assign({}, h); delete x.id; return x; }), null, 1))}</textarea>`)}`;
+  }
   function blocoHTML(p, b, i){
     const [st, stTx] = situacao(p, b), rs = p.respostas.filter(r => r.b === b.id || r.r === 'tudo');
     return `<details class="ppv-bloco" data-bi="${i}"${b._aberto ? ' open' : ''}><summary><b>${esc((diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'Novo bloco'))}</b><span class="ppv-sel ${st}">${esc(stTx)}</span></summary><div>
@@ -91451,17 +91496,18 @@ function prepAbrir(){
         ${campo('Pronto para o cliente?', `<select data-pk="b.${i}.pub"><option value="1"${b.pub !== false ? ' selected' : ''}>Sim, entra na próxima versão</option><option value="0"${b.pub === false ? ' selected' : ''}>Não, rascunho</option></select>`)}
         ${campo('Emitido? Localizador', inp(`b.${i}.loc`, b.loc, 'só depois do "autorizo"'))}
       </div>
-      ${campo('Voos (um por linha: Companhia | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg | Voo direto)', `<textarea data-pk="b.${i}.voos" rows="${Math.max(2, linhas(b.voos).length + 1)}" placeholder="FlySafair | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg por pessoa | Voo direto">${esc(b.voos || '')}</textarea>`)}
-      ${campo('Conexão entre os voos (aparece numa faixa entre eles)', inp(`b.${i}.conexao`, b.conexao, '5 h em Joanesburgo · bilhetes separados: retire as malas e despache de novo'))}
+      ${tipoDe(b) === 'hotel' ? hotelEditorHTML(b, i) : ''}
+      ${tipoDe(b) === 'hotel' ? '' : `${campo('Voos (um por linha: Companhia | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg | Voo direto)', `<textarea data-pk="b.${i}.voos" rows="${Math.max(2, linhas(b.voos).length + 1)}" placeholder="FlySafair | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg por pessoa | Voo direto">${esc(b.voos || '')}</textarea>`)}
+      ${campo('Conexão entre os voos (aparece numa faixa entre eles)', inp(`b.${i}.conexao`, b.conexao, '5 h em Joanesburgo · bilhetes separados: retire as malas e despache de novo'))}`}
       ${campo('Destaque (caixa dourada; uma linha cada)', `<textarea data-pk="b.${i}.avisos" rows="${Math.max(2, linhas(b.avisos).length + 1)}" placeholder="Marcel (2,10 m): assento na saída de emergência...">${esc(b.avisos || '')}</textarea>`)}
       ${campo('Outros detalhes (uma linha cada; aparecem para o cliente)', `<textarea data-pk="b.${i}.linhas" placeholder="Quem vai em qual voo, observações">${esc(b.linhas || '')}</textarea>`)}
-      ${(b.opcoes || []).map((o, j) => `<div class="ppv-op"><div class="ppv-linha"><b style="color:var(--giz)">${b.opcoes.length > 1 ? 'Opção ' + String.fromCharCode(65 + j) : 'Valor'}</b>${o.rec ? '<span class="ppv-sel aprovado">Recomendada</span>' : ''}<span class="esticar"></span>
+      ${tipoDe(b) === 'hotel' ? '' : (b.opcoes || []).map((o, j) => `<div class="ppv-op"><div class="ppv-linha"><b style="color:var(--giz)">${b.opcoes.length > 1 ? 'Opção ' + String.fromCharCode(65 + j) : 'Valor'}</b>${o.rec ? '<span class="ppv-sel aprovado">Recomendada</span>' : ''}<span class="esticar"></span>
           ${b.opcoes.length > 1 && !o.rec ? `<button type="button" class="bt fantasma p" data-rec="${i}.${j}">Marcar como recomendada</button>` : ''}<button type="button" class="bt fantasma p" data-tirar-op="${i}.${j}">Tirar</button></div>
         <div class="ppv-form">${campo('Título da opção', inp(`o.${i}.${j}.titulo`, o.titulo, '2 voos com milhas'))}${campo('Por pessoa (R$)', inp(`o.${i}.${j}.porPessoa`, o.porPessoa, '452,00', 1))}${campo('Pessoas', inp(`o.${i}.${j}.pax`, o.pax, '7'))}${campo('Grupo (R$, se for diferente)', inp(`o.${i}.${j}.grupo`, o.grupo, 'calcula sozinho', 1))}${campo('No site (grupo, R$)', inp(`o.${i}.${j}.site`, o.site, 'opcional', 1))}</div>
         ${campo('Detalhes da opção (uma linha cada)', `<textarea data-pk="o.${i}.${j}.linhas">${esc(o.linhas || '')}</textarea>`)}</div>`).join('')}
-      <div class="ppv-linha"><button type="button" class="bt fantasma p" data-nova-op="${i}"><svg><use href="#i-mais"/></svg>${(b.opcoes || []).length ? 'Incluir outra opção' : 'Incluir valor'}</button><span class="esticar"></span><button type="button" class="bt vermelho-solido p" data-tirar-b="${i}">Excluir bloco</button></div>
-      ${(b.opcoes || []).length && !b.loc ? `<div class="ppv-form">${campo('Aprovou pelo WhatsApp? Dia e hora da mensagem dele', `<input type="datetime-local" data-zap-em="${i}" value="">`)}<div class="campo"><button type="button" class="bt fantasma p" data-zap-ok="${i}">Registrar aprovação do WhatsApp</button></div></div>` : ''}
-      ${rs.length ? `<div class="ppv-resp">${rs.slice().reverse().map(r => { const o = r.o && (b.opcoes || []).find(x => x.id === r.o); return `<div class="ppv-r ${r.r === 'ajustar' ? 'ajustar' : 'aprovo'}"><span><b>${r.r === 'ajustar' ? 'Quero ajustar' : r.r === 'tudo' ? 'Aprovou a viagem toda' : r.c === 'zap' ? 'Aprovou no WhatsApp' : 'Aprovo'}</b>${o ? ' · ' + esc(o.titulo || 'opção') : ''}${r.t ? ': ' + esc(r.t) : ''}</span><small>${esc(quando(r.em))} · vendo a versão ${r.ver}</small></div>`; }).join('')}</div>` : ''}
+      <div class="ppv-linha">${tipoDe(b) === 'hotel' ? '' : `<button type="button" class="bt fantasma p" data-nova-op="${i}"><svg><use href="#i-mais"/></svg>${(b.opcoes || []).length ? 'Incluir outra opção' : 'Incluir valor'}</button>`}<span class="esticar"></span><button type="button" class="bt vermelho-solido p" data-tirar-b="${i}">Excluir bloco</button></div>
+      ${(b.opcoes || []).length && !b.loc ? `<div class="ppv-form">${tipoDe(b) === 'hotel' ? campo('Qual hotel ele escolheu no WhatsApp?', `<select data-zap-hotel="${i}">${b.opcoes.map(o => `<option value="${esc(o.id)}"${o.rec ? ' selected' : ''}>${esc(o.titulo)}</option>`).join('')}</select>`) : ''}${campo(tipoDe(b) === 'hotel' ? 'Dia e hora da mensagem dele' : 'Aprovou pelo WhatsApp? Dia e hora da mensagem dele', `<input type="datetime-local" data-zap-em="${i}" value="">`)}<div class="campo"><button type="button" class="bt fantasma p" data-zap-ok="${i}">${tipoDe(b) === 'hotel' ? 'Registrar a escolha feita no WhatsApp' : 'Registrar aprovação do WhatsApp'}</button></div></div>` : ''}
+      ${rs.length ? `<div class="ppv-resp">${rs.slice().reverse().map(r => { const o = r.o && (b.opcoes || []).find(x => x.id === r.o); return `<div class="ppv-r ${r.r === 'ajustar' ? 'ajustar' : 'aprovo'}"><span><b>${r.r === 'ajustar' ? 'Quero ajustar' : r.r === 'tudo' ? 'Aprovou a viagem toda' : tipoDe(b) === 'hotel' ? (r.c === 'zap' ? 'Escolheu no WhatsApp' : 'Escolheu') : r.c === 'zap' ? 'Aprovou no WhatsApp' : 'Aprovo'}</b>${o ? (tipoDe(b) === 'hotel' && r.r !== 'ajustar' ? ': ' : ' · ') + esc(o.titulo || 'opção') : ''}${r.t ? ': ' + esc(r.t) : ''}</span><small>${esc(quando(r.em))} · vendo a versão ${r.ver}</small></div>`; }).join('')}</div>` : ''}
     </div></details>`;
   }
   function pintar(box, cid){
@@ -91482,7 +91528,7 @@ function prepAbrir(){
         <div class="ppv-form">${campo('Nome da viagem', inp('titulo', p.titulo, 'África do Sul e Maurício · jan/fev 2027'))}${campo('Viajantes (primeiro nome, separados por vírgula)', inp('viajantes', p.viajantes, 'Alexandre, Vanessa'))}
           ${campo('Meu serviço de organização (R$)', inp('servico', p.servico, '900,00', 1))}${campo('Crédito de indicação (R$)', inp('credito', p.credito, '0,00', 1))}${campo('Total nos sites (R$)', inp('siteTotal', p.siteTotal, 'soma das opções, se preenchidas', 1))}</div>
         ${campo('Como o cliente paga (uma linha cada; aparece no resumo da página)', `<textarea data-pk="pagamento" rows="${Math.max(2, linhas(p.pagamento).length + 1)}" style="min-height:0" placeholder="Passagens: no seu cartão, na hora da emissão&#10;Meu serviço: no PIX">${esc(p.pagamento || '')}</textarea>`)}
-        ${res ? `<div class="ppv-res"><div class="ppv-k"><span>Passagens</span><b>${R(res.pass)}</b></div><div class="ppv-k"><span>Cliente paga</span><b>${R(res.paga)}</b></div><div class="ppv-k"><span>Nos sites</span><b>${res.site ? R(res.site) : 'falta'}</b></div><div class="ppv-k"><span>Economia</span><b class="${res.eco > 0 ? 'verde' : 'verm'}">${res.site ? R(res.eco) + ' (' + Math.round(res.pct) + '%)' : 'falta o site'}</b></div></div>
+        ${res ? `<div class="ppv-res"><div class="ppv-k"><span>Passagens</span><b>${R(res.pass)}</b></div>${res.hosp ? `<div class="ppv-k"><span>Hospedagem</span><b>${R(res.hosp)}</b></div>` : ''}<div class="ppv-k"><span>Cliente paga</span><b>${R(res.paga)}</b></div><div class="ppv-k"><span>Nos sites</span><b>${res.site ? R(res.site) : 'falta'}</b></div><div class="ppv-k"><span>Economia</span><b class="${res.eco > 0 ? 'verde' : 'verm'}">${res.site ? R(res.eco) + ' (' + Math.round(res.pct) + '%)' : 'falta o site'}</b></div></div>
           ${res.site && res.paga >= res.site ? `<p class="ppv-aviso">Regra 18: o total ao cliente não fica abaixo dos sites. A Torre não publica assim.</p>` : ''}` : ''}
       </div>
       <b style="color:var(--giz);margin-top:4px">Blocos (um por dia ou trecho)</b>
@@ -91507,7 +91553,11 @@ function prepAbrir(){
     box.querySelectorAll('[data-pk]').forEach(el => el.addEventListener('change', () => {
       const k = el.dataset.pk.split('.'), val = el.dataset.n ? nnum(el.value) : el.value;
       mudar(cid, q => {
-        if (k[0] === 'b'){ const b = q.blocos[k[1]]; if (!b) return; b._aberto = true; b[k[2]] = k[2] === 'pub' ? el.value === '1' : val; }
+        if (k[0] === 'b' && k[2] === 'hoteisTx'){ const b = q.blocos[k[1]]; if (!b) return; b._aberto = true;
+          let hs; try { hs = hoteisLimpos(JSON.parse(el.value)); } catch(_){ avisar('Não entendi a lista de hotéis. Ela tem que ficar no formato do Colar (entre colchetes).', 'erro', 9000); return; }
+          if (!hs.length) return avisar('A lista de hotéis ficou vazia; nada mudou.', 'alerta');
+          b.hoteis = hs; b.opcoes = opsDeHoteis(hs); if (!b.opcoes.some(o => o.rec)) b.opcoes[0].rec = true; }
+        else if (k[0] === 'b'){ const b = q.blocos[k[1]]; if (!b) return; b._aberto = true; b[k[2]] = k[2] === 'pub' ? el.value === '1' : val; }
         else if (k[0] === 'o'){ const b = q.blocos[k[1]], o = b && b.opcoes[k[2]]; if (!o) return; b._aberto = true; o[k[3]] = val; }
         else q[k[0]] = val;
       }, true);
@@ -91516,6 +91566,7 @@ function prepAbrir(){
     box.querySelectorAll('.ppv-bloco[data-bi]').forEach(d => d.addEventListener('toggle', () => { const b = prop(cli(cid)).blocos[d.dataset.bi]; if (b) b._aberto = d.open; }));
     const on = (sel, fn) => box.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
     on('[data-novo-b]', () => mudar(cid, q => { const ult = q.blocos.slice().sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))[0]; q.blocos.push({id:ID(6), data:ult && ult.data ? somaDiasISO(ult.data, 1) : '', titulo:'', linhas:'', pub:true, _aberto:true, opcoes:[]}); }));
+    on('[data-hrec]', bt => { const [i, j] = bt.dataset.hrec.split('.').map(Number); mudar(cid, q => { const b = q.blocos[i]; if (!b || !b.hoteis) return; b._aberto = true; b.hoteis.forEach((h, k) => { h.recomendado = k === j; }); b.opcoes = opsDeHoteis(b.hoteis); }); });
     on('[data-tirar-b]', b => confirmar('Excluir este bloco?', 'Ele sai da proposta na próxima versão. As respostas que já chegaram ficam no histórico.', () => mudar(cid, q => { q.blocos.splice(Number(b.dataset.tirarB), 1); })));
     on('[data-nova-op]', b => mudar(cid, q => { const bl = q.blocos[b.dataset.novaOp]; bl._aberto = true; const pax = (bl.opcoes[0] && bl.opcoes[0].pax) || (linhas(String(q.viajantes || '').replace(/,/g, '\n')).length || ''); bl.opcoes.push({id:ID(5), titulo:'', linhas:'', porPessoa:0, pax, rec:!bl.opcoes.length}); }));
     on('[data-tirar-op]', b => { const [i, j] = b.dataset.tirarOp.split('.'); mudar(cid, q => { const bl = q.blocos[i]; const era = bl.opcoes[j] && bl.opcoes[j].rec; bl.opcoes.splice(j, 1); if (era && bl.opcoes[0]) bl.opcoes[0].rec = true; }); });
@@ -91538,7 +91589,8 @@ function prepAbrir(){
         const ult = q.versoes[q.versoes.length - 1], noUlt = ult && (ult.blocos || []).find(x => x.id === b.id);
         /* vale para a versão que tem este conteúdo: a última publicada (se igual) ou a próxima */
         const ver = ult ? (noUlt && assin(noUlt) === assin(b) ? ult.n : ult.n + 1) : 1;
-        const o = b.opcoes.find(x => x.rec) || b.opcoes[0];
+        const sh = box.querySelector(`[data-zap-hotel="${i}"]`);
+        const o = (sh && b.opcoes.find(x => x.id === sh.value)) || b.opcoes.find(x => x.rec) || b.opcoes[0];
         q.respostas.push({srv:'zap' + Date.now(), ver, b:b.id, r:'aprovo', o:o ? o.id : '', t:'', em, c:'zap', pp:precoDe(b)});
         b._aberto = true;
       });
@@ -91618,6 +91670,61 @@ html, body{ overflow-x:clip; }
 .pb-cab{ flex:1 1 auto; min-width:0; display:grid; gap:8px; justify-items:start; padding-top:2px; }
 .pb-c{ align-items:center; }
 .vh{ position:absolute !important; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+/* 07/12/2026 (seção 11): bloco de hotel */
+.ht-io{ display:grid; grid-template-columns:1fr; gap:8px; }
+@media (min-width:560px){ .ht-io{ grid-template-columns:1fr 1fr; } }
+.ht-io > div{ display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:14px; border:1px solid color-mix(in srgb, currentColor 13%, transparent); background:color-mix(in srgb, currentColor 4%, transparent); font-size:13.5px; line-height:1.4; }
+.ht-io svg{ width:20px; height:20px; flex:none; color:var(--gold); margin-top:1px; }
+.ht-io b{ display:block; font:700 10.5px/1.2 var(--sans); letter-spacing:.12em; text-transform:uppercase; color:var(--gold); margin-bottom:3px; }
+.hts{ display:grid; gap:14px; grid-template-columns:1fr; }
+@media (min-width:700px){ .hts{ grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); } }
+.ht{ min-width:0; border-radius:18px; overflow:hidden; border:1px solid color-mix(in srgb, currentColor 13%, transparent); background:color-mix(in srgb, currentColor 4%, transparent); display:flex; flex-direction:column; }
+.ht.rec{ border-color:color-mix(in srgb, var(--gold) 65%, transparent); box-shadow:0 14px 30px -20px color-mix(in srgb, var(--gold) 80%, transparent); }
+.ht.esc{ border-color:#4ED19A; box-shadow:0 0 0 2px color-mix(in srgb, #4ED19A 55%, transparent); }
+.ht-car{ position:relative; background:color-mix(in srgb, currentColor 8%, transparent); }
+.ht-trilho{ display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.ht-trilho::-webkit-scrollbar{ display:none; }
+.ht-slide{ flex:0 0 100%; scroll-snap-align:start; aspect-ratio:3 / 2; overflow:hidden; cursor:zoom-in; }
+.ht-slide img{ display:block; width:100%; height:100%; object-fit:cover; }
+.ht-seta{ position:absolute; top:50%; transform:translateY(-50%); width:36px; height:36px; border-radius:50%; border:0; display:grid; place-items:center; background:rgba(8,12,24,.55); color:#fff; font:700 18px/1 var(--sans); cursor:pointer; backdrop-filter:blur(4px); }
+.ht-seta.ant{ left:8px; } .ht-seta.prox{ right:8px; }
+.ht-pts{ position:absolute; left:0; right:0; bottom:8px; display:flex; justify-content:center; gap:6px; pointer-events:none; }
+.ht-pts i{ width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.55); box-shadow:0 0 0 1px rgba(0,0,0,.25); }
+.ht-pts i.on{ background:#fff; width:18px; border-radius:99px; }
+.ht-selo{ position:absolute; top:10px; left:10px; padding:6px 10px; border-radius:99px; font:700 11px/1 var(--sans); letter-spacing:.06em; color:#1A1405; background:linear-gradient(180deg, var(--gold2), var(--gold)); box-shadow:0 6px 16px -8px rgba(0,0,0,.6); }
+.ht-corpo{ padding:14px; display:grid; gap:10px; flex:1; align-content:start; }
+.ht-corpo .ht-selo{ position:static; justify-self:start; }
+.ht-nome{ font:600 17px/1.25 var(--sans); margin:0; color:var(--ink); }
+.ht-meta{ display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; font-size:13px; }
+.ht-est{ color:var(--gold); letter-spacing:1px; font-size:14px; }
+.ht-nota{ display:inline-flex; align-items:center; gap:6px; } .ht-nota b{ padding:3px 7px; border-radius:8px 8px 8px 2px; background:#1F4E9E; color:#fff; font:700 12.5px/1 var(--sans); }
+.ht-nota small{ opacity:.78; font-size:12.5px; }
+.ht-dist, .ht-dest li, .ht-inf{ display:flex; gap:8px; align-items:flex-start; font-size:13.5px; line-height:1.4; }
+.ht-dist svg, .ht-dest svg, .ht-inf svg{ width:17px; height:17px; flex:none; color:var(--gold); margin-top:1px; }
+.ht-dest{ list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.ht-preco{ display:grid; gap:4px; padding-top:10px; border-top:1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.ht-preco > span{ font-size:14px; } .ht-preco b{ font:700 22px/1.1 var(--sans); color:var(--gold); } .ht-preco > small{ font-size:13px; opacity:.8; }
+.ht-pq{ padding:10px 12px; border-radius:12px; background:color-mix(in srgb, var(--gold) 12%, transparent); border:1px solid color-mix(in srgb, var(--gold) 45%, transparent); font-size:13.5px; line-height:1.45; }
+.ht-pq b{ display:block; font:700 10.5px/1.2 var(--sans); letter-spacing:.12em; text-transform:uppercase; color:var(--gold); margin-bottom:4px; }
+.ht-esc{ width:100%; min-height:46px; margin-top:2px; }
+.ht-esc[aria-pressed="true"]{ background:#4ED19A; border-color:#4ED19A; color:#062014; }
+.ht-cmp{ border-radius:14px; border:1px solid color-mix(in srgb, currentColor 13%, transparent); overflow:hidden; }
+.ht-cmp > summary{ list-style:none; cursor:pointer; padding:12px 14px; font:600 14px/1.2 var(--sans); display:flex; justify-content:space-between; align-items:center; }
+.ht-cmp > summary::-webkit-details-marker{ display:none; }
+.ht-cmp > summary::after{ content:'+'; font-size:18px; color:var(--gold); } .ht-cmp[open] > summary::after{ content:'−'; }
+.ht-tab{ overflow-x:auto; border-top:1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.ht-tab table{ border-collapse:collapse; width:100%; table-layout:fixed; font-size:12.5px; line-height:1.35; }   /* os hotéis lado a lado na largura da tela */
+.ht-tab th, .ht-tab td{ padding:9px 8px; text-align:left; vertical-align:top; overflow-wrap:break-word; border-bottom:1px solid color-mix(in srgb, currentColor 9%, transparent); }
+.ht-tab th:first-child{ width:26%; }
+.ht-tab thead th{ font-weight:600; color:var(--gold); }
+.ht-tab tbody th{ font-weight:600; opacity:.8; }
+.ht-tab td + td, .ht-tab th + th{ border-left:1px solid color-mix(in srgb, currentColor 9%, transparent); }
+@media (min-width:560px){ .ht-tab table{ font-size:13.5px; } .ht-tab th, .ht-tab td{ padding:10px 12px; } .ht-tab th:first-child{ width:20%; } }
+.lb{ position:fixed; inset:0; z-index:100; background:rgba(4,6,12,.94); display:flex; align-items:center; justify-content:center; padding:56px 10px; }
+.lb img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:8px; }
+.lb button{ position:absolute; width:44px; height:44px; border-radius:50%; border:1px solid rgba(255,255,255,.35); background:rgba(255,255,255,.1); color:#fff; font:700 20px/1 var(--sans); cursor:pointer; }
+.lb .x{ top:12px; right:12px; } .lb .ant{ left:10px; top:50%; transform:translateY(-50%); } .lb .prox{ right:10px; top:50%; transform:translateY(-50%); }
+.lb small{ position:absolute; bottom:16px; left:0; right:0; text-align:center; color:#fff; font:600 13px var(--sans); opacity:.8; }
 .pv-previa{ position:sticky; top:0; z-index:50; padding:10px 16px; text-align:center; font:700 13px/1.35 var(--sans); letter-spacing:.04em; color:#1A1405; background:#F2A541; }
 .fv{ border-radius:16px; padding:12px 14px; display:grid; gap:12px; background:color-mix(in srgb, currentColor 5%, transparent); border:1px solid color-mix(in srgb, currentColor 13%, transparent); }
 .fv-top{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
@@ -91712,7 +91819,74 @@ ${GPV_LUZ_JS}
     if (!m) return '<span class="pb-d">' + e(b.dia) + '</span>';
     return '<span class="pb-cal" aria-hidden="true"><i>' + e(sem) + '</i><b>' + Number(m[3]) + '</b><small>' + MESES[Number(m[2]) - 1] + '</small></span><span class="pb-d vh">' + e(b.dia) + '</span>';
   }
+  /* ── 07/12/2026 (seção 11): bloco de HOTEL ── */
+  var SH = {
+    andar:'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 2 2v4M8 12l2-4 4 1 2 3 3 1M10 8l-1 5 3 2"/></svg>',
+    ok:'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    entra:'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M4 12h11M11 8l4 4-4 4"/></svg>',
+    sai:'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M9 12h11M16 8l4 4-4 4"/></svg>',
+    cafe:'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/></svg>',
+    cancela:'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4M10 14l4 4M14 14l-4 4"/></svg>',
+    cama:'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-8M3 14h18v4M21 18v-5a3 3 0 0 0-3-3h-7v4"/><circle cx="7" cy="11.5" r="1.8"/></svg>'
+  };
+  function nota1(n){ return (Math.round((+n || 0) * 10) / 10).toFixed(1).replace('.', ','); }
+  function milhar(n){ return Math.round(+n || 0).toLocaleString('pt-BR'); }
+  function hotelHTML(b, h, escolhido, emit){
+    var fotos = (h.fotos || []), car = fotos.length ? '<div class="ht-car">' + (h.recomendado ? '<span class="ht-selo">Recomendação do Jadiel</span>' : '')
+      + '<div class="ht-trilho" data-trilho>' + fotos.map(function(u, k){ return '<div class="ht-slide" data-slide="' + k + '"><img class="ht-img" src="' + e(u) + '" alt="' + e(h.nome) + ', foto ' + (k + 1) + '" loading="eager" referrerpolicy="no-referrer" decoding="async"></div>'; }).join('') + '</div>'
+      + (fotos.length > 1 ? '<button type="button" class="ht-seta ant" data-seta="-1" aria-label="Foto anterior">‹</button><button type="button" class="ht-seta prox" data-seta="1" aria-label="Próxima foto">›</button><div class="ht-pts" aria-hidden="true">' + fotos.map(function(_, k){ return '<i' + (k ? '' : ' class="on"') + '></i>'; }).join('') + '</div>' : '') + '</div>' : '';
+    var meta = '<div class="ht-meta">' + (h.estrelas ? '<span class="ht-est" aria-label="' + h.estrelas + ' estrelas">' + new Array(h.estrelas + 1).join('★') + '</span>' : '')
+      + (h.nota ? '<span class="ht-nota"><b>' + nota1(h.nota) + '</b>' + (h.avaliacoes ? '<small>' + milhar(h.avaliacoes) + ' avaliações</small>' : '') + '</span>' : '') + '</div>';
+    var preco = '<div class="ht-preco"><span><b>' + R0(h.grupo) + '</b> ' + (h.quartos ? (h.quartos === 1 ? 'o quarto' : 'os ' + h.quartos + ' quartos') : 'no total') + '</span>'
+      + (h.porPessoa ? '<small>cerca de ' + R0(h.porPessoa) + ' por pessoa' + (h.porQuarto ? ' · ' + R0(h.porQuarto) + ' por quarto' : '') + '</small>' : '') + '</div>';
+    var inf = (h.quarto ? '<div class="ht-inf">' + SH.cama + '<span>' + e(h.quarto) + (h.quartos ? ' · ' + h.quartos + (h.quartos === 1 ? ' quarto' : ' quartos') : '') + '</span></div>' : '')
+      + (h.cafe ? '<div class="ht-inf">' + SH.cafe + '<span>' + frases(h.cafe) + '</span></div>' : '')
+      + (h.cancelamento ? '<div class="ht-inf">' + SH.cancela + '<span>' + frases(h.cancelamento) + '</span></div>' : '');
+    return '<article class="ht' + (h.recomendado ? ' rec' : '') + (escolhido ? ' esc' : '') + '" data-h="' + e(h.id) + '">' + car
+      + '<div class="ht-corpo">' + (!fotos.length && h.recomendado ? '<span class="ht-selo">Recomendação do Jadiel</span>' : '')
+      + '<h3 class="ht-nome">' + e(h.nome) + '</h3>' + meta
+      + (h.distancia ? '<div class="ht-dist">' + SH.andar + '<span>' + e(h.distancia) + '</span></div>' : '')
+      + ((h.destaques || []).length ? '<ul class="ht-dest">' + h.destaques.map(function(x){ return '<li>' + SH.ok + '<span>' + e(x) + '</span></li>'; }).join('') + '</ul>' : '')
+      + preco + inf
+      + (h.recomendado && h.porque ? '<div class="ht-pq"><b>Por que eu recomendo</b>' + frases(h.porque) + '</div>' : '')
+      + (emit ? '' : '<button type="button" class="bt2 sim ht-esc" data-hotel="' + e(h.id) + '" aria-pressed="' + !!escolhido + '">' + (escolhido ? '✓ Hotel escolhido' : 'Escolho este hotel') + '</button>')
+      + '</div></article>';
+  }
+  function compararHTML(hs){
+    if (hs.length < 2) return '';
+    function lin(rot, f){ return '<tr><th scope="row">' + rot + '</th>' + hs.map(function(h){ return '<td>' + f(h) + '</td>'; }).join('') + '</tr>'; }
+    return '<details class="ht-cmp"><summary>Comparar os hotéis</summary><div class="ht-tab"><table><thead><tr><th></th>' + hs.map(function(h){ return '<th scope="col">' + e(h.nome) + '</th>'; }).join('') + '</tr></thead><tbody>'
+      + lin('Estrelas', function(h){ return h.estrelas ? '<span class="ht-est">' + new Array(h.estrelas + 1).join('★') + '</span>' : '—'; })
+      + lin('Nota', function(h){ return h.nota ? nota1(h.nota) + (h.avaliacoes ? ' <small>(' + milhar(h.avaliacoes) + ')</small>' : '') : '—'; })
+      + lin('Distância', function(h){ return e(h.distancia || '—'); })
+      + lin('Por quarto', function(h){ return h.porQuarto ? R0(h.porQuarto) : '—'; })
+      + lin('Total', function(h){ return '<b>' + R0(h.grupo) + '</b>'; })
+      + lin('Por pessoa', function(h){ return h.porPessoa ? 'cerca de ' + R0(h.porPessoa) : '—'; })
+      + lin('Café', function(h){ return frases(h.cafe || '—'); })
+      + lin('Cancelamento', function(h){ return frases(h.cancelamento || '—'); })
+      + '</tbody></table></div></details>';
+  }
+  function hotelBlocoHTML(b){
+    var r = resp(b), st = stDe(b), escolha = (r && r.r !== 'ajustar' && r.o) || '', emit = b.st === 'emitido', hs = b.hoteis || [];
+    var stTx = st === 'decidir' ? 'Para você escolher' : st === 'aprovado' ? 'Hotel escolhido' : st === 'emitido' ? 'Reservado' : ST[st];
+    var esc = escolha ? hs.filter(function(h){ return h.id === escolha; })[0] : null;
+    var okTx = L[b.id] ? (L[b.id].r === 'ajustar' ? 'Pedido de ajuste enviado em ' + hora(L[b.id].em) + '.' : 'Você escolheu ' + ((esc && esc.nome) || 'o hotel') + ' em ' + hora(L[b.id].em) + '.')
+      : (b.resp ? (b.resp.r === 'ajustar' ? 'Você pediu ajuste em ' + hora(b.resp.em) + '.' : 'Você escolheu ' + ((esc && esc.nome) || 'o hotel') + (b.resp.c === 'zap' ? ' pelo WhatsApp' : '') + ' em ' + hora(b.resp.em) + '.') : '');
+    return '<details class="pb pb-hotel" data-b="' + e(b.id) + '"' + (st === 'decidir' || st === 'atualizado' || st === 'preco' ? ' open' : '') + '><summary><div class="pb-c">' + calHTML(b) + '<span class="pb-cab"><span class="pb-t">' + e(b.titulo) + '</span>'
+      + '<span class="st ' + st + '">' + IC[st] + ' ' + stTx + (st === 'emitido' && b.loc ? ' · código ' + e(b.loc) : '') + '</span></span><span class="pb-x" aria-hidden="true">+</span></div></summary><div class="pb-in">'
+      + (b.checkin || b.checkout ? '<div class="ht-io">' + (b.checkin ? '<div>' + SH.entra + '<span><b>Check-in</b>' + e(b.checkin) + '</span></div>' : '') + (b.checkout ? '<div>' + SH.sai + '<span><b>Check-out</b>' + e(b.checkout) + '</span></div>' : '') + '</div>' : '')
+      + '<div class="hts">' + hs.map(function(h){ return hotelHTML(b, h, h.id === escolha, emit); }).join('') + '</div>'
+      + compararHTML(hs)
+      + ((b.avisos || []).length ? '<div class="pb-av">' + SV.alerta + '<div><b>Observação</b>' + b.avisos.map(function(x){ return '<p>' + frases(x) + '</p>'; }).join('') + '</div></div>' : '')
+      + (b.linhas.length ? '<ul class="pb-l">' + b.linhas.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul>' : '')
+      + (b.consultado ? '<p class="pb-fix">Valores consultados em ' + e(b.consultado) + '. Os preços mudam; eu reconfirmo antes de reservar.</p>' : '')
+      + (emit ? '' : '<div class="bts"><button type="button" class="bt2" data-r="ajustar" aria-pressed="' + (r && r.r === 'ajustar') + '">Quero ajustar</button></div>'
+        + '<div class="aj' + (r && r.r === 'ajustar' ? ' on' : '') + '"><textarea placeholder="O que você quer mudar?">' + e(r && r.r === 'ajustar' ? r.t : '') + '</textarea><button type="button" class="bt2 sim" data-r="enviar-ajuste">Enviar o pedido de ajuste</button></div>'
+        + '<p class="ok-tx" data-ok>' + okTx + '</p><p class="err" data-err></p>')
+      + '</div></details>';
+  }
   function blocoHTML(b, i){
+    if (b.tipo === 'hotel') return hotelBlocoHTML(b);
     var r = resp(b), st = stDe(b), escolha = (r && r.o) || '', emit = b.st === 'emitido';
     var ops = b.opcoes.length > 1 ? '<div class="ops" role="group" aria-label="Escolha uma opção">' + b.opcoes.map(function(o){
       return '<button type="button" class="op" data-op="' + e(o.id) + '" aria-pressed="' + (escolha === o.id) + '"' + (emit ? ' disabled' : '') + '>' + (o.rec ? '<span class="rec">Recomendada</span>' : '') + '<b>' + e(o.titulo || 'Opção') + '</b><span class="v">' + R0(o.porPessoa) + ' <small>por pessoa</small></span><small>' + R0(o.grupo) + ' para ' + o.pax + (o.pax === 1 ? ' pessoa' : ' pessoas') + '</small>' + (o.linhas.length ? '<small>' + o.linhas.map(e).join('<br>') + '</small>' : '') + '</button>'; }).join('') + '</div>'
@@ -91739,7 +91913,7 @@ ${GPV_LUZ_JS}
       + '<div class="pv-ver"><span>Versão ' + D.v + ' · atualizada em ' + hora(D.em) + '</span></div>'
       + (D.mudou.length && D.v > 1 && !visto ? '<div class="pv-mud" id="mud"><b>O que mudou nesta versão</b><ul>' + D.mudou.slice(0, 3).map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul><button type="button" id="entendi">Entendi</button></div>' : '')
       + (r ? '<div class="pv-res">' + (r.site ? 'Você paga <b>' + R(r.paga) + '</b>, contra <b>' + R(r.site) + '</b> nos sites, e economiza <b>' + R(r.eco) + ' (' + Math.round(r.pct) + '%)</b>.' : 'Você paga <b>' + R(r.paga) + '</b>.')
-        + '<div class="pv-lin"><span>Passagens</span><span>' + R(r.pass) + '</span></div>' + (r.serv ? '<div class="pv-lin"><span>Meu serviço de organização</span><span>' + R(r.serv) + '</span></div>' : '') + (r.cred ? '<div class="pv-lin"><span>Seu crédito de indicação</span><span>− ' + R(r.cred) + '</span></div>' : '')
+        + '<div class="pv-lin"><span>Passagens</span><span>' + R(r.pass) + '</span></div>' + (r.hosp ? '<div class="pv-lin"><span>Hospedagem</span><span>' + R(r.hosp) + '</span></div>' : '') + (r.serv ? '<div class="pv-lin"><span>Meu serviço de organização</span><span>' + R(r.serv) + '</span></div>' : '') + (r.cred ? '<div class="pv-lin"><span>Seu crédito de indicação</span><span>− ' + R(r.cred) + '</span></div>' : '')
         + ((D.pag || []).length ? '<ul class="pv-pag">' + D.pag.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul>' : '')
         + '<small>Conta feita com os blocos já com valor e as opções escolhidas (ou as recomendadas).</small></div>' : '')
       + '<div class="pv-dias">' + D.blocos.map(blocoHTML).join('') + '</div>'
@@ -91758,7 +91932,7 @@ ${GPV_LUZ_JS}
   function zap(txt){ var z = $('zap'); z.href = 'https://wa.me/' + D.fone + '?text=' + encodeURIComponent(txt); z.classList.add('on'); }
   function resumoZap(){
     return 'Jadiel, respondi a proposta (versão ' + D.v + '): ' + D.blocos.map(function(b){ var r = L[b.id] || b.resp; if (!r) return ''; var o = r.o ? b.opcoes.filter(function(x){ return x.id === r.o; })[0] : null;
-      return '\\n• ' + b.dia + ' ' + b.titulo + ': ' + (r.r === 'ajustar' ? 'quero ajustar' + (r.t ? ' (' + r.t + ')' : '') : 'aprovo') + (o ? ' · ' + o.titulo : ''); }).join('');
+      return '\\n• ' + b.dia + ' ' + b.titulo + ': ' + (r.r === 'ajustar' ? 'quero ajustar' + (r.t ? ' (' + r.t + ')' : '') : b.tipo === 'hotel' ? 'escolho o hotel ' + (o ? o.titulo : '') : 'aprovo') + (o && b.tipo !== 'hotel' ? ' · ' + o.titulo : ''); }).join('');
   }
   document.addEventListener('click', function(ev){
     var op = ev.target.closest('.op'); if (op && !op.disabled){ var pb = op.closest('.pb'), b = D.blocos.filter(function(x){ return x.id === pb.dataset.b; })[0];
@@ -91784,6 +91958,37 @@ ${GPV_LUZ_JS}
     if (ev.target.id === 'obsEnv'){ var t = $('obs').value.trim().slice(0, 1500); if (!t) return; var b = ev.target; b.disabled = true;
       enviar(tok(''), {tipo:'prop', r:'obs', t:t}).then(function(){ $('obsOk').textContent = 'Recebido em ' + hora(Date.now()) + '. Obrigado!'; $('obs').value = ''; var rz = resumoZap(); zap((/:\\s*$/.test(rz) ? 'Jadiel, ' : rz + '\\n') + 'Deixei uma sugestão na proposta: ' + t); })
         .catch(function(){ $('obsOk').textContent = 'Não consegui enviar agora. Tente de novo.'; }).then(function(){ b.disabled = false; }); }
+  });
+  /* ── 07/12/2026 (seção 11): hotel — escolher, passar fotos, tela cheia, foto quebrada some ── */
+  function pontos(car){ var tr = car.querySelector('[data-trilho]'), pts = car.querySelectorAll('.ht-pts i'); if (!tr || !pts.length) return;
+    var k = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth)); [].forEach.call(pts, function(p, j){ p.className = j === k ? 'on' : ''; }); }
+  function ajustarCarrossel(car){ if (!car) return; var n = car.querySelectorAll('.ht-slide').length;
+    if (!n){ car.remove(); return; }
+    var pts = car.querySelector('.ht-pts'); if (pts) pts.innerHTML = new Array(n + 1).join('<i></i>');
+    if (n < 2){ [].forEach.call(car.querySelectorAll('.ht-seta, .ht-pts'), function(x){ x.remove(); }); }
+    pontos(car); }
+  document.addEventListener('error', function(ev){ var im = ev.target; if (!im || im.tagName !== 'IMG' || !im.classList.contains('ht-img')) return;
+    var car = im.closest('.ht-car'), sl = im.closest('.ht-slide'); if (sl) sl.remove(); ajustarCarrossel(car); }, true);
+  document.addEventListener('scroll', function(ev){ var tr = ev.target; if (tr && tr.matches && tr.matches('[data-trilho]')) pontos(tr.closest('.ht-car')); }, true);
+  var LB = null;
+  function lbAbrir(fotos, k){ lbFechar(); LB = {f:fotos, k:k}; var d = document.createElement('div'); d.className = 'lb'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Foto em tela cheia');
+    d.innerHTML = '<img alt=""><button type="button" class="x" aria-label="Fechar">×</button>' + (fotos.length > 1 ? '<button type="button" class="ant" aria-label="Foto anterior">‹</button><button type="button" class="prox" aria-label="Próxima foto">›</button>' : '') + '<small></small>';
+    document.body.appendChild(d); LB.el = d; lbMostrar(); }
+  function lbMostrar(){ if (!LB) return; var n = LB.f.length; LB.k = (LB.k + n) % n; LB.el.querySelector('img').src = LB.f[LB.k]; LB.el.querySelector('small').textContent = (LB.k + 1) + ' de ' + n; }
+  function lbFechar(){ if (LB && LB.el) LB.el.remove(); LB = null; }
+  document.addEventListener('keydown', function(ev){ if (!LB) return; if (ev.key === 'Escape') lbFechar(); else if (ev.key === 'ArrowRight'){ LB.k++; lbMostrar(); } else if (ev.key === 'ArrowLeft'){ LB.k--; lbMostrar(); } });
+  document.addEventListener('click', function(ev){
+    if (LB){ if (ev.target.closest('.lb .x') || ev.target === LB.el){ lbFechar(); return; } if (ev.target.closest('.lb .prox')){ LB.k++; lbMostrar(); return; } if (ev.target.closest('.lb .ant')){ LB.k--; lbMostrar(); return; } if (ev.target.closest('.lb')) return; }
+    var seta = ev.target.closest('[data-seta]'); if (seta){ var tr = seta.closest('.ht-car').querySelector('[data-trilho]'); tr.scrollBy({left:Number(seta.dataset.seta) * tr.clientWidth, behavior:'smooth'}); return; }
+    var sl = ev.target.closest('.ht-slide'); if (sl){ var car = sl.closest('.ht-car'), fs = [].map.call(car.querySelectorAll('.ht-slide img'), function(x){ return x.currentSrc || x.src; }), ks = [].indexOf.call(car.querySelectorAll('.ht-slide'), sl); lbAbrir(fs, Math.max(0, ks)); return; }
+    var hb = ev.target.closest('[data-hotel]'); if (!hb || hb.disabled) return;
+    var pb = hb.closest('.pb'), b = D.blocos.filter(function(x){ return x.id === pb.dataset.b; })[0], err = pb.querySelector('[data-err]'), hid = hb.dataset.hotel;
+    if (!b) return; var atual = resp(b); if (atual && atual.r !== 'ajustar' && atual.o === hid) return;   /* já é o escolhido */
+    err.textContent = ''; hb.disabled = true; var t0 = hb.textContent; hb.textContent = 'Enviando...';
+    enviar(tok(b.id), {tipo:'prop', r:'aprovo', o:hid, t:''}).then(function(){ L[b.id] = {r:'aprovo', o:hid, t:'', em:Date.now()}; gravarL();
+        var aberto = [].map.call(document.querySelectorAll('.pb[open]'), function(x){ return x.dataset.b; }); pintar();
+        aberto.forEach(function(id){ var x = document.querySelector('.pb[data-b="' + id + '"]'); if (x) x.open = true; }); zap(resumoZap()); })
+      .catch(function(){ err.textContent = 'Não consegui enviar agora. Confira a internet e tente de novo.'; hb.disabled = false; hb.textContent = t0; });
   });
   /* tudo também quando a escolha de opção já veio salva: ao tocar em "Aprovo" usa a escolhida */
   if (C.previa){ D = C.previa; document.title = 'PRÉVIA · ' + document.title; pintar(); var pv0 = document.createElement('div'); pv0.className = 'pv-previa'; pv0.textContent = 'PRÉVIA · o cliente ainda não vê isto. Os botões aqui não gravam nada.'; document.body.insertBefore(pv0, document.body.firstChild); }
