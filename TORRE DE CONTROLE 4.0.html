@@ -91172,6 +91172,20 @@ function prepAbrir(){
 .ppv-nova{ display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:9px 12px; border-radius:12px; background:var(--sup-1, transparent); border:1px solid var(--fio); }
 .ppv-nova > span{ flex:1 1 260px; min-width:0; display:grid; gap:2px; } .ppv-nova small{ color:var(--grafite); } .ppv-nova em{ font-style:normal; color:var(--giz); }
 .ppv-nova.ajuste{ border-color:color-mix(in oklab, #F2A541 55%, var(--fio)); }
+.ppv-abas{ display:flex; gap:4px; padding:4px; border-radius:14px; background:var(--sup-1); border:1px solid var(--fio); overflow-x:auto; scrollbar-width:none; position:sticky; top:0; z-index:3; }
+.ppv-abas::-webkit-scrollbar{ display:none; }
+.ppv-abas button{ flex:1 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:38px; padding:0 12px; border:0; border-radius:10px; background:transparent; color:var(--grafite); font:600 calc(13.5px * var(--esc, 1))/1 inherit; cursor:pointer; white-space:nowrap; transition:background .18s, color .18s; }
+.ppv-abas{ flex-wrap:wrap; } .ppv-abas button svg{ width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.ppv-msgd{ border-radius:12px; border:1px solid var(--fio-suave, rgba(127,127,127,.18)); }
+.ppv-msgd > summary{ list-style:none; cursor:pointer; padding:10px 12px; color:var(--giz); font-weight:600; font-size:calc(13.5px * var(--esc, 1)); display:flex; justify-content:space-between; }
+.ppv-msgd > summary::-webkit-details-marker{ display:none; } .ppv-msgd > summary::after{ content:'+'; color:var(--grafite); } .ppv-msgd[open] > summary::after{ content:'−'; }
+.ppv-msgd > .ppv-resp{ padding:0 12px 12px; }
+.ppv-pn{ container-type:inline-size; }
+.ppv-abas button:hover{ color:var(--giz); }
+.ppv-abas button[aria-selected=true]{ background:var(--sup-0); color:var(--giz); box-shadow:0 1px 0 var(--fio), 0 6px 16px -10px rgba(0,0,0,.45); }
+.ppv-abas em{ font-style:normal; min-width:20px; height:20px; padding:0 6px; border-radius:99px; display:inline-grid; place-items:center; font-size:calc(11px * var(--esc, 1)); background:var(--sup-2); color:var(--giz); }
+.ppv-pt{ width:8px; height:8px; border-radius:50%; background:#F0715E; box-shadow:0 0 0 3px color-mix(in oklab, #F0715E 25%, transparent); } .ppv-pt.amarelo{ background:#E2BE6A; box-shadow:0 0 0 3px color-mix(in oklab, #E2BE6A 25%, transparent); }
+.ppv-pn[hidden]{ display:none; }
 .ppv-sel.pfmud{ color:#6FB1F0; border-color:color-mix(in oklab, #6FB1F0 55%, var(--fio)); }
 .ppv-pf{ border-color:color-mix(in oklab, var(--ouro, #E2BE6A) 40%, var(--fio)); }
 .ppv-pfg{ display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px; }
@@ -91181,6 +91195,8 @@ function prepAbrir(){
 .ppv-pfc b{ color:var(--giz); font-size:calc(14px * var(--esc, 1)); font-weight:600; overflow-wrap:anywhere; } .ppv-pfc em{ font-style:normal; color:var(--grafite); }
 .ppv-pfl{ display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; padding:5px 0; border-top:1px solid var(--fio-suave, rgba(127,127,127,.18)); } .ppv-pfl:first-of-type{ border-top:0; }
 .ppv-pfl em{ font-size:calc(12px * var(--esc, 1)); min-width:150px; } .ppv-pfl small{ color:var(--grafite); font-size:calc(12px * var(--esc, 1)); }
+@container (min-width:560px){ .ppv .ppv-pfg{ grid-template-columns:repeat(6, minmax(0, 1fr)); } .ppv .ppv-pfg > .ppv-pfc{ grid-column:span 2; } .ppv .ppv-pfg > .ppv-pfc.larga{ grid-column:span 3; } .ppv .ppv-pfg > .ppv-pfc.inteira{ grid-column:1 / -1; }
+  .ppv .ppv-pfg .ppv-pfc.larga:not(.inteira) .ppv-pfl em{ min-width:64px; } .ppv .ppv-pfg .ppv-pfl{ padding:4px 0; } }
 .ppv-topo.ppv-pisca{ outline:2px solid #4ED19A; outline-offset:2px; }
 .ppv-bloco.ppv-pisca{ outline:2px solid #4ED19A; outline-offset:2px; transition:outline-color .3s; }
 .ppv-sel.pend{ color:#F2A541; border-color:color-mix(in oklab, #F2A541 55%, var(--fio)); }
@@ -91254,6 +91270,10 @@ function prepAbrir(){
   }
   const prefResps = (p, b) => p.respostas.filter(r => r.b === b.id && r.r === 'pref' && r.pf);
   const prefBloco = p => p.blocos.find(b => b.tipo === 'preferencias');
+  /* 07/12/2026, 15h17 (regra da seção 12): com o formulário "Antes dos hotéis" no ar e ainda sem resposta, os hotéis ficam
+     guardados sozinhos: não vão para a página, mesmo marcados como prontos. Vão na primeira publicação depois da resposta. */
+  const hoteisEsperam = p => { const pb = prefBloco(p); return !!pb && pb.pub !== false && !prefResps(p, pb).length; };
+  const publicaveis = p => p.blocos.filter(b => b.pub !== false && !(tipoDe(b) === 'hotel' && hoteisEsperam(p)));
   /* hotel cotado antes da resposta atual das preferências (ou com outra resposta): a VEM precisa recotar */
   function prefMudou(p, b){
     if (tipoDe(b) !== 'hotel') return false;
@@ -91307,6 +91327,7 @@ function prepAbrir(){
   }
   function situacao(p, b){
     if (b.pub === false) return ['rascunho', 'Rascunho'];
+    if (tipoDe(b) === 'hotel' && hoteisEsperam(p)) return ['rascunho', 'Guardado até ele responder o formulário'];
     if (tipoDe(b) === 'preferencias') return prefResps(p, b).length ? ['aprovado', 'Respondido'] : ['decidir', 'Aguardando as respostas'];
     if (b.loc) return ['emitido', 'Emitido · ' + b.loc];
     const N = p.versoes.length ? p.versoes[p.versoes.length - 1].n : 0;
@@ -91387,12 +91408,14 @@ function prepAbrir(){
   /* publicar = nova versão (o link não muda) */
   async function publicar(cid){
     const c = cli(cid), p = prop(c);
-    const pubs = p.blocos.filter(b => b.pub !== false);
+    const pubs = publicaveis(p);
     if (!pubs.length) return avisar('Marque pelo menos um bloco como pronto para o cliente.', 'alerta');
     const res = resumo(p, pubs);
     if (res && res.site && res.paga >= res.site) return avisar(`Regra 18: o total ao cliente (${R(res.paga)}) não fica abaixo dos sites (${R(res.site)}). Não publiquei.`, 'erro', 9000);
     const ult = p.versoes[p.versoes.length - 1];
-    const mudouAuto = pubs.filter(b => !ult || !(ult.blocos || []).some(x => x.id === b.id && assin(x) === assin(b))).map(b => (diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'bloco'));
+    const mudouAuto = pubs.filter(b => !ult || !(ult.blocos || []).some(x => x.id === b.id && assin(x) === assin(b))).map(b => tipoDe(b) === 'preferencias' ? 'formulário rápido "Antes dos hotéis", para vocês me dizerem como querem se hospedar' : (diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'bloco'));
+    /* 07/12/2026: tirar um bloco da página (excluir ou voltar para rascunho) também é mudança */
+    if (ult) (ult.blocos || []).filter(x => !pubs.some(b => b.id === x.id)).forEach(x => mudouAuto.push(tipoDe(x) === 'hotel' && hoteisEsperam(p) ? 'os hotéis vêm logo depois das suas respostas ao "Antes dos hotéis"' : 'tirei por enquanto: ' + (diaTx(x.data) ? diaTx(x.data) + ' · ' : '') + (x.titulo || 'bloco')));
     const pag = String(p.pagamento || '').trim(), pagMudou = !!ult && pag !== String(ult.pag || '').trim();
     if (pagMudou) mudouAuto.push('forma de pagamento');
     if (ult && ult.cab != null && ult.cab !== cabDe(p)) mudouAuto.push('valores do resumo');
@@ -91469,7 +91492,9 @@ function prepAbrir(){
     const preco = V ? (V.blocos || []).filter(b => situacao(p, b)[0] === 'preco').map(b => b.titulo).join(', ') : '';
     const emit = p.blocos.filter(b => b.loc).map(b => b.titulo).slice(-1)[0] || '';
     /* 07/12/2026: toda mensagem leva o MESMO link no fim (o link nunca muda): o cliente toca e abre a página atualizada */
+    const pf = V && (V.blocos || []).find(b => tipoDe(b) === 'preferencias'), pfAberto = pf && !prefResps(p, pf).length;
     const L = [
+      ...(pfAberto ? [['Pedir as preferências de hospedagem', `${nome ? nome + ', a' : 'A'}ntes de eu escolher os hotéis, preciso de 1 minuto seu: no link, me conte como vocês dividem os quartos e que estilo de hotel querem em cada cidade.\n${link}`]] : []),
       ...(V && V.n > 1 ? [['Atualização da proposta (versão ' + V.n + ')', `${nome ? nome + ', a' : 'A'}tualizei a sua proposta (versão ${V.n}): ${mud}. Toque no link para ver e me diga se aprova:\n${link}`]] : []),
       ...(preco ? [['Preço mudou', `Atenção: o valor do trecho ${preco} mudou hoje. Atualizei na página; toque no link e me confirme se seguimos:\n${link}`]] : []),
       ...(emit ? [['Emitido', `Emitido! O trecho ${emit} já está com o código na página e no seu Passe:\n${link}`]] : []),
@@ -91553,7 +91578,7 @@ function prepAbrir(){
   /* ── 07/12/2026: qual versão está no ar e se há mudança ainda não publicada ── */
   const cabDe = p => JSON.stringify([String(p.titulo || ''), String(p.viajantes || ''), nnum(p.servico), nnum(p.credito), nnum(p.siteTotal)]);
   function pendente(p){
-    const V = p.versoes[p.versoes.length - 1], pubs = p.blocos.filter(b => b.pub !== false);
+    const V = p.versoes[p.versoes.length - 1], pubs = publicaveis(p);
     if (!V) return pubs.length > 0;
     if (pubs.length !== (V.blocos || []).length) return true;
     if (pubs.some(b => { const x = (V.blocos || []).find(y => y.id === b.id); return !x || assin(x) !== assin(b); })) return true;
@@ -91569,7 +91594,7 @@ function prepAbrir(){
   }
   /* ── Prévia: a página exatamente como o cliente vai ver, com o que está na ficha agora (sem publicar) ── */
   function previa(cid){
-    const c = cli(cid), p = prop(c), pubs = p.blocos.filter(b => b.pub !== false);
+    const c = cli(cid), p = prop(c), pubs = publicaveis(p);
     if (!pubs.length) return avisar('Marque pelo menos um dia como pronto para o cliente.', 'alerta');
     const ult = p.versoes[p.versoes.length - 1], tmp = JSON.parse(JSON.stringify(p));
     if (!ult || pendente(p)){
@@ -91609,6 +91634,15 @@ function prepAbrir(){
       ${lista.map(r => { const x = respTx(p, r); return `<div class="ppv-nova${x.ajuste ? ' ajuste' : ''}"><span><b>${esc(x.acao)}</b>${x.dia ? ` <small>${esc(x.dia)}</small>` : ''}${x.t ? `<em>“${esc(x.t)}”</em>` : ''}</span><small>${esc(quando(r.em))} · versão ${r.ver}</small>${x.bi >= 0 ? `<button type="button" class="bt fantasma p" data-ver-dia="${x.bi}">Ver o dia</button>` : x.bi === -2 ? `<button type="button" class="bt fantasma p" data-ver-pref>Ver as respostas</button>` : ''}</div>`; }).join('')}</div>`;
   }
 
+  /* 07/12/2026, 14h52: a aba Proposta dividida em abas internas (nada de página comprida) */
+  const ABA = {};
+  function irAba(box, cid, k){
+    if (!box) return; ABA[cid] = k;
+    box.querySelectorAll('[data-aba]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === k)));
+    box.querySelectorAll('.ppv-pn').forEach(x => { x.hidden = x.dataset.pn !== k; });
+    const cab = box.querySelector('.ppv-abas'); if (cab && cab.getBoundingClientRect().top < 0) cab.scrollIntoView({block:'start'});
+  }
+  window.ppvAba = k => { const b = document.getElementById('ppvBox'); if (b && b.dataset.cid) irAba(b, b.dataset.cid, k); };
   /* ── a aba Proposta na ficha ───────────────────────────────────────────── */
   const campo = (rot, html) => `<div class="campo"><label>${rot}</label>${html}</div>`;
   const inp = (k, v, ph, num) => `<input type="text" data-pk="${k}"${num ? ' inputmode="decimal" data-n="1"' : ''} value="${esc(v == null || (num && !nnum(v)) ? '' : num ? nBR2(nnum(v)) : v)}" placeholder="${esc(ph || '')}" autocomplete="off">`;
@@ -91637,7 +91671,7 @@ function prepAbrir(){
     const pb = prefBloco(p); if (!pb) return '';
     const rs = prefResps(p, pb), r = rs[rs.length - 1], a = r ? r.pf : {q:quartosLimpos(pb.quartos), com:'', est:[], cafe:'', canc:'', obs:''};
     const mud = p.blocos.filter(b => prefMudou(p, b)), par = pb.paradas || [];
-    const card = (rot, html, larga) => `<div class="ppv-pfc${larga ? ' larga' : ''}"><span>${rot}</span>${html}</div>`;
+    const card = (rot, html, larga) => `<div class="ppv-pfc${larga === 'inteira' ? ' larga inteira' : larga ? ' larga' : ''}"><span>${rot}</span>${html}</div>`;
     const nada = '<em>—</em>';
     return `<div class="ppv-topo ppv-pf" id="ppvPref"><div class="ppv-linha"><b style="color:var(--giz)">Preferências de hospedagem</b><span class="ppv-sel ${r ? 'aprovado' : 'decidir'}">${r ? 'Respondido' : 'Aguardando as respostas'}</span>${mud.length ? '<span class="ppv-sel pfmud">Preferências mudaram</span>' : ''}</div>
       <small class="ppv-hist">${r ? `Respondido em ${esc(quando(r.em))} · versão ${r.ver}${rs.length > 1 ? ` · alterou ${rs.length - 1} ${rs.length === 2 ? 'vez' : 'vezes'} (primeira resposta em ${esc(quando(rs[0].em))})` : ''}` : 'O cliente ainda não respondeu. Abaixo, a sugestão da VEM que ele vê já preenchida.'}</small>
@@ -91648,7 +91682,7 @@ function prepAbrir(){
         ${card('Porta interna', `<b>${a.com === 'sim' ? 'Sim, se possível' : a.com === 'tanto' ? 'Tanto faz' : '—'}</b>`)}
         ${card('Café da manhã', `<b>${a.cafe === 'sim' ? 'Quer incluído' : a.cafe === 'tanto' ? 'Tanto faz' : '—'}</b>`)}
         ${card('Cancelamento', `<b>${a.canc === 'flex' ? 'Prefere poder cancelar' : a.canc === 'barato' ? 'Prefere o menor preço' : '—'}</b>`)}
-        ${card('Pedido especial', `<b>${r ? esc(a.obs || 'nada') : esc(pb.lembrete || '—')}</b>`, true)}
+        ${card('Pedido especial', `<b>${r ? esc(a.obs || 'nada') : esc(pb.lembrete || '—')}</b>`, 'inteira')}
       </div></div>`;
   }
   function blocoHTML(p, b, i){
@@ -91662,6 +91696,7 @@ function prepAbrir(){
         ${campo('Pronto para o cliente?', `<select data-pk="b.${i}.pub"><option value="1"${b.pub !== false ? ' selected' : ''}>Sim, entra na próxima versão</option><option value="0"${b.pub === false ? ' selected' : ''}>Não, rascunho</option></select>`)}
         ${campo('Emitido? Localizador', inp(`b.${i}.loc`, b.loc, 'só depois do "autorizo"'))}
       </div>
+      ${tipoDe(b) === 'hotel' && hoteisEsperam(p) ? '<p class="ppv-aviso ppv-ok">Este hotel fica guardado sozinho: ele só vai para a página do cliente na primeira publicação depois que ele responder o formulário "Antes dos hotéis".</p>' : ''}
       ${tipoDe(b) === 'hotel' ? hotelEditorHTML(b, i) : ''}
       ${tipoDe(b) === 'hotel' ? '' : `${campo('Voos (um por linha: Companhia | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg | Voo direto)', `<textarea data-pk="b.${i}.voos" rows="${Math.max(2, linhas(b.voos).length + 1)}" placeholder="FlySafair | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg por pessoa | Voo direto">${esc(b.voos || '')}</textarea>`)}
       ${campo('Conexão entre os voos (aparece numa faixa entre eles)', inp(`b.${i}.conexao`, b.conexao, '5 h em Joanesburgo · bilhetes separados: retire as malas e despache de novo'))}`}
@@ -91679,29 +91714,41 @@ function prepAbrir(){
   function pintar(box, cid){
     const c = cli(cid); if (!c || !box) return;
     box.dataset.cid = cid;
-    const p = prop(c), V = p.versoes[p.versoes.length - 1], res = resumo(p, p.blocos.filter(b => b.pub !== false)), link = linkDe(p);
+    const p = prop(c), V = p.versoes[p.versoes.length - 1], res = resumo(p, publicaveis(p)), link = linkDe(p);
     const obs = p.respostas.filter(r => r.r === 'obs');
     const rot = p.blocos.slice().sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')));
+    const pref = prefBloco(p), prs = pref ? prefResps(p, pref) : [], pend = pendente(p);
+    const ABAS = [['geral', 'Geral', 'i-painel-abrir'], ...(pref ? [['pref', 'Hospedagem', 'i-hotel']] : []), ['dias', 'Dias', 'i-calendario'], ['pub', 'Publicar', 'i-subir'], ['zap', 'WhatsApp', 'i-link'], ['resp', 'Respostas', 'i-documento']]
+      .filter(a => a[0] !== 'zap' || link);
+    let aba = ABA[cid] && ABAS.some(a => a[0] === ABA[cid]) ? ABA[cid] : 'geral';
+    const selo = k => k === 'pref' ? (prs.length ? '' : '<i class="ppv-pt amarelo" title="Aguardando as respostas"></i>') : k === 'pub' ? (pend && p.blocos.length ? '<i class="ppv-pt" title="Há alterações não publicadas"></i>' : '')
+      : k === 'resp' ? (obs.length ? `<em>${obs.length}</em>` : '') : k === 'dias' ? `<em>${p.blocos.filter(b => tipoDe(b) !== 'preferencias').length}</em>` : '';
+    const pn = (k, html) => `<div class="ppv-pn" data-pn="${k}" role="tabpanel"${aba === k ? '' : ' hidden'}>${html}</div>`;
     box.innerHTML = `<div class="ppv">
       ${novasHTML(c, p, cid)}
-      <div class="ppv-topo">
+      <div class="ppv-topo ppv-cab">
         <div class="ppv-linha">${estadoHTML(c, p)}<span class="esticar"></span>
           <button type="button" class="bt fantasma p" data-colar-abrir><svg><use href="#i-copiar"/></svg>Colar proposta pronta</button>
           <button type="button" class="bt fantasma p" data-previa><svg><use href="#i-olho"/></svg>Prévia</button>
-          ${link ? `<button type="button" class="bt fantasma p" data-copiar-link>Copiar o link</button><a class="bt fantasma p" target="_blank" rel="noopener" href="${esc(link)}">Ver a publicada</a>` : ''}</div>
+          ${link ? `<button type="button" class="bt fantasma p" data-copiar-link>Copiar o link</button><a class="bt fantasma p" target="_blank" rel="noopener" href="${esc(link)}">Ver a publicada</a>` : ''}
+          ${pend && p.blocos.length ? `<button type="button" class="bt primario p" data-publicar>${V ? 'Publicar a versão ' + (V.n + 1) : 'Publicar a versão 1'}</button>` : ''}</div>
         <div class="ppv-colar" hidden>${campo('Cole aqui o bloco que o Claude entregou na conversa do cliente (botão Copiar)', `<textarea id="ppvColarTx" rows="5" placeholder='{"vem_proposta": 1, ...}'></textarea>`)}
           <div class="ppv-linha"><button type="button" class="bt primario p" data-colar>Trazer para a ficha</button><button type="button" class="bt perigo p" data-colar-fechar>Fechar</button><span class="esticar"></span><small class="ppv-hist">Nada vai para o cliente: só preenche a ficha. Você confere e toca em Publicar.</small></div></div>
+      </div>
+      <div class="ppv-abas" role="tablist" aria-label="Partes da proposta">${ABAS.map(([k, n, ic]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${aba === k}">${n}${selo(k)}</button>`).join('')}</div>
+      ${pn('geral', `<div class="ppv-topo">
         <div class="ppv-form">${campo('Nome da viagem', inp('titulo', p.titulo, 'África do Sul e Maurício · jan/fev 2027'))}${campo('Viajantes (primeiro nome, separados por vírgula)', inp('viajantes', p.viajantes, 'Alexandre, Vanessa'))}
           ${campo('Meu serviço de organização (R$)', inp('servico', p.servico, '900,00', 1))}${campo('Crédito de indicação (R$)', inp('credito', p.credito, '0,00', 1))}${campo('Total nos sites (R$)', inp('siteTotal', p.siteTotal, 'soma das opções, se preenchidas', 1))}</div>
         ${campo('Como o cliente paga (uma linha cada; aparece no resumo da página)', `<textarea data-pk="pagamento" rows="${Math.max(2, linhas(p.pagamento).length + 1)}" style="min-height:0" placeholder="Passagens: no seu cartão, na hora da emissão&#10;Meu serviço: no PIX">${esc(p.pagamento || '')}</textarea>`)}
         ${res ? `<div class="ppv-res"><div class="ppv-k"><span>Passagens</span><b>${R(res.pass)}</b></div>${res.hosp ? `<div class="ppv-k"><span>Hospedagem</span><b>${R(res.hosp)}</b></div>` : ''}<div class="ppv-k"><span>Cliente paga</span><b>${R(res.paga)}</b></div><div class="ppv-k"><span>Nos sites</span><b>${res.site ? R(res.site) : 'falta'}</b></div><div class="ppv-k"><span>Economia</span><b class="${res.eco > 0 ? 'verde' : 'verm'}">${res.site ? R(res.eco) + ' (' + Math.round(res.pct) + '%)' : 'falta o site'}</b></div></div>
           ${res.site && res.paga >= res.site ? `<p class="ppv-aviso">Regra 18: o total ao cliente não fica abaixo dos sites. A Torre não publica assim.</p>` : ''}` : ''}
-      </div>
-      ${prefPainelHTML(p)}
-      <b style="color:var(--giz);margin-top:4px">Blocos (um por dia ou trecho)</b>
+      </div>`)}
+      ${pref ? pn('pref', prefPainelHTML(p)) : ''}
+      ${pn('dias', `<div class="ppv">
       ${rot.length ? rot.map(b => blocoHTML(p, b, p.blocos.indexOf(b))).join('') : `<p class="ppv-hist">Nenhum bloco ainda. Comece pelo primeiro dia da viagem.</p>`}
       <div class="ppv-linha"><button type="button" class="bt fantasma" data-novo-b><svg><use href="#i-mais"/></svg>Novo bloco</button>${prefBloco(p) ? '' : `<button type="button" class="bt fantasma" data-novo-pref><svg><use href="#i-mais"/></svg>Incluir o formulário "Antes dos hotéis"</button>`}</div>
-      <div class="ppv-topo">
+      </div>`)}
+      ${pn('pub', `<div class="ppv-topo">
         ${campo('O que mudou nesta versão (o cliente vê; em branco, a Torre escreve sozinha)', `<textarea data-pk="mudouTx" placeholder="Ex.: o voo de Maurício passou para as 13h10">${esc(p.mudouTx || '')}</textarea>`)}
         <div class="ppv-linha">${estadoHTML(c, p)}</div>
         ${!p.blocos.length
@@ -91710,14 +91757,15 @@ function prepAbrir(){
             ? `<p class="ppv-hist" style="font-size:14px">Nada novo para publicar: o cliente já vê tudo o que está aqui. Para mudar, cole uma proposta nova ou altere um dia; o botão Publicar volta sozinho.</p>`
             : `<div class="ppv-linha"><button type="button" class="bt fantasma" data-previa><svg><use href="#i-olho"/></svg>Prévia: ver como o cliente vai ver</button><button type="button" class="bt primario" data-publicar>${V ? 'Publicar a versão ' + (V.n + 1) + ' (mesmo link)' : 'Publicar a versão 1 e criar o link'}</button></div>`}
         <small class="ppv-hist">Publicar não manda nada ao cliente: quem envia o link ou o aviso é você, no WhatsApp.</small>
-      </div>
-      ${link ? `<div class="ppv-topo"><b style="color:var(--giz)">Mensagens para o WhatsApp</b>${msgs(c, p).map(([n, t], i) => `<div class="ppv-resp"><div class="ppv-linha"><small class="ppv-hist">${esc(n)}</small><span class="esticar"></span>${zapNum(c) ? `<a class="bt zap p" target="_blank" rel="noopener" href="https://wa.me/${zapNum(c)}?text=${encodeURIComponent(t)}"><svg><use href="#i-link"/></svg>Abrir WhatsApp ${esc(acpNome(c.nome) ? 'do ' + acpNome(c.nome) : 'do cliente')} com esta mensagem</a>` : ''}<button type="button" class="bt fantasma p" data-msg="${i}">Copiar</button></div><pre class="ppv-msg">${esc(t)}</pre></div>`).join('')}
-        <small class="ppv-hist">${zapNum(c) ? 'O botão verde abre a conversa dele com a mensagem pronta; espere a capa do link aparecer acima da caixa de texto e só então toque em Enviar.' : 'Para ter o botão verde que abre o WhatsApp dele, preencha o WhatsApp na aba Quem é.'}</small></div>` : ''}
-      ${obs.length ? `<div class="ppv-topo"><b style="color:var(--giz)">Sugestões e dúvidas do cliente</b>${obs.slice().reverse().map(r => `<div class="ppv-r"><span>${esc(r.t)}</span><small>${esc(quando(r.em))} · versão ${r.ver}</small></div>`).join('')}</div>` : ''}
-      ${p.versoes.length ? `<details class="ppv-bloco"><summary><b>Histórico de versões (${p.versoes.length})</b></summary><div class="ppv-hist">${p.versoes.slice().reverse().map(v => `<div>Versão ${v.n} · ${esc(quando(v.em))} · ${(v.blocos || []).length} blocos${v.mudou ? ' · ' + esc(v.mudou) : ''}</div>`).join('')}</div></details>` : ''}
+        ${p.versoes.length ? `<details class="ppv-bloco"><summary><b>Histórico de versões (${p.versoes.length})</b></summary><div class="ppv-hist">${p.versoes.slice().reverse().map(v => `<div>Versão ${v.n} · ${esc(quando(v.em))} · ${(v.blocos || []).length} blocos${v.mudou ? ' · ' + esc(v.mudou) : ''}</div>`).join('')}</div></details>` : ''}
+      </div>`)}
+      ${link ? pn('zap', `<div class="ppv-topo">${msgs(c, p).map(([n, t], i) => `<details class="ppv-msgd"${i ? '' : ' open'}><summary>${esc(n)}</summary><div class="ppv-resp"><div class="ppv-linha"><span class="esticar"></span>${zapNum(c) ? `<a class="bt zap p" target="_blank" rel="noopener" href="https://wa.me/${zapNum(c)}?text=${encodeURIComponent(t)}"><svg><use href="#i-link"/></svg>Abrir WhatsApp ${esc(acpNome(c.nome) ? 'do ' + acpNome(c.nome) : 'do cliente')} com esta mensagem</a>` : ''}<button type="button" class="bt fantasma p" data-msg="${i}">Copiar</button></div><pre class="ppv-msg">${esc(t)}</pre></div></details>`).join('')}
+        <small class="ppv-hist">${zapNum(c) ? 'O botão verde abre a conversa dele com a mensagem pronta; espere a capa do link aparecer acima da caixa de texto e só então toque em Enviar.' : 'Para ter o botão verde que abre o WhatsApp dele, preencha o WhatsApp na aba Quem é.'}</small></div>`) : ''}
+      ${pn('resp', `<div class="ppv-topo"><b style="color:var(--giz)">Sugestões e dúvidas do cliente</b>${obs.length ? `${obs.slice().reverse().map(r => `<div class="ppv-r"><span>${esc(r.t)}</span><small>${esc(quando(r.em))} · versão ${r.ver}</small></div>`).join('')}` : '<p class="ppv-hist">Nenhuma sugestão ainda. As respostas de cada dia ficam dentro do próprio dia, em "Dias e hotéis".</p>'}</div>`)}
     </div>`;
+    box.querySelectorAll('[data-aba]').forEach(bt => bt.onclick = () => irAba(box, cid, bt.dataset.aba));
     if (p.novas && ppvNaTela(box)){ VISTAS[cid] = listaNovas(p, cid); mudar(cid, q => { q.novas = 0; }, true); }
-    box.querySelectorAll('[data-ver-dia]').forEach(b => b.onclick = () => { const d = box.querySelector(`.ppv-bloco[data-bi="${b.dataset.verDia}"]`); if (!d) return; d.open = true; d.scrollIntoView({behavior:'smooth', block:'start'}); d.classList.add('ppv-pisca'); setTimeout(() => d.classList.remove('ppv-pisca'), 1600); });
+    box.querySelectorAll('[data-ver-dia]').forEach(b => b.onclick = () => { irAba(box, cid, 'dias'); const d = box.querySelector(`.ppv-bloco[data-bi="${b.dataset.verDia}"]`); if (!d) return; d.open = true; d.scrollIntoView({behavior:'smooth', block:'start'}); d.classList.add('ppv-pisca'); setTimeout(() => d.classList.remove('ppv-pisca'), 1600); });
     /* campos */
     box.querySelectorAll('[data-pk]').forEach(el => el.addEventListener('change', () => {
       const k = el.dataset.pk.split('.'), val = el.dataset.n ? nnum(el.value) : el.value;
@@ -91743,7 +91791,7 @@ function prepAbrir(){
       for (let k = 0; k < vs.length; k += 2) qs.push({p:vs.slice(k, k + 2), cama:'tanto'});
       q.blocos.unshift({id:ID(6), tipo:'preferencias', data:'', titulo:'Antes dos hotéis', quartos:qs, paradas:[], lembrete:'', linhas:'', consultado:'', pub:true, opcoes:[], _aberto:true}); }));
     on('[data-pf-conferi]', bt => mudar(cid, q => { const b = q.blocos[bt.dataset.pfConferi]; if (b) b.cotadoEm = Date.now(); }));
-    on('[data-ver-pref]', () => { const d = box.querySelector('#ppvPref'); if (d){ d.scrollIntoView({behavior:'smooth', block:'start'}); d.classList.add('ppv-pisca'); setTimeout(() => d.classList.remove('ppv-pisca'), 1600); } });
+    on('[data-ver-pref]', () => { irAba(box, cid, 'pref'); const d = box.querySelector('#ppvPref'); if (d){ d.scrollIntoView({behavior:'smooth', block:'start'}); d.classList.add('ppv-pisca'); setTimeout(() => d.classList.remove('ppv-pisca'), 1600); } });
     on('[data-hrec]', bt => { const [i, j] = bt.dataset.hrec.split('.').map(Number); mudar(cid, q => { const b = q.blocos[i]; if (!b || !b.hoteis) return; b._aberto = true; b.hoteis.forEach((h, k) => { h.recomendado = k === j; }); b.opcoes = opsDeHoteis(b.hoteis); }); });
     on('[data-tirar-b]', b => confirmar('Excluir este bloco?', 'Ele sai da proposta na próxima versão. As respostas que já chegaram ficam no histórico.', () => mudar(cid, q => { q.blocos.splice(Number(b.dataset.tirarB), 1); })));
     on('[data-nova-op]', b => mudar(cid, q => { const bl = q.blocos[b.dataset.novaOp]; bl._aberto = true; const pax = (bl.opcoes[0] && bl.opcoes[0].pax) || (linhas(String(q.viajantes || '').replace(/,/g, '\n')).length || ''); bl.opcoes.push({id:ID(5), titulo:'', linhas:'', porPessoa:0, pax, rec:!bl.opcoes.length}); }));
