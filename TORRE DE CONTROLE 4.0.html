@@ -85244,7 +85244,8 @@ function geAbrir(cid){
   if (!d || !d.open){ abrirGestaoClientes(); d = document.getElementById('dlgGestao'); }
   if (!d) return;
   const c = gcDB().find(x => x.id === cid); if (!c) return;
-  const ems = geDoCliente(c).slice().sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')));
+  /* 07/12/2026, 23h55: em ordem de voo (ida, internos, volta), para a ida e a volta da mesma reserva não parecerem repetidas */
+  const ems = geDoCliente(c).slice().sort((a, b) => String((a.dataVoo || '9') + (a.horaVoo || '')).localeCompare(String((b.dataVoo || '9') + (b.horaVoo || ''))) || String(b.data || '').localeCompare(String(a.data || '')));
   const T = geTotais(c);
   d.innerHTML = `<div class="dr-painel">${gcCab('Emissões da gestão', esc(c.nome))}
     <div class="dr-corpo"><div class="eq-vista">
@@ -85292,7 +85293,9 @@ function geLinhaHTML(c, e){
     : `<button type="button" class="bt p primario" data-ge="torre"><svg><use href="#i-aviao"/></svg>Registrar em Emitidos (baixa o saldo)</button>`;
   return `<div class="ge-em" data-id="${esc(e.id)}">
     <div><div class="ge-em-tit"><b>${esc(e.trecho || 'Emissão')}</b><span class="ge-chip${e.tipo === 'C' ? ' c' : ''}">${esc(GE_TIPOS[e.tipo || 'C'].n + (e.comDin && e.tipo !== 'A' ? ' + dinheiro' : ''))}</span>${rec}${r.alertas.length ? '<span class="ge-chip alerta">Conferir</span>' : ''}</div>
-      <small>${esc([e.data ? gcDataTxt(e.data) : '', e.loc, e.classe, r.pax + (r.pax === 1 ? ' passageiro' : ' passageiros'), e.prog ? prog(e.prog).n : ''].filter(Boolean).join(' · '))}</small></div>
+      <small>${(() => { if (!e.dataVoo) return ''; const tt = typeof trechoTipo === 'function' ? trechoTipo(e, geDoCliente(c)) : '', T = {ida:'Ida', volta:'Volta', interno:'Interno'}[tt] || '';
+        const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], dd = new Date(e.dataVoo + 'T12:00');
+        return `<b class="ge-voo">${T ? T + ' · ' : ''}voo ${SEM[dd.getDay()]} ${esc(gcDataTxt(e.dataVoo))}${e.horaVoo ? ' ' + esc(e.horaVoo) : ''}</b> · `; })()}${esc([e.data ? 'emitida ' + gcDataTxt(e.data) : '', e.loc, e.classe, r.pax + (r.pax === 1 ? ' passageiro' : ' passageiros'), e.prog ? prog(e.prog).n : ''].filter(Boolean).join(' · '))}</small></div>
     <div class="ge-em-num"><b>${gcReais(r.precoTotal)}</b><span class="lucro">lucro ${gcReais(r.lucro)}</span></div>
     <div class="ge-em-bts"><button type="button" class="bt p fantasma" data-ge="ed"><svg><use href="#i-lapis"/></svg>Abrir</button>
       <button type="button" class="bt p fantasma" data-ge="msg"><svg><use href="#i-link"/></svg>Mensagem ao cliente</button>${torre}</div>
@@ -85563,6 +85566,10 @@ function geEditar(cid, eid){
     if (e.comDin && e.dinMoeda === 'USD' && e.dinValor > 0 && !(e.dinCambio > 0)) faltam.push({sel:'#geDinCambio', msg:'Não salvou: informe o câmbio da fatura, na aba "Parte em dinheiro".'});
     if (e.repMoeda === 'USD' && e.repValor > 0 && !(e.repCambio > 0)) faltam.push({sel:'#geRepCambio', msg:'Informe o câmbio da fatura para converter as taxas.'});
     if (faltam.length){ faltam.slice(0, 1).forEach(f => {   /* 29/11/2026: um aviso por vez (o primeiro que falta); antes só o último ficava na tela */ const el = d.querySelector(f.sel); if (el) erroNoCampo(el, /^Não salvou/.test(f.msg) ? f.msg : 'Não salvou: ' + f.msg.charAt(0).toLowerCase() + f.msg.slice(1)); }); return; }
+    /* 07/12/2026, 23h55: a mesma emissão não entra duas vezes (mesmo código de reserva, mesmo trecho, mesmo dia de voo) */
+    { const cods = x => (String(x.trecho || '').split(',')[0].match(/\(([A-Z]{3})\)/g) || []).join('');
+      const dup = e.loc && geDoCliente(c).find(x => x.id !== e.id && String(x.loc || '').toUpperCase() === e.loc && (x.dataVoo || '') === (e.dataVoo || '') && cods(x) === cods(e));
+      if (dup){ const el = d.querySelector('#geLoc'); const msg = `Não salvou: essa emissão já está lançada (${dup.loc}, ${dup.trecho || 'mesmo trecho'}${dup.dataVoo ? ', voo ' + gcDataTxt(dup.dataVoo) : ''}). Abra a que já existe para mudar algo.`; if (el) erroNoCampo(el, msg); avisar(msg, 'erro', 7000); return; } }
     const lista = geDoClienteCriar(c), i = lista.findIndex(x => x.id === e.id);
     if (i >= 0) lista[i] = e; else lista.push(e);
     { const dp = geCalc(e, c).descontoPlano || 0; if (dp > 0) e.descontoPlano = dp; else delete e.descontoPlano; }
