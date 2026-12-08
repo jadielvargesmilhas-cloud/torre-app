@@ -91288,6 +91288,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
 .ppv-pfc b{ color:var(--giz); font-size:calc(14px * var(--esc, 1)); font-weight:600; overflow-wrap:anywhere; } .ppv-pfc em{ font-style:normal; color:var(--grafite); }
 .ppv-pfl{ display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; padding:5px 0; border-top:1px solid var(--fio-suave, rgba(127,127,127,.18)); } .ppv-pfl:first-of-type{ border-top:0; }
 .ppv-pfl em{ font-size:calc(12px * var(--esc, 1)); min-width:150px; } .ppv-pfl small{ color:var(--grafite); font-size:calc(12px * var(--esc, 1)); }
+.ppv-pfl small.ppv-pfreg{ flex-basis:100%; color:var(--giz); background:color-mix(in oklab, var(--ouro, #C9A24B) 12%, transparent); border:1px solid color-mix(in oklab, var(--ouro, #C9A24B) 35%, transparent); border-radius:10px; padding:6px 10px; line-height:1.45; }
 @container (min-width:560px){ .ppv .ppv-pfg{ grid-template-columns:repeat(6, minmax(0, 1fr)); } .ppv .ppv-pfg > .ppv-pfc{ grid-column:span 2; } .ppv .ppv-pfg > .ppv-pfc.larga{ grid-column:span 3; } .ppv .ppv-pfg > .ppv-pfc.inteira{ grid-column:1 / -1; }
   .ppv .ppv-pfg .ppv-pfc.larga:not(.inteira) .ppv-pfl em{ min-width:64px; } .ppv .ppv-pfg .ppv-pfl{ padding:4px 0; } }
 .ppv-pfcid{ margin-top:6px; font:700 calc(11px * var(--esc, 1))/1.2 var(--f-m, inherit); letter-spacing:.06em; color:#E2BE6A; }
@@ -91355,13 +91356,23 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
   const CAMA_TX = {casal:'1 cama de casal', solteiro:'2 camas de solteiro', tanto:'cama: tanto faz'};
   const EST_TX = {pratico:'Prático ★', conforto:'Conforto ★★', luxo:'Luxo ★★★'};
   const camaDe = v => /casal/i.test(v) ? 'casal' : /solt/i.test(v) ? 'solteiro' : 'tanto';
-  const quartosLimpos = v => (Array.isArray(v) ? v : []).map(q => ({p:(Array.isArray(q && (q.p || q.pessoas)) ? (q.p || q.pessoas) : []).map(x => String(x).trim().slice(0, 30)).filter(Boolean).slice(0, 8), cama:CAMA_TX[q && q.cama] ? q.cama : camaDe(q && q.cama)})).slice(0, 12);
+  /* 08/12/2026: versão 2 do formulário: camas por quantidade (cc), king, regra do quarto (reg) e divisão se separar (sepB, sepCa, sepCb) */
+  const REG_TX = {junto:'Sempre neste quarto', sep:'Quarto familiar só se sair mais barato (preço igual → separados)', jun:'Comparar e ficar com o mais barato (preço igual → juntos)'};
+  const TIPO_TX = {aero:'Perto do aeroporto', centro:'Centro ou bairro bom', praia:'Praia, pé na areia', lodge:'Lodge, dentro da reserva', tanto:'Tanto faz'};
+  const CASA_TX = {sim:'Sim, se cada família tiver o seu quarto', barato:'Só se sair mais barato que hotel', nao:'Prefere hotel'};
+  const n04 = v => Math.max(0, Math.min(4, Math.round(Number(v) || 0)));
+  const quartosLimpos = v => (Array.isArray(v) ? v : []).map(q => { const p = (Array.isArray(q && (q.p || q.pessoas)) ? (q.p || q.pessoas) : []).map(x => String(x).trim().slice(0, 30)).filter(Boolean).slice(0, 8);
+      const cama = q && q.cama === 'comp' && q.cc ? 'comp' : CAMA_TX[q && q.cama] ? q.cama : camaDe(q && q.cama);
+      return {p, cama, cc:cama === 'comp' ? {c:n04(q.cc.c), s:n04(q.cc.s), x:n04(q.cc.x)} : null, king:!!(q && q.king), reg:q && REG_TX[q.reg] && p.length >= 3 ? q.reg : 'junto',
+        sepB:(Array.isArray(q && q.sepB) ? q.sepB : []).map(x => String(x).trim().slice(0, 30)).filter(x => p.includes(x)), sepCa:CAMA_TX[q && q.sepCa] ? q.sepCa : 'tanto', sepCb:CAMA_TX[q && q.sepCb] ? q.sepCb : 'tanto'}; }).slice(0, 12);
+  const camasTx = q => (q.cama === 'comp' && q.cc ? [q.cc.c ? q.cc.c + ' de casal' : '', q.cc.s ? q.cc.s + ' de solteiro' : '', q.cc.x ? q.cc.x + ' extra/berço' : ''].filter(Boolean).join(' + ') || 'camas a escolher' : CAMA_TX[q.cama] || '') + (q.king ? ' · king ou extra longa' : '');
   const paradasLimpas = v => (Array.isArray(v) ? v : []).map(x => ({cidade:String((x && x.cidade) || '').trim().slice(0, 60), datas:String((x && x.datas) || '').trim().slice(0, 40)})).filter(x => x.cidade).slice(0, 12);
   function prefLimpa(d){
     d = d && typeof d === 'object' ? d : {}; const ok = (v, l) => l.includes(v) ? v : '';
     const porCidade = !!d.porCidade && Array.isArray(d.qc) && d.qc.length > 0;
     return {q:quartosLimpos(d.q), porCidade, qc:porCidade ? d.qc.slice(0, 12).map(quartosLimpos) : null, com:ok(d.com, ['sim', 'tanto']), est:(Array.isArray(d.est) ? d.est : []).slice(0, 12).map(x => ok(x, ['pratico', 'conforto', 'luxo'])),
-      cafe:ok(d.cafe, ['sim', 'tanto']), canc:ok(d.canc, ['flex', 'barato']), obs:String(d.obs || '').slice(0, 600)};
+      cafe:ok(d.cafe, ['sim', 'tanto']), canc:ok(d.canc, ['flex', 'barato']), obs:String(d.obs || '').slice(0, 600),
+      tipo:(Array.isArray(d.tipo) ? d.tipo : []).slice(0, 12).map(x => ok(x, Object.keys(TIPO_TX))), casa:ok(d.casa, Object.keys(CASA_TX))};
   }
   const prefResps = (p, b) => p.respostas.filter(r => r.b === b.id && r.r === 'pref' && r.pf);
   const prefBloco = p => p.blocos.find(b => b.tipo === 'preferencias');
@@ -91929,11 +91940,12 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       <small class="ppv-hist">${r ? `Respondido em ${esc(quando(r.em))} · versão ${r.ver}${rs.length > 1 ? ` · alterou ${rs.length - 1} ${rs.length === 2 ? 'vez' : 'vezes'} (primeira resposta em ${esc(quando(rs[0].em))})` : ''}` : 'O cliente ainda não respondeu.'}</small>
       ${mud.length ? `<div class="ppv-aviso">As preferências mudaram depois da cotação de ${mud.map(b => `<b>${esc((diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + b.titulo)}</b>`).join(', ')}. Recote o hotel (cole a cotação nova) ou, se ele continua servindo, toque em "Já conferi". ${mud.map(b => `<button type="button" class="bt fantasma p" data-pf-conferi="${p.blocos.indexOf(b)}">Já conferi: ${esc(b.titulo)}</button>`).join(' ')}</div>` : ''}
       <div class="ppv-pfg">
-        ${(() => { const lin = L0 => (L0 || []).map((q, i) => `<div class="ppv-pfl"><em>Quarto ${i + 1}</em><b>${esc(q.p.join(', ') || 'vazio')}</b><small>${esc(CAMA_TX[q.cama] || '')}</small></div>`).join('');
+        ${(() => { const lin = L0 => (L0 || []).map((q, i) => `<div class="ppv-pfl"><em>Quarto ${i + 1}</em><b>${esc(q.p.join(', ') || 'vazio')}</b><small>${esc(camasTx(q))}</small>${q.reg && q.reg !== 'junto' ? `<small class="ppv-pfreg">💰 ${esc(REG_TX[q.reg])} · cotar: 1 quarto para ${q.p.length} <b>e</b> 2 quartos: ${esc(q.p.filter(n => !(q.sepB || []).includes(n)).join(', '))} (${esc(CAMA_TX[q.sepCa] || '')}) | ${esc((q.sepB || []).join(', '))} (${esc(CAMA_TX[q.sepCb] || '')})</small>` : ''}</div>`).join('');
           if (!r) return card('Quartos', '<b>O cliente escolhe quantos quartos e quem fica com quem, em cada cidade.</b>', 'inteira');
           return a.porCidade && a.qc ? card('Quartos em cada cidade', par.map((x, k) => `<div class="ppv-pfcid">${esc(x.cidade)}${x.datas ? ' · ' + esc(x.datas) : ''}</div>${lin(a.qc[k])}`).join(''), 'inteira')
             : card(par.length > 1 && r ? 'Quartos (iguais em todas as cidades)' : 'Quartos', lin(a.q) || nada, true); })()}
-        ${par.length ? card('Estilo de hotel', par.map((x, i) => `<div class="ppv-pfl"><em>${esc(x.cidade)}${x.datas ? ' · ' + esc(x.datas) : ''}</em><b>${esc(EST_TX[(a.est || [])[i]] || '—')}</b></div>`).join(''), true) : ''}
+        ${par.length ? card('Estilo de hotel', par.map((x, i) => `<div class="ppv-pfl"><em>${esc(x.cidade)}${x.datas ? ' · ' + esc(x.datas) : ''}</em><b>${esc(EST_TX[(a.est || [])[i]] || '—')}</b>${(a.tipo || [])[i] && a.tipo[i] !== 'tanto' ? `<small>${esc(TIPO_TX[a.tipo[i]])}</small>` : ''}</div>`).join(''), true) : ''}
+        ${a.casa ? card('Casa, vila ou chalé para o grupo', `<b>${esc(CASA_TX[a.casa])}</b>`) : ''}
         ${card('Porta interna', `<b>${a.com === 'sim' ? 'Sim, se possível' : a.com === 'tanto' ? 'Tanto faz' : '—'}</b>`)}
         ${card('Café da manhã', `<b>${a.cafe === 'sim' ? 'Quer incluído' : a.cafe === 'tanto' ? 'Tanto faz' : '—'}</b>`)}
         ${card('Cancelamento', `<b>${a.canc === 'flex' ? 'Prefere poder cancelar' : a.canc === 'barato' ? 'Prefere o menor preço' : '—'}</b>`)}
@@ -92360,6 +92372,41 @@ html, body{ overflow-x:clip; }
 .pf-camas{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; }
 .pf-cama{ display:grid; justify-items:center; gap:4px; padding:8px 4px; border-radius:14px; border:1px solid color-mix(in srgb, currentColor 15%, transparent); background:transparent; color:inherit; font:600 12px/1.15 var(--sans); cursor:pointer; transition:background .25s, color .25s, border-color .25s, box-shadow .25s; }
 .pf-cama svg{ width:26px; height:26px; color:var(--gold); } .pf-cama[aria-pressed=true] svg{ color:#1A1405; }
+/* 08/12/2026: versão 2 · camas por quantidade, regra do quarto, divisão se separar, casa para o grupo, tipo de lugar */
+.pf-camas.dois{ grid-template-columns:repeat(2, minmax(0, 1fr)); }
+.pf-cc{ display:grid; gap:8px; padding:12px; border-radius:14px; background:color-mix(in srgb, currentColor 4%, transparent); border:1px solid color-mix(in srgb, currentColor 10%, transparent); }
+.pf-cc-l{ display:grid; grid-template-columns:30px 1fr auto; align-items:center; gap:10px; }
+.pf-cc-l svg{ width:26px; height:26px; color:var(--gold); }
+.pf-cc-l b{ font:600 14.5px/1.2 var(--sans); } .pf-cc-l small{ display:block; font:500 11.5px/1.3 var(--sans); opacity:.62; }
+.pf-cont2{ display:inline-flex; align-items:center; border-radius:99px; border:1px solid color-mix(in srgb, var(--gold) 45%, transparent); overflow:hidden; }
+.pf-cont2 button{ width:38px; height:36px; border:0; background:transparent; color:var(--gold); font:700 20px/1 var(--sans); cursor:pointer; }
+.pf-cont2 button:disabled{ opacity:.25; cursor:default; }
+.pf-cont2 output{ min-width:26px; text-align:center; font:700 16px/1 var(--sans); }
+.pf-cap{ font:600 12px/1.3 var(--sans); padding:2px 2px 0; } .pf-cap.ok{ color:#3FB984; } .pf-cap.no{ color:#F2A541; }
+.pf-king{ display:flex; align-items:center; gap:10px; width:100%; padding:10px 12px; border-radius:12px; border:1px dashed color-mix(in srgb, var(--gold) 50%, transparent); background:transparent; color:inherit; font:600 13.5px/1.25 var(--sans); text-align:left; cursor:pointer; }
+.pf-king svg{ width:20px; height:20px; color:var(--gold); flex:none; }
+.pf-king i{ width:22px; height:22px; flex:none; border-radius:7px; border:1.5px solid var(--gold); display:grid; place-items:center; font-style:normal; font-size:13px; color:#1A1405; }
+.pf-king[aria-pressed=true]{ border-style:solid; background:color-mix(in srgb, var(--gold) 12%, transparent); } .pf-king[aria-pressed=true] i{ background:var(--gold); }
+.pf-reg{ display:grid; gap:8px; padding:12px; border-radius:14px; border:1px solid color-mix(in srgb, var(--gold) 30%, transparent); background:linear-gradient(180deg, color-mix(in srgb, var(--gold) 9%, transparent), transparent); }
+.pf-reg > b{ display:flex; align-items:center; gap:8px; font:650 14px/1.25 var(--sans); } .pf-reg > b svg{ width:18px; height:18px; color:var(--gold); flex:none; }
+.pf-reg .pf-pil{ min-height:44px; flex:1 1 100%; font-size:13.5px; text-align:left; justify-items:start; padding:8px 14px; border-radius:12px; } .pf-reg .pf-pil small{ font-size:11.5px; }
+.pf-sep{ display:grid; gap:8px; padding-top:4px; }
+.pf-sep > p{ margin:0; font:500 12.5px/1.4 var(--sans); opacity:.75; }
+.pf-lados{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.pf-lado{ display:grid; gap:8px; align-content:start; padding:10px; border-radius:12px; border:1px dashed color-mix(in srgb, currentColor 22%, transparent); min-height:84px; }
+.pf-lado em{ font:700 10.5px/1 var(--mono); letter-spacing:.1em; color:var(--gold); font-style:normal; text-transform:uppercase; }
+.pf-lado .pf-nomes{ display:flex; flex-wrap:wrap; gap:6px; }
+.pf-lado .pf-nomes button{ padding:6px 10px; border-radius:99px; border:1px solid color-mix(in srgb, var(--gold) 45%, transparent); background:transparent; color:inherit; font:600 12.5px/1 var(--sans); cursor:pointer; }
+.pf-lado .pf-nomes button::after{ content:' ⇄'; color:var(--gold); }
+.pf-lado .pf-mini3{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:4px; }
+.pf-lado .pf-mini3 button{ padding:6px 2px; border-radius:9px; border:1px solid color-mix(in srgb, currentColor 14%, transparent); background:transparent; color:inherit; font:600 10.5px/1.15 var(--sans); cursor:pointer; }
+.pf-lado .pf-mini3 button[aria-pressed=true]{ background:var(--gold); color:#1A1405; border-color:transparent; }
+.pf-tipos{ display:flex; flex-wrap:wrap; gap:6px; }
+.pf-tipos button{ display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border-radius:99px; border:1px solid color-mix(in srgb, currentColor 16%, transparent); background:transparent; color:inherit; font:600 12.5px/1 var(--sans); cursor:pointer; }
+.pf-tipos button svg{ width:15px; height:15px; color:var(--gold); }
+.pf-tipos button[aria-pressed=true]{ background:color-mix(in srgb, var(--gold) 18%, transparent); border-color:var(--gold); }
+.pf-tipo-t{ font:700 10.5px/1 var(--mono); letter-spacing:.08em; text-transform:uppercase; opacity:.6; }
+.pf-casa .pf-pil{ flex:1 1 100%; text-align:left; justify-items:start; border-radius:16px; }
 .pf-mais{ justify-self:center; min-height:46px; padding:0 22px; border-radius:99px; border:1px dashed color-mix(in srgb, var(--gold) 60%, transparent); background:transparent; color:var(--gold); font:600 14.5px/1 var(--sans); cursor:pointer; }
 .pf-dica{ margin:0; font-size:13px; opacity:.7; text-align:center; }
 .pf-tx{ width:100%; box-sizing:border-box; min-height:124px; resize:vertical; padding:14px 16px; border-radius:16px; border:1px solid color-mix(in srgb, var(--gold) 35%, transparent); background:color-mix(in srgb, currentColor 4%, transparent); color:inherit; font:16px/1.5 var(--sans); }
@@ -92525,12 +92572,29 @@ ${GPV_LUZ_JS}
     hotel:SV2('<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"/>'),
     lapis:SV2('<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>'),
     seta:SV2('<path d="M5 12h14M13 6l6 6-6 6"/>', 2),
-    ok:SV2('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 2.8)
+    ok:SV2('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 2.8),
+    extra:SV2('<path d="M4 18v-4a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 16 14v4M4 16h12M7 12.5v-2M19 9v6M16 12h6"/>'),
+    preco:SV2('<path d="M20 12l-8 8-9-9V3h8l9 9zM7.5 7.5h.01"/>'),
+    casa:SV2('<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/>'),
+    aero:SV2('<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>', 1.4),
+    centro:SV2('<path d="M3 21h18M5 21V9l5-3v15M10 21V4l9 4v13M13 10h3M13 14h3M7 12h1M7 16h1"/>'),
+    praia:SV2('<path d="M2 20c2 0 2-1.5 4-1.5S8 20 10 20s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5M12 4c-4 0-7 3-7 6h14c0-3-3-6-7-6zM12 10l-2 8"/>'),
+    lodge:SV2('<path d="M2 20l10-14 10 14M7 20v-5h4v5M16 9V6h2v5"/>'),
+    king:SV2('<path d="M3 19v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7M3 15h18M12 3v5M9.5 5.5L12 3l2.5 2.5"/>')
   };
+  var CC = [['c', 'casal', 'Casal', 'cabem 2'], ['s', 'solteiro', 'Solteiro', 'cabe 1'], ['x', 'extra', 'Extra ou berço', 'para criança']];
+  var REG = {junto:['Sempre neste quarto', 'ficam juntos em qualquer preço'], sep:['Quarto familiar só se sair mais barato', 'se o preço for igual, prefiro quartos separados'], jun:['Comparar e ficar com o mais barato', 'se o preço for igual, prefiro ficar junto']};
+  var TIPO = {aero:'Perto do aeroporto', centro:'Centro ou bairro bom', praia:'Praia, pé na areia', lodge:'Lodge, dentro da reserva', tanto:'Tanto faz'};
+  var CASA = {sim:['Sim, se cada família tiver o seu quarto', 'casa, vila, chalé ou cabana com quartos separados'], barato:['Só se sair mais barato que hotel', ''], nao:['Prefiro hotel', '']};
+  function pfCamaTx(x){ if (x.cama === 'comp' && x.cc){ var a = []; if (x.cc.c) a.push(x.cc.c + ' de casal'); if (x.cc.s) a.push(x.cc.s + ' de solteiro'); if (x.cc.x) a.push(x.cc.x + ' extra'); return (a.join(' + ') || 'camas a escolher') + (x.king ? ' · king/extra longa' : ''); }
+    return (x.cama === 'tanto' ? 'Camas: tanto faz' : CAMA[x.cama] || 'Camas: tanto faz') + (x.king ? ' · king/extra longa' : ''); }
+  function pfCap(x){ return x.cama === 'comp' && x.cc ? 2 * x.cc.c + x.cc.s + x.cc.x : 99; }
+  function pfPadrao(n){ return n <= 1 ? {c:0, s:1, x:0} : n === 2 ? {c:1, s:0, x:0} : n === 3 ? {c:1, s:1, x:0} : {c:1, s:Math.min(4, n - 2), x:0}; }
   var CAMA = {casal:'Casal', solteiro:'2 de solteiro', tanto:'Tanto faz'};
   var EST = {pratico:['Prático', 1], conforto:['Conforto', 2], luxo:['Luxo', 3]};
   var PQ = {
-    quartos:{ic:'cama', c:'Quartos', t:'Quantos quartos e quem fica com quem?', a:'Em cada cidade, inclua os quartos que quiserem e arraste os nomes para dentro deles (ou toque no nome e depois no quarto). Embaixo de cada quarto, escolha a cama.'},
+    quartos:{ic:'cama', c:'Quartos', t:'Quantos quartos e quem fica com quem?', a:'Em cada cidade, monte um quarto por família ou grupo: arraste os nomes (ou toque no nome e depois no quarto). Em cada quarto, escolha as camas e, se quiser, quando vale separar.'},
+    casa:{ic:'casa', c:'Casa para o grupo', t:'Uma casa, vila ou chalé para todos?', a:'Em alguns lugares (safári, praia) há cabanas e vilas com 2 ou 3 quartos. Às vezes sai mais barato que vários quartos de hotel.'},
     porta:{ic:'porta', c:'Porta interna', t:'Quartos ligados por dentro?', a:'Para quem é da mesma família: quartos com porta interna entre eles (comunicantes), quando o hotel tiver.'},
     estilo:{ic:'hotel', c:'Estilo de hotel', t:'Que estilo de hotel em cada parada?', a:'Prático: simples e bem localizado. Conforto: mais espaço e estrutura. Luxo: o topo da cidade.'},
     cafe:{ic:'cafe', c:'Café da manhã', t:'Café da manhã incluído?', a:'Com café incluído, a diária costuma subir um pouco.'},
@@ -92541,12 +92605,17 @@ ${GPV_LUZ_JS}
   function cl(x){ return JSON.parse(JSON.stringify(x)); }
   function blocoDe(id){ return D.blocos.filter(function(x){ return x.id === id; })[0]; }
   function pfResp(b){ return L[b.id] && L[b.id].pf ? L[b.id] : (b.resp && b.resp.pf ? b.resp : null); }
-  function pfQuartos(L0){ L0 = (L0 || []).map(function(x){ return {p:(x.p || []).slice(), cama:CAMA[x.cama] ? x.cama : 'tanto'}; }); return L0.length ? L0 : [{p:[], cama:'tanto'}]; }
+  function pfQuartos(L0){ L0 = (L0 || []).map(function(x){ var p = (x.p || []).slice(), cama = CAMA[x.cama] || x.cama === 'comp' ? x.cama : 'tanto';
+      var cc = x.cc ? {c:Math.max(0, +x.cc.c || 0), s:Math.max(0, +x.cc.s || 0), x:Math.max(0, +x.cc.x || 0)} : null; if (cama === 'comp' && !cc) cama = 'tanto';
+      var reg = REG[x.reg] ? x.reg : 'junto', b2 = (x.sepB || []).filter(function(n){ return p.indexOf(n) >= 0; });
+      return {p:p, cama:cama, cc:cc, king:!!x.king, reg:p.length >= 3 ? reg : 'junto', sepB:b2, sepCa:CAMA[x.sepCa] ? x.sepCa : 'tanto', sepCb:CAMA[x.sepCb] ? x.sepCb : 'tanto'}; });
+    return L0.length ? L0 : [{p:[], cama:'tanto', cc:null, king:false, reg:'junto', sepB:[], sepCa:'tanto', sepCb:'tanto'}]; }
   function pfAjeita(b, q){ var n = ((b.pref || {}).paradas || []).length; q.q = pfQuartos(q.q);
     /* 07/12/2026, 15h40: a divisão dos quartos pode ser diferente em cada cidade */
     q.porCidade = n > 0; q.qc = q.porCidade ? (Array.isArray(q.qc) ? q.qc : []).slice(0, n).map(pfQuartos) : null;
     if (q.porCidade) while (q.qc.length < n) q.qc.push(pfQuartos([]));
-    q.est = (q.est || []).slice(0, n); while (q.est.length < n) q.est.push(''); q.obs = String(q.obs || ''); return q; }
+    q.est = (q.est || []).slice(0, n); while (q.est.length < n) q.est.push('');
+    q.tipo = (q.tipo || []).slice(0, n); while (q.tipo.length < n) q.tipo.push(''); q.casa = CASA[q.casa] ? q.casa : ''; q.obs = String(q.obs || ''); return q; }
   function pfQs(s){ return s.q.porCidade ? s.q.qc[s.ci || 0] : s.q.q; }
   function pfEstado(b){
     var s = PF[b.id]; if (s) return s;
@@ -92557,7 +92626,7 @@ ${GPV_LUZ_JS}
   function pfTodos(b, s){ var vis = {}, out = []; function add(n){ n = String(n || '').trim(); if (n && !vis[n]){ vis[n] = 1; out.push(n); } }
     ((b.pref || {}).quartos || []).forEach(function(q){ (q.p || []).forEach(add); }); (D.viajantes || []).forEach(add); [s.q.q].concat(s.q.qc || []).forEach(function(L0){ L0.forEach(function(q){ q.p.forEach(add); }); }); return out; }
   function pfSem(b, s, qs){ var tem = {}; (qs || pfQs(s)).forEach(function(q){ q.p.forEach(function(n){ tem[n] = 1; }); }); return pfTodos(b, s).filter(function(n){ return !tem[n]; }); }
-  function pfPassos(b, s){ return ['quartos'].concat(pfTodos(b, s).length > 2 ? ['porta'] : []).concat(((b.pref || {}).paradas || []).length ? ['estilo'] : []).concat(['cafe', 'canc', 'obs']); }
+  function pfPassos(b, s){ return ['quartos'].concat(pfTodos(b, s).length > 2 ? ['porta'] : []).concat(pfTodos(b, s).length >= 4 ? ['casa'] : []).concat(((b.pref || {}).paradas || []).length ? ['estilo'] : []).concat(['cafe', 'canc', 'obs']); }
   function lista(a){ return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1]; }
   function ficha(n, s){ var sel = s && s.sel === n; return '<button type="button" class="pf-ficha' + (sel ? ' sel' : '') + '" data-pf-ficha="' + e(n) + '" aria-pressed="' + !!sel + '"><i aria-hidden="true">' + e(n.charAt(0).toUpperCase()) + '</i>' + e(n) + '</button>'; }
   function estrelas(k){ return '<span class="pf-est" aria-hidden="true">' + new Array(k + 1).join('★') + '</span>'; }
@@ -92587,6 +92656,24 @@ ${GPV_LUZ_JS}
       : '<span class="pf-folha" aria-hidden="true"><em>' + e(String(k + 1)) + 'ª</em><strong>' + cal.replace('<svg', '<svg style="width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2"') + '</strong><span>parada</span></span><span class="pf-ctx"><b>' + e(x.cidade) + '</b><span class="pf-io">' + e(x.datas || '') + '</span></span><span></span>';
     return '<button type="button" role="tab" class="pf-cid" data-pf-ci="' + k + '" aria-selected="' + sel + '">' + corpo + st + '</button>';
   }
+  function pfCamasHTML(x, i){
+    var n = x.p.length, comp = x.cama === 'comp' || x.cama === 'casal' || x.cama === 'solteiro', h = '';
+    h += '<div class="pf-camas dois" role="group" aria-label="Camas do quarto ' + (i + 1) + '">'
+      + '<button type="button" class="pf-cama" data-pf-camamodo="' + i + '.tanto" aria-pressed="' + !comp + '">' + SP.tanto + '<span>Camas: tanto faz</span></button>'
+      + '<button type="button" class="pf-cama" data-pf-camamodo="' + i + '.comp" aria-pressed="' + comp + '">' + SP.casal + '<span>Escolher as camas</span></button></div>';
+    if (comp){ var cc = x.cc || {c:0, s:0, x:0};
+      h += '<div class="pf-cc">' + CC.map(function(k){ return '<div class="pf-cc-l">' + SP[k[1]] + '<span><b>' + k[2] + '</b><small>' + k[3] + '</small></span><span class="pf-cont2"><button type="button" data-pf-cc="' + i + '.' + k[0] + '.-1" aria-label="Menos ' + k[2] + '"' + (cc[k[0]] ? '' : ' disabled') + '>−</button><output>' + cc[k[0]] + '</output><button type="button" data-pf-cc="' + i + '.' + k[0] + '.1" aria-label="Mais ' + k[2] + '"' + (cc[k[0]] >= 4 ? ' disabled' : '') + '>+</button></span></div>'; }).join('')
+        + (n ? '<div class="pf-cap ' + (pfCap(x) >= n ? 'ok' : 'no') + '">' + (pfCap(x) >= n ? '✓ Camas para ' + pfCap(x) + (pfCap(x) === 1 ? ' pessoa' : ' pessoas') + ' · ' + n + ' no quarto' : 'Faltam camas: ' + n + ' pessoas e camas para ' + pfCap(x) + '.') + '</div>' : '') + '</div>'; }
+    h += '<button type="button" class="pf-king" data-pf-king="' + i + '" aria-pressed="' + !!x.king + '"><i>' + (x.king ? '✓' : '') + '</i>' + SP.king + '<span>Precisa de cama king ou extra longa (pessoa alta)</span></button>';
+    if (n >= 3){
+      h += '<div class="pf-reg"><b>' + SP.preco + 'Este quarto é de uma família. Vale separar?</b>' + ['junto', 'sep', 'jun'].map(function(k){ return '<button type="button" class="pf-pil" data-pf-reg="' + i + '.' + k + '" aria-pressed="' + (x.reg === k) + '">' + REG[k][0] + '<small>' + REG[k][1] + '</small></button>'; }).join('');
+      if (x.reg !== 'junto'){ var A = x.p.filter(function(m){ return x.sepB.indexOf(m) < 0; }), B = x.sepB;
+        var lado = function(L, rot, k, cama){ return '<div class="pf-lado"><em>' + rot + '</em><div class="pf-nomes">' + (L.length ? L.map(function(m){ return '<button type="button" data-pf-lado="' + i + '.' + e(m) + '" aria-label="Passar ' + e(m) + ' para o outro quarto">' + e(m) + '</button>'; }).join('') : '<small style="opacity:.55">toque nos nomes do outro lado</small>') + '</div>'
+          + '<div class="pf-mini3">' + ['casal', 'solteiro', 'tanto'].map(function(c){ return '<button type="button" data-pf-sepcama="' + i + '.' + k + '.' + c + '" aria-pressed="' + (cama === c) + '">' + (c === 'solteiro' ? '2 solteiro' : CAMA[c]) + '</button>'; }).join('') + '</div></div>'; };
+        h += '<div class="pf-sep"><p>Se separar, como fica? Toque num nome para trocar de quarto.</p><div class="pf-lados">' + lado(A, 'Quarto A', 'a', x.sepCa) + lado(B, 'Quarto B', 'b', x.sepCb) + '</div></div>'; }
+      h += '</div>'; }
+    return h;
+  }
   function pfCorpo(b, s, passo){
     var q = s.q, P = b.pref || {};
     if (passo === 'quartos'){
@@ -92597,14 +92684,16 @@ ${GPV_LUZ_JS}
         return '<div class="pf-q' + (s.sel ? ' alvo' : '') + '" data-pf-quarto="' + i + '"><div class="pf-q-top">' + SP.cama + '<b>Quarto ' + (i + 1) + '</b><small>' + (x.p.length ? x.p.length + (x.p.length === 1 ? ' pessoa' : ' pessoas') : 'vazio') + '</small>'
           + (qs.length > 1 ? '<button type="button" class="pf-q-x" data-pf-tirar="' + i + '" aria-label="Tirar o quarto ' + (i + 1) + '">×</button>' : '') + '</div>'
           + '<div class="pf-zona">' + (x.p.length ? x.p.map(function(n){ return ficha(n, s); }).join('') : '<span class="pf-vazio">Arraste um nome para cá</span>') + '</div>'
-          + '<div class="pf-camas" role="group" aria-label="Cama do quarto ' + (i + 1) + '">' + ['casal', 'solteiro', 'tanto'].map(function(c){ return '<button type="button" class="pf-cama" data-pf-cama="' + i + '.' + c + '" aria-pressed="' + (x.cama === c) + '">' + SP[c] + '<span>' + CAMA[c] + '</span></button>'; }).join('') + '</div></div>';
+          + pfCamasHTML(x, i) + '</div>';
       }).join('') + '</div><button type="button" class="pf-mais" data-pf-mais>+ Incluir quarto</button>';
       return h + (s.sel ? '<p class="pf-dica">Agora toque no quarto para onde ' + e(s.sel) + ' vai.</p>' : '<p class="pf-dica">Quantas pessoas cabem em cada quarto depende do hotel: eu confiro em cada cidade.</p>');
     }
+    if (passo === 'casa') return '<div class="pf-pils pf-casa">' + ['sim', 'barato', 'nao'].map(function(k){ return pil('casa', k, CASA[k][0], CASA[k][1], q.casa); }).join('') + '</div>';
     if (passo === 'porta') return '<div class="pf-pils">' + pil('com', 'sim', 'Sim, se possível', 'quartos lado a lado, com porta entre eles', q.com) + pil('com', 'tanto', 'Tanto faz', '', q.com) + '</div>';
     if (passo === 'estilo') return '<div class="pf-pars">' + (P.paradas || []).map(function(x, i){
       return '<div class="pf-par"><div class="pf-par-t"><b>' + e(x.cidade) + '</b>' + (x.datas ? '<span>' + e(x.datas) + '</span>' : '') + '</div><div class="pf-tres" role="group" aria-label="Estilo de hotel em ' + e(x.cidade) + '">'
-        + ['pratico', 'conforto', 'luxo'].map(function(k){ return pil('est.' + i, k, EST[k][0], estrelas(EST[k][1]), q.est[i]); }).join('') + '</div></div>'; }).join('') + '</div>';
+        + ['pratico', 'conforto', 'luxo'].map(function(k){ return pil('est.' + i, k, EST[k][0], estrelas(EST[k][1]), q.est[i]); }).join('') + '</div>'
+        + '<span class="pf-tipo-t">Onde ficar (opcional)</span><div class="pf-tipos" role="group" aria-label="Onde ficar em ' + e(x.cidade) + '">' + ['aero', 'centro', 'praia', 'lodge', 'tanto'].map(function(k){ return '<button type="button" data-pf-op="tipo.' + i + '|' + k + '" aria-pressed="' + (q.tipo[i] === k) + '">' + (SP[k] || SP.tanto) + TIPO[k] + '</button>'; }).join('') + '</div></div>'; }).join('') + '</div>';
     if (passo === 'cafe') return '<div class="pf-pils">' + pil('cafe', 'sim', 'Quero incluído', '', q.cafe) + pil('cafe', 'tanto', 'Tanto faz', '', q.cafe) + '</div>';
     if (passo === 'canc') return '<div class="pf-pils">' + pil('canc', 'flex', 'Prefiro poder cancelar', 'um pouco mais caro', q.canc) + pil('canc', 'barato', 'Prefiro o menor preço', 'sem reembolso', q.canc) + '</div>';
     return '<textarea class="pf-tx" data-pf-obs maxlength="600" placeholder="Ex.: cama maior, andar baixo, acessibilidade, berço">' + e(q.obs) + '</textarea><span class="pf-cont" data-pf-cont>' + q.obs.length + '/600</span>';
@@ -92615,6 +92704,7 @@ ${GPV_LUZ_JS}
       if (!q.porCidade) return pfFaltaQs(b, s, q.q);
       for (var c = 0; c < q.qc.length; c++){ var fc = pfFaltaQs(b, s, q.qc[c]); if (fc) return 'Em ' + P.paradas[c].cidade + ': ' + fc.charAt(0).toLowerCase() + fc.slice(1); } return ''; }
     if (passo === 'porta') return q.com ? '' : 'Toque em uma das opções.';
+    if (passo === 'casa') return q.casa ? '' : 'Toque em uma das opções.';
     if (passo === 'estilo'){ for (var j = 0; j < q.est.length; j++) if (!q.est[j]) return 'Falta escolher o estilo em ' + P.paradas[j].cidade + '.'; return ''; }
     if (passo === 'cafe') return q.cafe ? '' : 'Toque em uma das opções.';
     if (passo === 'canc') return q.canc ? '' : 'Toque em uma das opções.';
@@ -92623,7 +92713,11 @@ ${GPV_LUZ_JS}
     return '';
   }
   function pfFaltaQs(b, s, qs){ var sem = pfSem(b, s, qs); if (sem.length) return 'Falta colocar ' + lista(sem) + ' num quarto.';
-    for (var i = 0; i < qs.length; i++) if (!qs[i].p.length) return 'O Quarto ' + (i + 1) + ' ficou vazio: tire esse quarto (×) ou arraste alguém para ele.'; return ''; }
+    for (var i = 0; i < qs.length; i++){ var x = qs[i];
+      if (!x.p.length) return 'O Quarto ' + (i + 1) + ' ficou vazio: tire esse quarto (×) ou arraste alguém para ele.';
+      if (x.cama === 'comp' && pfCap(x) < x.p.length) return 'No Quarto ' + (i + 1) + ' faltam camas: ' + x.p.length + ' pessoas e camas para ' + pfCap(x) + '.';
+      if (x.reg !== 'junto' && (!x.sepB.length || x.sepB.length >= x.p.length)) return 'No Quarto ' + (i + 1) + ', mostre como fica se separar: passe pelo menos um nome para o Quarto B.'; }
+    return ''; }
   function pfCidadeFalta(b, s){ if (!s.q.porCidade) return -1; for (var c = 0; c < s.q.qc.length; c++) if (pfFaltaQs(b, s, s.q.qc[c])) return c; return -1; }
   function pfForm(b, s, dir){
     var ps = pfPassos(b, s); if (s.passo >= ps.length) s.passo = ps.length - 1;
@@ -92637,10 +92731,11 @@ ${GPV_LUZ_JS}
   function pfResumoHTML(b, s){
     var q = s.q, P = b.pref || {}, meias = [];
     function rc(ic, rot, val){ return '<div class="pf-rc"><span>' + SP[ic] + rot + '</span><b>' + val + '</b></div>'; }
-    function linhasQ(L0){ return L0.map(function(x, i){ return '<div class="pf-rq"><em>Quarto ' + (i + 1) + '</em>' + x.p.map(function(n){ return '<span class="pf-mini"><i aria-hidden="true">' + e(n.charAt(0).toUpperCase()) + '</i>' + e(n) + '</span>'; }).join('') + '<small>' + SP[x.cama] + CAMA[x.cama] + '</small></div>'; }).join(''); }
+    function linhasQ(L0){ return L0.map(function(x, i){ return '<div class="pf-rq"><em>Quarto ' + (i + 1) + '</em>' + x.p.map(function(n){ return '<span class="pf-mini"><i aria-hidden="true">' + e(n.charAt(0).toUpperCase()) + '</i>' + e(n) + '</span>'; }).join('') + '<small>' + (SP[x.cama] || SP.casal) + e(pfCamaTx(x)) + '</small>' + (x.reg !== 'junto' ? '<small>' + SP.preco + e(REG[x.reg][0]) + ' · se separar: ' + e(x.p.filter(function(m){ return x.sepB.indexOf(m) < 0; }).join(', ')) + ' (' + e(CAMA[x.sepCa]) + ') | ' + e(x.sepB.join(', ')) + ' (' + e(CAMA[x.sepCb]) + ')</small>' : '') + '</div>'; }).join(''); }
     var h = q.porCidade ? '<div class="pf-rc larga"><span>' + SP.cama + 'Quartos em cada cidade</span>' + (P.paradas || []).map(function(x, k){ return '<div class="pf-rcid">' + e(x.cidade) + (x.datas ? ' · ' + e(x.datas) : '') + '</div>' + linhasQ(q.qc[k]); }).join('') + '</div>'
       : '<div class="pf-rc larga"><span>' + SP.cama + 'Quartos</span>' + linhasQ(q.q) + '</div>';
-    if ((P.paradas || []).length) h += '<div class="pf-rc larga"><span>' + SP.hotel + 'Estilo de hotel</span>' + P.paradas.map(function(x, i){ var k = EST[q.est[i]] || ['—', 0]; return '<div class="pf-rq"><em>' + e(x.cidade) + (x.datas ? ' · ' + e(x.datas) : '') + '</em><small>' + k[0] + ' ' + estrelas(k[1]) + '</small></div>'; }).join('') + '</div>';
+    if ((P.paradas || []).length) h += '<div class="pf-rc larga"><span>' + SP.hotel + 'Estilo de hotel</span>' + P.paradas.map(function(x, i){ var k = EST[q.est[i]] || ['—', 0]; return '<div class="pf-rq"><em>' + e(x.cidade) + (x.datas ? ' · ' + e(x.datas) : '') + '</em><small>' + k[0] + ' ' + estrelas(k[1]) + '</small>' + (q.tipo[i] && q.tipo[i] !== 'tanto' ? '<small>' + SP[q.tipo[i]] + TIPO[q.tipo[i]] + '</small>' : '') + '</div>'; }).join('') + '</div>';
+    if (q.casa) meias.push(rc('casa', 'Casa para o grupo', CASA[q.casa][0]));
     if ((q.porCidade ? q.qc : [q.q]).some(function(L0){ return L0.length > 1; })) meias.push(rc('porta', 'Porta interna', q.com === 'sim' ? 'Sim, se possível' : 'Tanto faz'));
     meias.push(rc('cafe', 'Café da manhã', q.cafe === 'sim' ? 'Quero incluído' : 'Tanto faz'));
     meias.push(rc('cancela', 'Cancelamento', q.canc === 'flex' ? 'Prefiro poder cancelar' : 'Prefiro o menor preço'));
@@ -92667,18 +92762,26 @@ ${GPV_LUZ_JS}
     if (pop){ var el = null; [].forEach.call(box.querySelectorAll('[data-pf-op],[data-pf-cama],[data-pf-ficha]'), function(x){ if (x.getAttribute('data-pf-op') === pop || x.getAttribute('data-pf-cama') === pop || x.getAttribute('data-pf-ficha') === pop) el = x; }); if (el) el.classList.add('pop'); }
   }
   function pfTopo(box){ if (!box) return; var r = box.getBoundingClientRect(); if (r.top < 8) window.scrollBy({top:r.top - 14, behavior:'smooth'}); }
-  function pfMover(b, s, nome, qi){ var qs = pfQs(s); qs.forEach(function(x){ x.p = x.p.filter(function(n){ return n !== nome; }); }); if (qi >= 0 && qs[qi]) qs[qi].p.push(nome); s.sel = ''; s.falta = ''; pfPintar(b.id, 0, nome); }
+  function pfMover(b, s, nome, qi){ var qs = pfQs(s); qs.forEach(function(x){ x.p = x.p.filter(function(n){ return n !== nome; }); x.sepB = (x.sepB || []).filter(function(n){ return n !== nome; }); if (x.p.length < 3) x.reg = 'junto'; }); if (qi >= 0 && qs[qi]) qs[qi].p.push(nome); s.sel = ''; s.falta = ''; pfPintar(b.id, 0, nome); }
   document.addEventListener('click', function(ev){
     var box = ev.target.closest('[data-pf]'); if (!box) return;
     var b = blocoDe(box.getAttribute('data-pf')); if (!b) return; var s = pfEstado(b), t, bid = b.id;
     if ((t = ev.target.closest('[data-pf-ficha]'))){ if (Date.now() - PF_SUP < 400) return; var n = t.getAttribute('data-pf-ficha'); s.sel = s.sel === n ? '' : n; s.falta = ''; return pfPintar(bid); }
     if (ev.target.closest('[data-pf-copiar]')){ s.q.qc[s.ci] = cl(s.q.qc[s.ci - 1]); s.sel = ''; s.falta = ''; return pfPintar(bid); }
     if ((t = ev.target.closest('[data-pf-ci]'))){ s.ci = +t.getAttribute('data-pf-ci'); s.sel = ''; s.falta = ''; return pfPintar(bid); }
+    if ((t = ev.target.closest('[data-pf-camamodo]'))){ var cm = t.getAttribute('data-pf-camamodo').split('.'), xq = pfQs(s)[+cm[0]]; if (cm[1] === 'tanto'){ xq.cama = 'tanto'; } else { xq.cc = xq.cc || (xq.cama === 'casal' ? {c:1, s:0, x:0} : xq.cama === 'solteiro' ? {c:0, s:2, x:0} : pfPadrao(xq.p.length)); xq.cama = 'comp'; } s.falta = ''; return pfPintar(bid, 0, t.getAttribute('data-pf-camamodo')); }
+    if ((t = ev.target.closest('[data-pf-cc]'))){ var cv = t.getAttribute('data-pf-cc').split('.'), xc = pfQs(s)[+cv[0]]; xc.cc = xc.cc || {c:0, s:0, x:0}; xc.cama = 'comp'; xc.cc[cv[1]] = Math.max(0, Math.min(4, xc.cc[cv[1]] + (+cv[2]))); s.falta = ''; return pfPintar(bid); }
+    if ((t = ev.target.closest('[data-pf-king]'))){ var xk = pfQs(s)[+t.getAttribute('data-pf-king')]; xk.king = !xk.king; return pfPintar(bid, 0); }
+    if ((t = ev.target.closest('[data-pf-reg]'))){ var rg = t.getAttribute('data-pf-reg').split('.'), xr = pfQs(s)[+rg[0]]; xr.reg = rg[1];
+      if (rg[1] !== 'junto' && !xr.sepB.length && xr.p.length >= 3) xr.sepB = xr.p.slice(2); s.falta = ''; return pfPintar(bid, 0, t.getAttribute('data-pf-reg')); }
+    if ((t = ev.target.closest('[data-pf-lado]'))){ var ld = t.getAttribute('data-pf-lado'), li = +ld.split('.')[0], nm = ld.slice(ld.indexOf('.') + 1), xl = pfQs(s)[li];
+      xl.sepB = xl.sepB.indexOf(nm) >= 0 ? xl.sepB.filter(function(m){ return m !== nm; }) : xl.sepB.concat([nm]); s.falta = ''; return pfPintar(bid); }
+    if ((t = ev.target.closest('[data-pf-sepcama]'))){ var sc = t.getAttribute('data-pf-sepcama').split('.'), xs = pfQs(s)[+sc[0]]; xs[sc[1] === 'a' ? 'sepCa' : 'sepCb'] = sc[2]; return pfPintar(bid); }
     if ((t = ev.target.closest('[data-pf-cama]'))){ var c = t.getAttribute('data-pf-cama').split('.'); pfQs(s)[+c[0]].cama = c[1]; return pfPintar(bid, 0, t.getAttribute('data-pf-cama')); }
     if ((t = ev.target.closest('[data-pf-tirar]'))){ pfQs(s).splice(+t.getAttribute('data-pf-tirar'), 1); s.sel = ''; s.falta = ''; return pfPintar(bid); }
-    if (ev.target.closest('[data-pf-mais]')){ pfQs(s).push({p:[], cama:'tanto'}); s.falta = ''; return pfPintar(bid); }
+    if (ev.target.closest('[data-pf-mais]')){ pfQs(s).push({p:[], cama:'tanto', cc:null, king:false, reg:'junto', sepB:[], sepCa:'tanto', sepCb:'tanto'}); s.falta = ''; return pfPintar(bid); }
     if ((t = ev.target.closest('[data-pf-op]'))){ var k = t.getAttribute('data-pf-op').split('|'); if (k[0] === 'modoq'){ s.q.porCidade = k[1] === 'cidade'; if (s.q.porCidade && !(s.q.qc && s.q.qc.length)) s.q.qc = ((b.pref || {}).paradas || []).map(function(){ return cl(s.q.q); }); s.ci = 0; s.sel = ''; }
-      else if (k[0].indexOf('est.') === 0) s.q.est[+k[0].slice(4)] = k[1]; else s.q[k[0]] = k[1]; s.falta = ''; return pfPintar(bid, 0, t.getAttribute('data-pf-op')); }
+      else if (k[0].indexOf('est.') === 0) s.q.est[+k[0].slice(4)] = k[1]; else if (k[0].indexOf('tipo.') === 0){ var ti = +k[0].slice(5); s.q.tipo[ti] = s.q.tipo[ti] === k[1] ? '' : k[1]; } else s.q[k[0]] = k[1]; s.falta = ''; return pfPintar(bid, 0, t.getAttribute('data-pf-op')); }
     if ((t = ev.target.closest('[data-pf-quarto]')) && s.sel) return pfMover(b, s, s.sel, +t.getAttribute('data-pf-quarto'));
     var ps = pfPassos(b, s);
     if (ev.target.closest('[data-pf-prox]')){ var f = pfFalta(b, s, ps[s.passo]); if (f){ s.falta = f; if (ps[s.passo] === 'quartos' && pfCidadeFalta(b, s) >= 0) s.ci = pfCidadeFalta(b, s); return pfPintar(bid); } s.falta = ''; s.sel = ''; s.passo++; pfPintar(bid, 1); return pfTopo(box); }
