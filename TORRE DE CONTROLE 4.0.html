@@ -91242,6 +91242,12 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
 .ppv-vai{ padding:10px 14px; border-radius:12px; border:1px solid color-mix(in oklab, #F2A541 45%, var(--fio)); background:color-mix(in oklab, #F2A541 7%, var(--sup-0)); font-size:calc(13px * var(--esc, 1)); color:var(--giz); }
 .ppv-vai.desfazer{ border-color:color-mix(in oklab, #F0715E 50%, var(--fio)); background:color-mix(in oklab, #F0715E 7%, var(--sup-0)); } .ppv-vai-sim{ margin-top:10px; }
 .ppv-vai b{ display:block; margin-bottom:4px; font-size:calc(12px * var(--esc, 1)); letter-spacing:.04em; color:#E2A23C; } .ppv-vai ul{ margin:0; padding-left:18px; display:grid; gap:3px; }
+.ppv-subs{ display:inline-flex; gap:4px; padding:4px; border-radius:12px; background:var(--sup-1); border:1px solid var(--fio); margin:0 0 14px; max-width:100%; overflow-x:auto; scrollbar-width:none; }
+.ppv-subs button{ display:inline-flex; align-items:center; gap:7px; min-height:34px; padding:0 14px; border:0; border-radius:9px; background:transparent; color:var(--grafite); font:600 calc(13px * var(--esc, 1))/1 inherit; cursor:pointer; white-space:nowrap; }
+.ppv-subs button:hover{ color:var(--giz); }
+.ppv-subs button[aria-selected=true]{ background:var(--sup-0); color:var(--giz); box-shadow:0 1px 0 var(--fio), 0 6px 16px -10px rgba(0,0,0,.45); }
+.ppv-subs button em{ font-style:normal; min-width:20px; height:20px; padding:0 6px; border-radius:99px; display:inline-grid; place-items:center; font-size:calc(11px * var(--esc, 1)); background:var(--sup-2); color:var(--giz); }
+.ppv-subs .ppv-pt{ position:static; } .ppv-pt.verde{ background:#3FB984; box-shadow:0 0 0 3px color-mix(in oklab, #3FB984 25%, transparent); }
 .ppv-diasbar{ display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:8px; }
 .ppv-diab{ position:relative; display:grid; justify-items:center; gap:3px; padding:9px 6px 8px; border-radius:14px; border:1px solid var(--fio); background:var(--sup-0); color:var(--grafite); cursor:pointer; transition:border-color .18s, background .18s, color .18s, box-shadow .18s; }
 .ppv-diab small{ font:700 calc(10px * var(--esc, 1))/1 var(--f-m, inherit); letter-spacing:.12em; }
@@ -91773,6 +91779,14 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
 
   /* 07/12/2026, 16h22: na aba Dias, um botão por dia (data); aparece só o dia escolhido */
   const DIA = {};
+  /* 07/12/2026, 21h40: Hospedagem dividida em 3 sub-abas (Hotéis · Respostas do cliente · Formulário) */
+  const SUB = {};
+  function irSub(box, cid, k){
+    if (!box) return; SUB[cid] = k;
+    box.querySelectorAll('[data-sub]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.sub === k)));
+    box.querySelectorAll('.ppv-sp').forEach(x => { x.hidden = x.dataset.sp !== k; });
+  }
+  window.ppvSub = k => { const b = document.getElementById('ppvBox'); if (b && b.dataset.cid){ irAba(b, b.dataset.cid, 'hosp'); irSub(b, b.dataset.cid, k); } };
   const COR_ST = {decidir:'#E2BE6A', aprovado:'#4ED19A', emitido:'#7FB8FF', atualizado:'#6FB1F0', preco:'#F0715E', ajustar:'#F0715E', rascunho:'#8A8F9C'};
   function diasBarraHTML(p, rot, sel, grupo){
     const SEM = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
@@ -91790,11 +91804,12 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     box.querySelectorAll(`[data-dia][data-grupo="${g}"]`).forEach(x => x.setAttribute('aria-selected', String(x.dataset.dia === id)));
     box.querySelectorAll(`[data-pn="${g}"] .ppv-um[data-bi]`).forEach(d => { const b = p.blocos[d.dataset.bi], on = !!b && b.id === id; d.hidden = !on; if (on) d.open = true; });
   }
-  window.ppvDia = id => { const b = document.getElementById('ppvBox'); if (b && b.dataset.cid){ const bl = prop(cli(b.dataset.cid)).blocos.find(x => x.id === id); if (!bl) return; irAba(b, b.dataset.cid, tipoDe(bl) === 'preferencias' ? 'hosp' : grupoDe(bl)); irDia(b, b.dataset.cid, id); } };
+  window.ppvDia = id => { const b = document.getElementById('ppvBox'); if (b && b.dataset.cid){ const bl = prop(cli(b.dataset.cid)).blocos.find(x => x.id === id); if (!bl) return; irAba(b, b.dataset.cid, tipoDe(bl) === 'preferencias' ? 'hosp' : grupoDe(bl)); if (tipoDe(bl) === 'preferencias') irSub(b, b.dataset.cid, 'form'); else if (tipoDe(bl) === 'hotel') irSub(b, b.dataset.cid, 'hot'); irDia(b, b.dataset.cid, id); } };
   /* 07/12/2026, 14h52: a aba Proposta dividida em abas internas (nada de página comprida) */
   const ABA = {};
   function irAba(box, cid, k){
-    if (!box) return; k = {pref:'hosp', dias:'aereo'}[k] || k; ABA[cid] = k;
+    if (!box) return; if (k === 'pref') SUB[cid] = 'cli'; k = {pref:'hosp', dias:'aereo'}[k] || k; ABA[cid] = k;
+    if (k === 'hosp' && SUB[cid]) box.querySelectorAll('[data-sub]').length && irSub(box, cid, SUB[cid]);
     box.querySelectorAll('[data-aba]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === k)));
     box.querySelectorAll('.ppv-pn').forEach(x => { x.hidden = x.dataset.pn !== k; });
     const cab = box.querySelector('.ppv-abas'); if (cab && cab.getBoundingClientRect().top < 0) cab.scrollIntoView({block:'start'});
@@ -91874,7 +91889,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     const [st, stTx] = situacao(p, b);
     const qTx = (b.quartos || []).map(q => q.p.join(', ') + ' | ' + q.cama).join('\n'), pTx = (b.paradas || []).map(x => x.cidade + (x.datas ? ' | ' + x.datas : '')).join('\n');
     return `<details class="ppv-bloco" data-bi="${i}"${b._aberto ? ' open' : ''}><summary><b>${esc(b.titulo || 'Antes dos hotéis')} · formulário de hospedagem</b><span class="ppv-sel ${st}">${esc(stTx)}</span></summary><div>
-      <small class="ppv-hist">As respostas do cliente aparecem na aba Hospedagem.</small>
+      <small class="ppv-hist">As respostas do cliente aparecem em Hospedagem › Respostas do cliente.</small>
       <small class="ppv-hist">Viajantes do formulário: ${esc(String(p.viajantes || '') || 'preencha em Geral › Viajantes')}. O cliente monta os quartos em cada cidade.</small>
       ${campo('Paradas da viagem (uma por linha: Cidade | datas)', `<textarea data-pk="b.${i}.paradasTx" rows="${Math.max(3, (b.paradas || []).length + 1)}" placeholder="Cidade do Cabo | 24–27/01">${esc(pTx)}</textarea>`)}
       ${campo('Lembrete já escrito na pergunta 6 (o cliente pode mudar)', inp(`b.${i}.lembrete`, b.lembrete, 'Ex.: Marcel tem 2,10 m: cama king ou mais comprida?'))}
@@ -91972,12 +91987,18 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
         ${voos.length ? diasBarraHTML(p, voos, selV, 'aereo') + voos.map(b => umDia(b, selV)).join('') : `<p class="ppv-hist">Nenhum dia de voo ainda. Cole a proposta pronta ou crie o primeiro dia.</p>`}
         <div class="ppv-linha"><button type="button" class="bt fantasma" data-novo-b><svg><use href="#i-mais"/></svg>Novo dia de voo</button></div>
       </div>`)}
-      ${pn('hosp', `<div class="ppv">
-        ${pref ? prefPainelHTML(p) : `<div class="ppv-topo"><b style="color:var(--giz)">Preferências de hospedagem</b><p class="ppv-hist">Antes de cotar hotéis, peça ao cliente como ele quer se hospedar em cada cidade.</p><div class="ppv-linha"><button type="button" class="bt fantasma" data-novo-pref><svg><use href="#i-mais"/></svg>Incluir o formulário "Antes dos hotéis"</button></div></div>`}
-        <b style="color:var(--giz);margin-top:4px">Hotéis</b>
-        ${hots.length ? diasBarraHTML(p, hots, selH, 'hosp') + hots.map(b => umDia(b, selH)).join('') : `<p class="ppv-hist">Nenhum hotel ainda. Quando a cotação estiver pronta, use "Colar proposta pronta".</p>`}
-        ${pref ? blocoHTML(p, pref, p.blocos.indexOf(pref)) : ''}
-      </div>`)}
+      ${pn('hosp', (() => {
+        const subOk = k => k === 'hot' || k === 'cli' || (k === 'form' && pref);
+        const sub = subOk(SUB[cid]) ? SUB[cid] : (hots.length ? 'hot' : 'cli');   /* só lembra a sub-aba que você escolheu */
+        const ponto = pref ? `<i class="ppv-pt ${prs.length ? 'verde' : 'amarelo'}" title="${prs.length ? 'Respondido' : 'Aguardando as respostas'}"></i>` : '';
+        const SUBS = [['hot', 'Hotéis', hots.length ? `<em>${hots.length}</em>` : ''], ['cli', 'Respostas do cliente', ponto]].concat(pref ? [['form', 'Formulário', '']] : []);
+        const sp = (k, html) => `<div class="ppv-sp" data-sp="${k}"${k === sub ? '' : ' hidden'}>${html}</div>`;
+        return `<div class="ppv">
+        <div class="ppv-subs" role="tablist" aria-label="Hospedagem">${SUBS.map(([k, t, x]) => `<button type="button" role="tab" data-sub="${k}" aria-selected="${k === sub}">${t}${x}</button>`).join('')}</div>
+        ${sp('hot', hots.length ? diasBarraHTML(p, hots, selH, 'hosp') + hots.map(b => umDia(b, selH)).join('') : `<p class="ppv-hist">Nenhum hotel ainda. Quando a cotação estiver pronta, use "Colar proposta pronta".</p>`)}
+        ${sp('cli', pref ? prefPainelHTML(p) : `<div class="ppv-topo"><b style="color:var(--giz)">Preferências de hospedagem</b><p class="ppv-hist">Antes de cotar hotéis, peça ao cliente como ele quer se hospedar em cada cidade.</p><div class="ppv-linha"><button type="button" class="bt fantasma" data-novo-pref><svg><use href="#i-mais"/></svg>Incluir o formulário "Antes dos hotéis"</button></div></div>`)}
+        ${pref ? sp('form', `<p class="ppv-hist" style="margin:0 0 8px">O que o cliente vê no formulário "Antes dos hotéis": cidades, datas e o lembrete do pedido especial.</p>` + blocoHTML(p, pref, p.blocos.indexOf(pref)).replace('<details class="ppv-bloco"', '<details class="ppv-bloco" open')) : ''}
+      </div>`; })())}
       ${pn('pub', `<div class="ppv-topo">
         ${campo('O que mudou nesta versão (o cliente vê; em branco, a Torre escreve sozinha)', `<textarea data-pk="mudouTx" placeholder="Ex.: o voo de Maurício passou para as 13h10">${esc(p.mudouTx || '')}</textarea>`)}
         <div class="ppv-linha">${estadoHTML(c, p)}</div>
@@ -91996,6 +92017,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     box.querySelectorAll('[data-aba]').forEach(bt => bt.onclick = () => irAba(box, cid, bt.dataset.aba));
     box.querySelectorAll('[data-dia]').forEach(bt => bt.onclick = () => irDia(box, cid, bt.dataset.dia));
     if (p.novas && ppvNaTela(box)){ VISTAS[cid] = listaNovas(p, cid); mudar(cid, q => { q.novas = 0; }, true); }
+    box.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => irSub(box, cid, b.dataset.sub));
     box.querySelectorAll('[data-ver-dia]').forEach(b => b.onclick = () => { const bb = prop(cli(cid)).blocos[b.dataset.verDia]; irAba(box, cid, bb && tipoDe(bb) === 'voo' ? 'aereo' : 'hosp'); if (bb) irDia(box, cid, bb.id); const d = box.querySelector(`.ppv-bloco[data-bi="${b.dataset.verDia}"]`); if (!d) return; d.open = true; d.scrollIntoView({behavior:'smooth', block:'start'}); d.classList.add('ppv-pisca'); setTimeout(() => d.classList.remove('ppv-pisca'), 1600); });
     /* campos */
     box.querySelectorAll('[data-pk]').forEach(el => el.addEventListener('change', () => {
@@ -92022,7 +92044,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       for (let k = 0; k < vs.length; k += 2) qs.push({p:vs.slice(k, k + 2), cama:'tanto'});
       q.blocos.unshift({id:ID(6), tipo:'preferencias', data:'', titulo:'Antes dos hotéis', quartos:qs, paradas:[], lembrete:'', linhas:'', consultado:'', pub:true, opcoes:[], _aberto:true}); }));
     on('[data-pf-conferi]', bt => mudar(cid, q => { const b = q.blocos[bt.dataset.pfConferi]; if (b) b.cotadoEm = Date.now(); }));
-    on('[data-ver-pref]', () => { irAba(box, cid, 'hosp'); const d = box.querySelector('#ppvPref'); if (d){ d.scrollIntoView({behavior:'smooth', block:'start'}); d.classList.add('ppv-pisca'); setTimeout(() => d.classList.remove('ppv-pisca'), 1600); } });
+    on('[data-ver-pref]', () => { irAba(box, cid, 'hosp'); irSub(box, cid, 'cli'); const d = box.querySelector('#ppvPref'); if (d){ d.scrollIntoView({behavior:'smooth', block:'start'}); d.classList.add('ppv-pisca'); setTimeout(() => d.classList.remove('ppv-pisca'), 1600); } });
     on('[data-hrec]', bt => { const [i, j] = bt.dataset.hrec.split('.').map(Number); mudar(cid, q => { const b = q.blocos[i]; if (!b || !b.hoteis) return; b._aberto = true; b.hoteis.forEach((h, k) => { h.recomendado = k === j; }); b.opcoes = opsDeHoteis(b.hoteis); }); });
     on('[data-tirar-b]', b => confirmar('Excluir este bloco?', 'Ele sai da proposta na próxima versão. As respostas que já chegaram ficam no histórico.', () => mudar(cid, q => { q.blocos.splice(Number(b.dataset.tirarB), 1); })));
     on('[data-nova-op]', b => mudar(cid, q => { const bl = q.blocos[b.dataset.novaOp]; bl._aberto = true; const pax = (bl.opcoes[0] && bl.opcoes[0].pax) || (linhas(String(q.viajantes || '').replace(/,/g, '\n')).length || ''); bl.opcoes.push({id:ID(5), titulo:'', linhas:'', porPessoa:0, pax, rec:!bl.opcoes.length}); }));
