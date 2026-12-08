@@ -91342,11 +91342,12 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     let pass = 0, hosp = 0, siteSoma = 0, siteTodos = true;
     bs.forEach(b => { const o = opValida(p, b); if (!o) return; if (tipoDe(b) === 'hotel'){ hosp += opGrupo(o); return; } pass += opGrupo(o); if (nnum(o.site) > 0) siteSoma += nnum(o.site); else siteTodos = false; });
     const site = nnum(p.siteTotal) > 0 ? nnum(p.siteTotal) : (siteTodos ? siteSoma : 0);
-    const serv = nnum(p.servico), cred = nnum(p.credito), paga = pass + hosp + serv - cred;
+    /* 08/12/2026, 11h55: serviço dos hotéis em campo próprio: entra no total, fica fora da regra 18 (que é das passagens) */
+    const serv = nnum(p.servico), servH = hosp > 0 ? nnum(p.servicoHotel) : 0, cred = nnum(p.credito), paga = pass + hosp + serv + servH - cred;
     /* 08/12/2026, 11h04 (regra 18 · seção 5 da especificação): o "Total nos sites" é das PASSAGENS. A comparação é
        passagens + serviço − crédito contra os sites; a hospedagem fica fora (é mostrada à parte e entra só no total a pagar). */
     const aereo = centavos(pass + serv - cred);
-    return {pass, hosp, serv, cred, paga, aereo, site, eco:site ? centavos(site - aereo) : 0, pct:site ? (site - aereo) / site * 100 : 0};
+    return {pass, hosp, serv, servH, cred, paga, aereo, site, eco:site ? centavos(site - aereo) : 0, pct:site ? (site - aereo) / site * 100 : 0};
   }
   /* assinatura do conteúdo de um bloco (para saber o que mudou de uma versão para outra) */
   const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])].concat(b.voos || b.avisos || b.conexao ? [b.voos || '', b.avisos || '', b.conexao || ''] : []).concat(b.tipo === 'hotel' ? ['hotel', b.checkin || '', b.checkout || '', JSON.stringify(b.hoteis || [])] : []).concat(b.tipo === 'preferencias' ? ['pref', JSON.stringify(b.quartos || []), JSON.stringify(b.paradas || []), b.lembrete || ''] : []));
@@ -91418,8 +91419,16 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     p.versoes.forEach(v => { const b = (v.blocos || []).find(x => x.id === bid); const a = b ? assin(b) : null; if (a !== ant){ if (a) ult = v.n; ant = a; } });
     return ult;
   }
+  /* 08/12/2026, 11h48: "Aprovo tudo" vale só para os blocos de voo que estavam NAQUELA versão. Nunca escolhe hotel
+     (hotel pede a escolha de um hotel) nem responde o formulário. Caso real: um "tudo" marcado como versão 8 deixava os
+     hotéis novos da versão 8 com o selo "Hotel escolhido" sem ninguém ter escolhido. */
+  function tudoVale(p, r, bid){
+    const b = (p.blocos || []).find(x => x.id === bid); if (b && (tipoDe(b) === 'hotel' || tipoDe(b) === 'preferencias')) return false;
+    const V = (p.versoes || []).find(v => v.n === r.ver); if (!V || !(V.blocos || []).some(x => x.id === bid)) return false;
+    return !(r.em && V.em && r.em < V.em - 60000);
+  }
   function ultimaResp(p, bid){
-    const L = p.respostas.filter(r => r.b === bid || r.r === 'tudo');
+    const L = p.respostas.filter(r => r.b === bid || (r.r === 'tudo' && tudoVale(p, r, bid)));
     return L.length ? L[L.length - 1] : null;
   }
   /* situação de cada bloco (regra da seção 6 da especificação) */
@@ -91636,7 +91645,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     mudar(cid, q => {
       if (j.titulo != null) q.titulo = String(j.titulo);
       if (j.viajantes != null) q.viajantes = Array.isArray(j.viajantes) ? j.viajantes.join(', ') : String(j.viajantes);
-      ['servico', 'credito', 'siteTotal'].forEach(k => { if (k in j) q[k] = j[k] == null || j[k] === '' ? 0 : nnum(j[k]); });
+      ['servico', 'servicoHotel', 'credito', 'siteTotal'].forEach(k => { if (k in j) q[k] = j[k] == null || j[k] === '' ? 0 : nnum(j[k]); });
       if (j.pagamento != null) q.pagamento = L(j.pagamento);
       if (j.economia != null) q.economia = Array.isArray(j.economia) ? j.economia.map(x => typeof x === 'string' ? x : (x.t || x.texto || '') + ' | ' + (x.v != null ? x.v : x.valor || '')).join('\n') : String(j.economia);
       if (j.mudou != null){ const mt = L(j.mudou).trim(), uv = q.versoes[q.versoes.length - 1]; q.mudouTx = uv && String(uv.mudou || '').trim() === mt ? '' : mt; }   /* o mesmo texto já publicado não conta como novidade */
@@ -91690,7 +91699,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
   }
 
   /* ── 07/12/2026: qual versão está no ar e se há mudança ainda não publicada ── */
-  const cabDe = p => JSON.stringify([String(p.titulo || ''), String(p.viajantes || ''), nnum(p.servico), nnum(p.credito), nnum(p.siteTotal)]);
+  const cabDe = p => JSON.stringify([String(p.titulo || ''), String(p.viajantes || ''), nnum(p.servico), nnum(p.credito), nnum(p.siteTotal)].concat(nnum(p.servicoHotel) ? [nnum(p.servicoHotel)] : []));
   function pendente(p){
     const V = p.versoes[p.versoes.length - 1], pubs = publicaveis(p);
     if (!V) return pubs.length > 0;
@@ -91733,7 +91742,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
   function descartar(cid){
     mudar(cid, q => {
       const V = q.versoes[q.versoes.length - 1]; if (!V) return;
-      if (V.cab != null){ try { const a = JSON.parse(V.cab); q.titulo = a[0]; q.viajantes = a[1]; q.servico = a[2]; q.credito = a[3]; q.siteTotal = a[4]; } catch(_){} }
+      if (V.cab != null){ try { const a = JSON.parse(V.cab); q.titulo = a[0]; q.viajantes = a[1]; q.servico = a[2]; q.credito = a[3]; q.siteTotal = a[4]; q.servicoHotel = a[5] || 0; } catch(_){} }
       q.pagamento = String(V.pag || ''); q.economia = String(V.eco || ''); q.mudouTx = '';
       (V.blocos || []).forEach(vb => { const k = q.blocos.findIndex(b => b.id === vb.id), cp = Object.assign(JSON.parse(JSON.stringify(vb)), {pub:true, _aberto:false}); if (k >= 0) q.blocos[k] = cp; else q.blocos.push(cp); });
       publicaveis(q).filter(b => !(V.blocos || []).some(x => x.id === b.id)).forEach(b => { b.pub = false; });
@@ -91964,7 +91973,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
   }
   function blocoHTML(p, b, i){
     if (tipoDe(b) === 'preferencias') return prefEditorHTML(p, b, i);
-    const [st, stTx] = situacao(p, b), rs = p.respostas.filter(r => r.b === b.id || r.r === 'tudo');
+    const [st, stTx] = situacao(p, b), rs = p.respostas.filter(r => r.b === b.id || (r.r === 'tudo' && tudoVale(p, r, b.id)));
     return `<details class="ppv-bloco" data-bi="${i}"${b._aberto ? ' open' : ''}><summary><b>${esc((diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'Novo bloco'))}</b><span class="ppv-sel ${st}">${esc(stTx)}</span>${prefMudou(p, b) ? '<span class="ppv-sel pfmud">Preferências mudaram</span>' : ''}</summary><div>
       <div class="ppv-form">
         ${campo('Data', `<input type="date" data-pk="b.${i}.data" value="${esc(b.data || '')}">`)}
@@ -92021,10 +92030,10 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       <div class="ppv-abas" role="tablist" aria-label="Partes da proposta">${ABAS.map(([k, n]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${aba === k}">${n}${selo(k)}</button>`).join('')}</div>
       ${pn('geral', `<div class="ppv-topo">
         <div class="ppv-form">${campo('Nome da viagem', inp('titulo', p.titulo, 'África do Sul e Maurício · jan/fev 2027'))}${campo('Viajantes (primeiro nome, separados por vírgula)', inp('viajantes', p.viajantes, 'Alexandre, Vanessa'))}
-          ${campo('Meu serviço de organização (R$)', inp('servico', p.servico, '900,00', 1))}${campo('Crédito de indicação (R$)', inp('credito', p.credito, '0,00', 1))}${campo('Total nos sites (R$)', inp('siteTotal', p.siteTotal, 'soma das opções, se preenchidas', 1))}</div>
+          ${campo('Meu serviço de organização (R$)', inp('servico', p.servico, '900,00', 1))}${campo('Meu serviço nos hotéis (R$)', inp('servicoHotel', p.servicoHotel, '0,00', 1))}${campo('Crédito de indicação (R$)', inp('credito', p.credito, '0,00', 1))}${campo('Total nos sites (R$)', inp('siteTotal', p.siteTotal, 'soma das opções, se preenchidas', 1))}</div>
         ${campo('Economia da viagem toda (uma linha cada: descrição | valor | como calculei; aparece no topo da página)', `<textarea data-pk="economia" rows="${Math.max(2, linhas(p.economia).length + 1)}" style="min-height:0" placeholder="Executivas LATAM em 2 reservas, em vez das 4 juntas | 7.340,10 | 4 juntas: R$ 79.592,12 · em 2 reservas: R$ 71.052,02 (site LATAM, 06/12)">${esc(p.economia || '')}</textarea>${(() => { const L0 = ecoLinhas(p.economia); return L0.length ? `<small class="ppv-hist">Total na página: <b>${R(L0.reduce((a, x) => a + x.v, 0))}</b> · ${L0.length} ${L0.length === 1 ? 'linha' : 'linhas'}</small>` : ''; })()}`)}
         ${campo('Como o cliente paga (uma linha cada; aparece no resumo da página)', `<textarea data-pk="pagamento" rows="${Math.max(2, linhas(p.pagamento).length + 1)}" style="min-height:0" placeholder="Passagens: no seu cartão, na hora da emissão&#10;Meu serviço: no PIX">${esc(p.pagamento || '')}</textarea>`)}
-        ${res ? `<div class="ppv-res"><div class="ppv-k"><span>Passagens</span><b>${R(res.pass)}</b></div>${res.hosp ? `<div class="ppv-k"><span>Passagens + serviço − crédito</span><b>${R(res.aereo)}</b></div><div class="ppv-k"><span>Hospedagem (fora da regra 18)</span><b>${R(res.hosp)}</b></div>` : ''}<div class="ppv-k"><span>Cliente paga${res.hosp ? ' (total)' : ''}</span><b>${R(res.paga)}</b></div><div class="ppv-k"><span>Passagens nos sites</span><b>${res.site ? R(res.site) : 'falta'}</b></div><div class="ppv-k"><span>Economia</span><b class="${res.eco > 0 ? 'verde' : 'verm'}">${res.site ? R(res.eco) + ' (' + Math.round(res.pct) + '%)' : 'falta o site'}</b></div></div>
+        ${res ? `<div class="ppv-res"><div class="ppv-k"><span>Passagens</span><b>${R(res.pass)}</b></div>${res.hosp ? `<div class="ppv-k"><span>Passagens + serviço − crédito</span><b>${R(res.aereo)}</b></div><div class="ppv-k"><span>Hospedagem (fora da regra 18)</span><b>${R(res.hosp)}</b></div>${res.servH ? `<div class="ppv-k"><span>Serviço nos hotéis</span><b>${R(res.servH)}</b></div>` : ''}` : ''}<div class="ppv-k"><span>Cliente paga${res.hosp ? ' (total)' : ''}</span><b>${R(res.paga)}</b></div><div class="ppv-k"><span>Passagens nos sites</span><b>${res.site ? R(res.site) : 'falta'}</b></div><div class="ppv-k"><span>Economia</span><b class="${res.eco > 0 ? 'verde' : 'verm'}">${res.site ? R(res.eco) + ' (' + Math.round(res.pct) + '%)' : 'falta o site'}</b></div></div>
           ${res.site && res.aereo >= res.site ? `<p class="ppv-aviso">Regra 18: passagens + serviço − crédito não ficam abaixo dos sites. A Torre não publica assim.</p>` : ''}` : ''}
       </div>`)}
       ${pn('aereo', `<div class="ppv">
@@ -92874,7 +92883,7 @@ ${GPV_LUZ_JS}
             + '<ul>' + D.eco.map(function(x){ return '<li><span>' + frases(x.t) + (x.d ? '<small>' + frases(x.d) + '</small>' : '') + '</span>' + (x.v ? '<b>' + R(x.v) + '</b>' : '') + '</li>'; }).join('') + '</ul>'
             + '<p class="pv-eco-pe">Contas feitas com preços reais dos sites, nos mesmos voos e hotéis, no dia da cotação.</p></div>'; })() : '')
       + (r ? '<div class="pv-res">' + (r.site ? (r.hosp ? 'Nas passagens, com o meu serviço, você paga <b>' + R(r.aereo != null ? r.aereo : r.paga) + '</b>, contra <b>' + R(r.site) + '</b> nos sites, e economiza <b>' + R(r.eco) + ' (' + Math.round(r.pct) + '%)</b>. Com a hospedagem, o total é <b>' + R(r.paga) + '</b>.' : 'Você paga <b>' + R(r.paga) + '</b>, contra <b>' + R(r.site) + '</b> nos sites, e economiza <b>' + R(r.eco) + ' (' + Math.round(r.pct) + '%)</b>.') : 'Você paga <b>' + R(r.paga) + '</b>.')
-        + '<div class="pv-lin"><span>Passagens</span><span>' + R(r.pass) + '</span></div>' + (r.hosp ? '<div class="pv-lin"><span>Hospedagem</span><span>' + R(r.hosp) + '</span></div>' : '') + (r.serv ? '<div class="pv-lin"><span>Meu serviço de organização</span><span>' + R(r.serv) + '</span></div>' : '') + (r.cred ? '<div class="pv-lin"><span>Seu crédito de indicação</span><span>− ' + R(r.cred) + '</span></div>' : '')
+        + '<div class="pv-lin"><span>Passagens</span><span>' + R(r.pass) + '</span></div>' + (r.hosp ? '<div class="pv-lin"><span>Hospedagem</span><span>' + R(r.hosp) + '</span></div>' : '') + (r.serv ? '<div class="pv-lin"><span>Meu serviço de organização' + (r.servH ? ' (voos)' : '') + '</span><span>' + R(r.serv) + '</span></div>' : '') + (r.servH ? '<div class="pv-lin"><span>Meu serviço nos hotéis</span><span>' + R(r.servH) + '</span></div>' : '') + (r.cred ? '<div class="pv-lin"><span>Seu crédito de indicação</span><span>− ' + R(r.cred) + '</span></div>' : '')
         + ((D.pag || []).length ? '<ul class="pv-pag">' + D.pag.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul>' : '')
         + '<small>Conta feita com os blocos já com valor e as opções escolhidas (ou as recomendadas).</small></div>' : '')
       + '<p class="pv-dica">' + SH.ok + '<span>Cada toque em <b>Aprovo</b>' + (D.blocos.some(function(b){ return b.tipo === 'hotel'; }) ? ', <b>Escolho este hotel</b>' : '') + ' ou <b>Quero ajustar</b> já chega para mim na hora. Não precisa enviar nada no final.</span></p>'
@@ -92917,7 +92926,7 @@ ${GPV_LUZ_JS}
   });
   document.addEventListener('click', function(ev){
     if (ev.target.id === 'tudo'){ var bt = ev.target; bt.disabled = true; bt.textContent = 'Enviando...';
-      enviar(tok(''), {tipo:'prop', r:'tudo'}).then(function(){ D.blocos.forEach(function(b){ if (b.st !== 'emitido' && b.tipo !== 'preferencias' && !(L[b.id] && L[b.id].r === 'ajustar')) L[b.id] = {r:'aprovo', o:(L[b.id] && L[b.id].o) || (b.resp && b.resp.o) || ((b.opcoes.filter(function(o){ return o.rec; })[0] || b.opcoes[0] || {}).id || ''), t:'', em:Date.now()}; }); gravarL(); pintar(); zap('Jadiel, aprovei a viagem toda (versão ' + D.v + ').'); })
+      enviar(tok(''), {tipo:'prop', r:'tudo'}).then(function(){ D.blocos.forEach(function(b){ if (b.st !== 'emitido' && b.tipo !== 'preferencias' && b.tipo !== 'hotel' && !(L[b.id] && L[b.id].r === 'ajustar')) L[b.id] = {r:'aprovo', o:(L[b.id] && L[b.id].o) || (b.resp && b.resp.o) || ((b.opcoes.filter(function(o){ return o.rec; })[0] || b.opcoes[0] || {}).id || ''), t:'', em:Date.now()}; }); gravarL(); pintar(); zap('Jadiel, aprovei a viagem toda (versão ' + D.v + ').'); })
         .catch(function(){ bt.disabled = false; bt.textContent = 'Aprovo a viagem toda'; alert('Não consegui enviar agora. Confira a internet e tente de novo.'); }); }
     if (ev.target.id === 'obsEnv'){ var t = $('obs').value.trim().slice(0, 1500); if (!t) return; var b = ev.target; b.disabled = true;
       enviar(tok(''), {tipo:'prop', r:'obs', t:t}).then(function(){ $('obsOk').textContent = 'Recebido em ' + hora(Date.now()) + '. Obrigado!'; $('obs').value = ''; var rz = resumoZap(); zap((/:\\s*$/.test(rz) ? 'Jadiel, ' : rz + '\\n') + 'Deixei uma sugestão na proposta: ' + t); })
