@@ -85061,7 +85061,9 @@ label.chk > span{ flex:1; min-width:0; }
    milheiro cobrado + 30% da economia. Mínimo por viagem nas passagens; hotel e carro
    avulsos ficam no R$ 300 por reserva. Proteção: só usar pontos com economia de
    R$ 1.000 ou mais por trecho/reserva. */
-const GE_REGRAS_PADRAO = {pct:30, taxaA:150, taxaB:300, bPorPax:false, minInt:900, minNac:400, protecao:1000, filtro:6000, planMensal:97, planParcelas:12, planDesc:50, credito:300, creditoPct:10, creditoMin:50, creditoMeses:12};
+const GE_REGRAS_PADRAO = {pct:30, taxaA:150, taxaB:300, bPorPax:false, minInt:900, minNac:400, protecao:1000, filtro:6000, planMensal:97, planParcelas:12, planDesc:50, credito:300, creditoPct:10, creditoMin:50, creditoMeses:12, ptIncl:4, ptExtraInt:50, ptExtraNac:0, credLimTaxa:50};
+/* 08/12/2026, 00h27 (Jadiel): o mínimo cobre até 4 pessoas-trecho; a partir da 5ª, + R$ 50 cada (internacional). O crédito de indicação abate no máximo 50% da taxa. Vale para emissões de 08/12/2026 em diante. */
+const GE_REGRA_PT_DESDE = '2026-12-08';
 /* Valor de balcão por programa (preço do milheiro no mercado), editável em Regras. */
 const GE_BALCAO_PADRAO = {azul:{valor:13.5, em:'2026-11-26'}};
 function geBalcaoTudo(){ return Object.assign({}, GE_BALCAO_PADRAO, (DB.cfg && DB.cfg.gestaoBalcao) || {}); }
@@ -85126,7 +85128,7 @@ function geTaxaGeral({pax, trechos, economia, ambito, pct, porPax, semMinimo}){
   const pc = pct != null && pct !== '' ? geN(pct) : geN(rg.pct);
   const porTrecho = centavos(pp * trechos * (rg.bPorPax ? pax : 1));
   const pelaPct = geN(economia) > 0 ? centavos(geN(economia) * pc / 100) : 0;
-  const minimo = semMinimo ? 0 : centavos(ambito === 'nac' ? rg.minNac : rg.minInt);
+  const minimo = semMinimo ? 0 : centavos((ambito === 'nac' ? rg.minNac : rg.minInt) + geN(ambito === 'nac' ? rg.ptExtraNac : rg.ptExtraInt) * Math.max(0, pax * trechos - geN(rg.ptIncl)));
   let taxa = Math.max(porTrecho, pelaPct), por = pelaPct > porTrecho ? 'pct' : 'trecho';
   if (taxa < minimo){ taxa = minimo; por = 'minimo'; }
   return {taxa:centavos(taxa), por, porTrecho, pelaPct, minimo, pax, trechos, porPax:pp, pct:pc, porPessoa:!!rg.bPorPax, tipo:'B', unid:trechos, produto:'passagem'};
@@ -85169,6 +85171,12 @@ function geCalc(e, c){
   const usaPct = e.pct != null && e.pct !== '';
   r.pct = usaPct ? geN(e.pct) : geN(rg.pct); r.pctPor = usaPct ? 'escolhido nesta emissão' : 'regra geral da VEM';
   r.minimo = e.minJaCobrado || prod !== 'passagem' ? 0 : centavos(r.ambito === 'nac' ? rg.minNac : rg.minInt);
+  r.pessoasTrecho = pax * trechos; r.minimoExtra = 0;
+  if (prod === 'passagem' && String(e.data || '') >= GE_REGRA_PT_DESDE){
+    const ext = geN(r.ambito === 'nac' ? rg.ptExtraNac : rg.ptExtraInt);
+    r.minimoExtra = centavos(ext * Math.max(0, r.pessoasTrecho - (e.minJaCobrado ? 0 : geN(rg.ptIncl))));
+    r.minimo = centavos(r.minimo + r.minimoExtra);
+  }
   r.pelaPct = r.economia > 0 ? centavos(r.economia * r.pct / 100) : 0;
   if (t === 'A'){
     r.porPax = e.taxaA != null && e.taxaA !== '' ? geN(e.taxaA) : geN(rg.taxaA);
@@ -85705,6 +85713,9 @@ function geRegrasAbrir(cid){
         <div class="campo"><label>% da economia</label><input type="text" inputmode="decimal" id="grPct" value="${pc(rg.pct)}"></div>
         <div class="campo"><label>Mínimo por viagem internacional</label><input type="text" inputmode="decimal" data-moeda id="grMinInt" value="${moedaTxt(rg.minInt)}"></div>
         <div class="campo"><label>Mínimo por viagem nacional</label><input type="text" inputmode="decimal" data-moeda id="grMinNac" value="${moedaTxt(rg.minNac)}"></div>
+        <div class="campo"><label>Pessoas-trecho cobertas pelo mínimo</label><input type="text" inputmode="numeric" id="grPtIncl" value="${rg.ptIncl}"></div>
+        <div class="campo"><label>+ por pessoa-trecho a mais (internacional)</label><input type="text" inputmode="decimal" data-moeda id="grPtInt" value="${moedaTxt(rg.ptExtraInt)}"></div>
+        <div class="campo"><label>+ por pessoa-trecho a mais (nacional)</label><input type="text" inputmode="decimal" data-moeda id="grPtNac" value="${moedaTxt(rg.ptExtraNac)}"></div>
       </div>
       <div class="eq-tit">Planejamento Anual</div>
       <div class="eq-campos">
@@ -85718,6 +85729,7 @@ function geRegrasAbrir(cid){
         <div class="campo"><label>% do lucro na taxa (menos crédito usado) da 1ª viagem do indicado</label><input type="text" inputmode="decimal" id="grCredPct" value="${pc(rg.creditoPct)}"></div>
         <div class="campo"><label>Crédito mínimo</label><input type="text" inputmode="decimal" data-moeda id="grCredMin" value="${moedaTxt(rg.creditoMin)}"></div>
         <div class="campo"><label>Validade do crédito (meses)</label><input type="text" inputmode="numeric" id="grCredMeses" value="${rg.creditoMeses}"></div>
+        <div class="campo"><label>O crédito abate no máximo (% da taxa)</label><input type="text" inputmode="decimal" id="grCredLim" value="${pc(rg.credLimTaxa)}"></div>
       </div>
     </div></div>
     <footer class="dr-pe"><button type="button" class="bt perigo" id="grF">Fechar</button><span class="esticar"></span><button type="button" class="bt primario" id="grS"><svg><use href="#i-ok"/></svg>Salvar regras</button></footer></div>`;
@@ -85725,12 +85737,13 @@ function geRegrasAbrir(cid){
   $r('#grF').onclick = () => geAbrir(cid);
   $r('#grS').onclick = () => {
     const p = s => parseFloat(String($r(s).value || '').replace(',', '.'));
-    const pcts = ['#grPct', '#grPlanD', '#grCredPct'].find(s => !(p(s) >= 0 && p(s) <= 100));
+    const pcts = ['#grPct', '#grPlanD', '#grCredPct', '#grCredLim'].find(s => !(p(s) >= 0 && p(s) <= 100));
     if (pcts) return erroNoCampo($r(pcts), 'O percentual vai de 0 a 100.');
     DB.cfg = DB.cfg || {};
     DB.cfg.gestaoRegras = {pct:p('#grPct'), taxaB:moedaNum($r('#grTaxaB').value) || 0, minInt:moedaNum($r('#grMinInt').value) || 0, minNac:moedaNum($r('#grMinNac').value) || 0,
       planMensal:moedaNum($r('#grPlanM').value) || 0, planParcelas:Math.max(1, parseInt($r('#grPlanN').value, 10) || 12), planDesc:p('#grPlanD'), filtro:moedaNum($r('#grFiltro').value) || 0,
-      credito:p('#grCredPct') > 0 ? 300 : 0, creditoPct:p('#grCredPct'), creditoMin:moedaNum($r('#grCredMin').value) || 0, creditoMeses:Math.max(1, parseInt($r('#grCredMeses').value, 10) || 12)};
+      credito:p('#grCredPct') > 0 ? 300 : 0, creditoPct:p('#grCredPct'), creditoMin:moedaNum($r('#grCredMin').value) || 0, creditoMeses:Math.max(1, parseInt($r('#grCredMeses').value, 10) || 12),
+      ptIncl:Math.max(0, parseInt($r('#grPtIncl').value, 10) || 0), ptExtraInt:moedaNum($r('#grPtInt').value) || 0, ptExtraNac:moedaNum($r('#grPtNac').value) || 0, credLimTaxa:p('#grCredLim')};
     salvar(); avisar('Regras salvas.', 'ok'); geAbrir(cid);
   };
 }
@@ -85817,7 +85830,8 @@ function giDisponivel(c, e){
     if (e && e.usarCredito && c && r.taxa > 0){
       /* no formulário: o que há disponível; emissão salva: só o que ficou gravado nela */
       const base = e._editando ? giDisponivel(c, e) : centavos(soma(giCreditos(c).map(cr => soma((cr.usos || []).filter(u => u.em === e.id).map(u => u.valor)))));
-      r.descontoIndicacao = centavos(Math.min(r.taxa, base));
+      const lim = String(e.data || '') >= GE_REGRA_PT_DESDE ? centavos(r.taxa * geN(geRegras().credLimTaxa) / 100) : r.taxa;   /* 08/12/2026: no máximo 50% da taxa */
+      r.descontoIndicacao = centavos(Math.min(r.taxa, lim, base)); r.limiteCredito = lim < r.taxa ? lim : 0;
       if (r.descontoIndicacao > 0){
         r.taxa = centavos(r.taxa - r.descontoIndicacao);
         r.precoSemTaxas = centavos(r.valorMilhas + (r.passagens || 0) + r.taxa);
