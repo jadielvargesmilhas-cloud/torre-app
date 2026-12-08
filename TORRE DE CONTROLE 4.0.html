@@ -91340,7 +91340,10 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     bs.forEach(b => { const o = opValida(p, b); if (!o) return; if (tipoDe(b) === 'hotel'){ hosp += opGrupo(o); return; } pass += opGrupo(o); if (nnum(o.site) > 0) siteSoma += nnum(o.site); else siteTodos = false; });
     const site = nnum(p.siteTotal) > 0 ? nnum(p.siteTotal) : (siteTodos ? siteSoma : 0);
     const serv = nnum(p.servico), cred = nnum(p.credito), paga = pass + hosp + serv - cred;
-    return {pass, hosp, serv, cred, paga, site, eco:site ? site - paga : 0, pct:site ? (site - paga) / site * 100 : 0};
+    /* 08/12/2026, 11h04 (regra 18 · seção 5 da especificação): o "Total nos sites" é das PASSAGENS. A comparação é
+       passagens + serviço − crédito contra os sites; a hospedagem fica fora (é mostrada à parte e entra só no total a pagar). */
+    const aereo = centavos(pass + serv - cred);
+    return {pass, hosp, serv, cred, paga, aereo, site, eco:site ? centavos(site - aereo) : 0, pct:site ? (site - aereo) / site * 100 : 0};
   }
   /* assinatura do conteúdo de um bloco (para saber o que mudou de uma versão para outra) */
   const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])].concat(b.voos || b.avisos || b.conexao ? [b.voos || '', b.avisos || '', b.conexao || ''] : []).concat(b.tipo === 'hotel' ? ['hotel', b.checkin || '', b.checkout || '', JSON.stringify(b.hoteis || [])] : []).concat(b.tipo === 'preferencias' ? ['pref', JSON.stringify(b.quartos || []), JSON.stringify(b.paradas || []), b.lembrete || ''] : []));
@@ -91517,7 +91520,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     const pubs = publicaveis(p);
     if (!pubs.length) return avisar('Marque pelo menos um bloco como pronto para o cliente.', 'alerta');
     const res = resumo(p, pubs);
-    if (res && res.site && res.paga >= res.site) return avisar(`Regra 18: o total ao cliente (${R(res.paga)}) não fica abaixo dos sites (${R(res.site)}). Não publiquei.`, 'erro', 9000);
+    if (res && res.site && res.aereo >= res.site) return avisar(`Regra 18: passagens + serviço − crédito (${R(res.aereo)}) não ficam abaixo dos sites (${R(res.site)}). A hospedagem não entra nessa conta. Não publiquei.`, 'erro', 9000);
     const ult = p.versoes[p.versoes.length - 1];
     const mudouAuto = pubs.filter(b => !ult || !(ult.blocos || []).some(x => x.id === b.id && assin(x) === assin(b))).map(b => tipoDe(b) === 'preferencias' ? 'formulário rápido "Antes dos hotéis", para vocês me dizerem como querem se hospedar' : (diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'bloco'));
     /* 07/12/2026: tirar um bloco da página (excluir ou voltar para rascunho) também é mudança */
@@ -92013,8 +92016,8 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
         <div class="ppv-form">${campo('Nome da viagem', inp('titulo', p.titulo, 'África do Sul e Maurício · jan/fev 2027'))}${campo('Viajantes (primeiro nome, separados por vírgula)', inp('viajantes', p.viajantes, 'Alexandre, Vanessa'))}
           ${campo('Meu serviço de organização (R$)', inp('servico', p.servico, '900,00', 1))}${campo('Crédito de indicação (R$)', inp('credito', p.credito, '0,00', 1))}${campo('Total nos sites (R$)', inp('siteTotal', p.siteTotal, 'soma das opções, se preenchidas', 1))}</div>
         ${campo('Como o cliente paga (uma linha cada; aparece no resumo da página)', `<textarea data-pk="pagamento" rows="${Math.max(2, linhas(p.pagamento).length + 1)}" style="min-height:0" placeholder="Passagens: no seu cartão, na hora da emissão&#10;Meu serviço: no PIX">${esc(p.pagamento || '')}</textarea>`)}
-        ${res ? `<div class="ppv-res"><div class="ppv-k"><span>Passagens</span><b>${R(res.pass)}</b></div>${res.hosp ? `<div class="ppv-k"><span>Hospedagem</span><b>${R(res.hosp)}</b></div>` : ''}<div class="ppv-k"><span>Cliente paga</span><b>${R(res.paga)}</b></div><div class="ppv-k"><span>Nos sites</span><b>${res.site ? R(res.site) : 'falta'}</b></div><div class="ppv-k"><span>Economia</span><b class="${res.eco > 0 ? 'verde' : 'verm'}">${res.site ? R(res.eco) + ' (' + Math.round(res.pct) + '%)' : 'falta o site'}</b></div></div>
-          ${res.site && res.paga >= res.site ? `<p class="ppv-aviso">Regra 18: o total ao cliente não fica abaixo dos sites. A Torre não publica assim.</p>` : ''}` : ''}
+        ${res ? `<div class="ppv-res"><div class="ppv-k"><span>Passagens</span><b>${R(res.pass)}</b></div>${res.hosp ? `<div class="ppv-k"><span>Passagens + serviço − crédito</span><b>${R(res.aereo)}</b></div><div class="ppv-k"><span>Hospedagem (fora da regra 18)</span><b>${R(res.hosp)}</b></div>` : ''}<div class="ppv-k"><span>Cliente paga${res.hosp ? ' (total)' : ''}</span><b>${R(res.paga)}</b></div><div class="ppv-k"><span>Passagens nos sites</span><b>${res.site ? R(res.site) : 'falta'}</b></div><div class="ppv-k"><span>Economia</span><b class="${res.eco > 0 ? 'verde' : 'verm'}">${res.site ? R(res.eco) + ' (' + Math.round(res.pct) + '%)' : 'falta o site'}</b></div></div>
+          ${res.site && res.aereo >= res.site ? `<p class="ppv-aviso">Regra 18: passagens + serviço − crédito não ficam abaixo dos sites. A Torre não publica assim.</p>` : ''}` : ''}
       </div>`)}
       ${pn('aereo', `<div class="ppv">
         ${voos.length ? diasBarraHTML(p, voos, selV, 'aereo') + voos.map(b => umDia(b, selV)).join('') : `<p class="ppv-hist">Nenhum dia de voo ainda. Cole a proposta pronta ou crie o primeiro dia.</p>`}
@@ -92848,7 +92851,7 @@ ${GPV_LUZ_JS}
     var html = (D.titulo ? '<h1 class="pv-tit">' + e(D.titulo) + '</h1>' : '') + (D.viajantes.length ? '<p class="pv-quem">' + e(D.viajantes.join(', ')) + '</p>' : '')
       + '<div class="pv-ver"><span>Versão ' + D.v + ' · atualizada em ' + hora(D.em) + '</span></div>'
       + (D.mudou.length && D.v > 1 && !visto ? '<div class="pv-mud" id="mud"><b>O que mudou nesta versão</b><ul>' + D.mudou.slice(0, 3).map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul><button type="button" id="entendi">Entendi</button></div>' : '')
-      + (r ? '<div class="pv-res">' + (r.site ? 'Você paga <b>' + R(r.paga) + '</b>, contra <b>' + R(r.site) + '</b> nos sites, e economiza <b>' + R(r.eco) + ' (' + Math.round(r.pct) + '%)</b>.' : 'Você paga <b>' + R(r.paga) + '</b>.')
+      + (r ? '<div class="pv-res">' + (r.site ? (r.hosp ? 'Nas passagens, com o meu serviço, você paga <b>' + R(r.aereo != null ? r.aereo : r.paga) + '</b>, contra <b>' + R(r.site) + '</b> nos sites, e economiza <b>' + R(r.eco) + ' (' + Math.round(r.pct) + '%)</b>. Com a hospedagem, o total é <b>' + R(r.paga) + '</b>.' : 'Você paga <b>' + R(r.paga) + '</b>, contra <b>' + R(r.site) + '</b> nos sites, e economiza <b>' + R(r.eco) + ' (' + Math.round(r.pct) + '%)</b>.') : 'Você paga <b>' + R(r.paga) + '</b>.')
         + '<div class="pv-lin"><span>Passagens</span><span>' + R(r.pass) + '</span></div>' + (r.hosp ? '<div class="pv-lin"><span>Hospedagem</span><span>' + R(r.hosp) + '</span></div>' : '') + (r.serv ? '<div class="pv-lin"><span>Meu serviço de organização</span><span>' + R(r.serv) + '</span></div>' : '') + (r.cred ? '<div class="pv-lin"><span>Seu crédito de indicação</span><span>− ' + R(r.cred) + '</span></div>' : '')
         + ((D.pag || []).length ? '<ul class="pv-pag">' + D.pag.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul>' : '')
         + '<small>Conta feita com os blocos já com valor e as opções escolhidas (ou as recomendadas).</small></div>' : '')
