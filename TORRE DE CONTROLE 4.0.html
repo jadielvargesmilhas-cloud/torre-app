@@ -52259,7 +52259,7 @@ function abrirResumoDia(){
       <div class="rs-cart">${totMilhas || totPontos ? `<span><b>${nBR(totMilhas)}</b> milhas prontas para emitir</span><span><b>${nBR(totPontos)}</b> pontos de banco a direcionar</span>` : '<span>Nada lançado ainda. Lance as compras de pontos e milhas para a Torre acompanhar o custo.</span>'}
         ${vencem.length ? `<span class="brasa"><b>${vencem.length}</b> ${vencem.length === 1 ? 'lote vence' : 'lotes vencem'} em até 30 dias</span>` : ''}</div></div>`;
   _avListaAberta = abrirResumoDia;
-  abrirFolha({titulo:'Resumo do dia', largura:'media', corpo:corpo + `<label class="ck-rotulo rs-auto"><input type="checkbox" id="rsAuto"${(DB.cfg || {}).resumoAuto === false ? '' : ' checked'}> Abrir este resumo sozinho na primeira vez que eu entrar no dia</label>`,
+  abrirFolha({titulo:'Resumo do dia', largura:'media', corpo:corpo + `<label class="ck-rotulo rs-auto"><input type="checkbox" id="rsAuto"${(DB.cfg || {}).resumoAuto === true ? ' checked' : ''}> Abrir este resumo sozinho na primeira vez que eu entrar no dia</label>`,
     pe:`<button class="bt perigo" onclick="fecharFolha()">Fechar</button><button class="bt primario" onclick="fecharFolha();irPara('mesa')"><svg><use href="#i-casa"/></svg>Ir ao Painel</button>`});
   const ck = $('#rsAuto'); if (ck) ck.onchange = () => { DB.cfg.resumoAuto = ck.checked; salvar(); avisar(ck.checked ? 'O resumo vai abrir sozinho uma vez por dia.' : 'Pronto: o resumo só abre pelo botão "Resumo do dia".', 'ok', 2600); };
   DB.cfg.resumoVisto = hojeISO(); salvar();
@@ -52277,7 +52277,7 @@ function rsBotao(){
   const tentar = () => {
     try {
       if (window.__SEM_RESUMO || !DB || !DB.cfg) return;
-      if (DB.cfg.resumoAuto === false || DB.cfg.resumoVisto === hojeISO()) return;
+      if (DB.cfg.resumoAuto !== true || DB.cfg.resumoVisto === hojeISO()) return;   /* 09/12/2026: só abre sozinho se o Jadiel ligar */
       if (document.querySelector('#veu.aberto')) return;
       abrirResumoDia();
     } catch(e){ console.error(e); }
@@ -53749,7 +53749,7 @@ function posDesbloqueio(){
   } catch(e){ console.error(e); }
   try { prMaisDetalhes(); prBarraCampanhas(); } catch(e){}
   try { if (typeof rsBotao === 'function') rsBotao(); } catch(e){}
-  try { if (!window.__SEM_RESUMO && DB.cfg.resumoAuto !== false && DB.cfg.resumoVisto !== hojeISO() && !document.querySelector('#veu.aberto')) setTimeout(abrirResumoDia, 700); } catch(e){}
+  try { if (!window.__SEM_RESUMO && DB.cfg.resumoAuto === true && DB.cfg.resumoVisto !== hojeISO() && !document.querySelector('#veu.aberto')) setTimeout(abrirResumoDia, 700); } catch(e){}
 }
 </script>
 
@@ -93876,6 +93876,105 @@ html.eq-vendo:not(.mt-mentorado) #trilhoNav .tb-casa[data-casa="mentoria"]{ disp
   }
   const _ed = gcEditar;
   gcEditar = function(){ const v = _ed.apply(this, arguments); fichaGrupos(); setTimeout(fichaGrupos, 0); return v; };
+})();
+</script>
+<style id="limpa2-css">
+/* ══ LIMPEZA, ETAPA 2 (09/12/2026): o "Hoje" no topo do Painel e a abertura limpa ══ */
+#lpHoje{ border:1px solid color-mix(in oklab, var(--ouro) 35%, var(--linha)); border-radius:18px; padding:16px 18px; background:linear-gradient(180deg, color-mix(in oklab, var(--ouro) 7%, var(--sup-1, transparent)), var(--sup-1, transparent)); }
+#lpHoje .lph-cab{ display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin:0 0 10px; }
+#lpHoje .lph-cab h3{ margin:0; font-size:calc(17px * var(--esc)); }
+#lpHoje .lph-cab span{ color:var(--grafite); font-size:calc(13px * var(--esc)); }
+#lpHoje .lph-lista{ display:grid; gap:6px; }
+#lpHoje .lph-i{ all:unset; box-sizing:border-box; cursor:pointer; display:grid; grid-template-columns:10px minmax(0, 1fr) auto; gap:4px 12px; align-items:center; padding:10px 14px; border-radius:12px; border:1px solid var(--linha); background:var(--sup-2); }
+#lpHoje .lph-i:hover, #lpHoje .lph-i:focus-visible{ background:color-mix(in oklab, var(--ouro) 9%, var(--sup-2)); box-shadow:inset 3px 0 0 var(--ouro); }
+#lpHoje .lph-pt{ width:10px; height:10px; border-radius:50%; background:var(--ouro); }
+#lpHoje .lph-i.n0 .lph-pt{ background:var(--rubi, #d9534f); }
+#lpHoje .lph-i.n2 .lph-pt{ background:var(--anil, #6fb1f0); }
+#lpHoje .lph-t{ min-width:0; display:grid; gap:2px; }
+#lpHoje .lph-t b{ font-size:calc(14px * var(--esc)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#lpHoje .lph-t small{ color:var(--grafite); font-size:calc(12.5px * var(--esc)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#lpHoje .lph-ir{ color:var(--ouro); font-weight:600; font-size:calc(13px * var(--esc)); white-space:nowrap; }
+#lpHoje .lph-vazio{ color:var(--grafite); margin:0; }
+#lpHoje details{ margin-top:10px; }
+#lpHoje details > summary{ cursor:pointer; color:var(--anil); font-size:calc(13px * var(--esc)); }
+#lpHoje details > .lph-lista{ margin-top:8px; }
+#p-ms-hoje #acpHoje{ display:none !important; }
+#p-ms-hoje #btHoje, #p-ms-hoje #btResumo{ display:none !important; }   /* os avisos e o resumo agora moram no "Hoje" */
+#lpHoje .lph-lk{ all:unset; cursor:pointer; color:var(--anil); font-size:calc(13px * var(--esc)); font-weight:600; }
+#lpHoje .lph-lk:hover, #lpHoje .lph-lk:focus-visible{ text-decoration:underline; }   /* os contatos da gestão agora moram no "Hoje" */
+@media (max-width:640px){ #lpHoje .lph-i{ grid-template-columns:10px minmax(0, 1fr); } #lpHoje .lph-ir{ grid-column:2; } }
+</style>
+<script id="limpa2-js">
+(function(){
+  if (typeof gcDB !== 'function') return;
+  /* 1 · abertura limpa: o Resumo do dia só abre sozinho se você ligar; o aviso da varredura vira item do "Hoje" */
+  window.__lpVarrer = false;
+  if (typeof varrerPromocoes === 'function'){
+    const _vp = varrerPromocoes;
+    varrerPromocoes = function(silencioso){
+      if (!silencioso) return _vp.apply(this, arguments);
+      const _av = window.avisar; let r;
+      window.avisar = function(msg){ if (/varredura de promo/i.test(String(msg))){ window.__lpVarrer = true; setTimeout(lpHojePintar, 0); return; } return _av.apply(this, arguments); };
+      try { r = _vp.apply(this, arguments); } finally { window.avisar = _av; }
+      return r;
+    };
+  }
+  const R = v => 'R$ ' + (Math.round((+v || 0) * 100) / 100).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+  function itens(){
+    const h = hojeISO(), out = [], prox = [];
+    const cs = gcDB().filter(c => c.ativo !== false);
+    cs.forEach(c => {
+      const nome = gcNomeTela(c);
+      try { const p = gcPendentes(c); if (p.length) out.push({n:0, t:nome + ': ' + (p.length === 1 ? '1 aprovação esperando' : p.length + ' aprovações esperando'), s:'Cliente precisa responder ou você precisa registrar', ir:'Ver', f:() => gcAprovacoes(c.id)}); } catch(_){}
+      try { if (typeof geTotais === 'function' && geDoCliente(c).length){ const T = geTotais(c); if (T && T.aReceber > 0.004) out.push({n:1, t:nome + ': falta receber ' + R(T.aReceber), s:'Das emissões já feitas', ir:'Emissões', f:() => geAbrir(c.id)}); } } catch(_){}
+      try { const pend = (c.cobrancas || []).filter(x => x.status !== 'pago'); if (pend.length) out.push({n:1, t:nome + ': ' + (pend.length === 1 ? 'cobrança esperando o pagamento' : pend.length + ' cobranças esperando o pagamento'), s:'Gestão mensal', ir:'Cobrança', f:() => cobAbrir(c.id)}); } catch(_){}
+      try {
+        if (typeof acpItens === 'function') acpItens(c).forEach(it => {
+          const st = acpStatus(it, h), et = (ACP_ETAPAS[it.etapa] || {});
+          if (st === 'atrasado' || (st === 'pendente' && it.data === h)) out.push({n:st === 'atrasado' ? 0 : 1, t:nome + ': ' + (et.n || 'contato'), s:(st === 'atrasado' ? 'Atrasado desde ' : 'Hoje · ') + gcDataTxt(it.data), ir:'Abrir', f:() => acpAbrirCliente(c.id)});
+          else if (st === 'pendente' && it.data > h && it.data <= acpDia(h, 7)) prox.push({n:2, t:nome + ': ' + (et.n || 'contato'), s:acpDataTxt(it.data, h) + ' · ' + gcDataTxt(it.data), ir:'Abrir', f:() => acpAbrirCliente(c.id)});
+        });
+      } catch(_){}
+    });
+    try {
+      (typeof avisos === 'function' ? avisos() : []).forEach(a => {
+        const ir = Array.isArray(a.ir) ? a.ir : null;
+        const x = {n:a.grau === 3 ? 0 : 2, t:String(a.t || ''), s:String(a.s || '').split('\n').filter(l => l.trim())[0] || '', ir:'Ver', g:false,
+          f:() => { try { if (ir){ irPara(ir[0]); irParaAba(ir[0], ir[1]); } if (a.fn) (new Function(a.fn))(); } catch(e){ console.error(e); } }};
+        if (a.grau === 3) out.push(x); else if (a.grau === 2) prox.push(Object.assign(x, {s:x.s || 'Esta semana'}));
+      });
+    } catch(_){}
+    if (window.__lpVarrer) out.push({n:2, t:'Varredura de promoções', s:'Promoções › Transferência bonificada › Varrer agora', ir:'Ir', g:false, f:() => { window.__lpVarrer = false; try { irPara('fabrica'); irParaAba('fabrica', 'fb-ofertas'); } catch(_){} lpHojePintar(); }});
+    out.sort((a, b) => a.n - b.n);
+    prox.sort((a, b) => a.s.localeCompare(b.s));
+    return {out, prox};
+  }
+  const lin = (x, i, g) => `<button type="button" class="lph-i n${x.n}" data-g="${g}" data-i="${i}"><span class="lph-pt" aria-hidden="true"></span><span class="lph-t"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span><span class="lph-ir">${esc(x.ir)} ›</span></button>`;
+  window.lpHojePintar = function(){
+    const aba = document.getElementById('p-ms-hoje'), pilha = aba && aba.querySelector(':scope > .pilha'); if (!pilha) return;
+    if (window._mtSou || (typeof GC_CARTEIRA !== 'undefined' && GC_CARTEIRA)) return;
+    let L; try { L = itens(); } catch(e){ console.error(e); return; }
+    let el = document.getElementById('lpHoje');
+    const html = `<div class="lph-cab"><h3>Hoje</h3><span>${L.out.length ? (L.out.length === 1 ? '1 coisa pede você' : L.out.length + ' coisas pedem você') + ', da mais urgente para a menos' : 'Dia limpo: nada pede você hoje'}</span><span class="esticar" style="flex:1"></span><button type="button" class="lph-lk" data-lk="resumo">Resumo do dia</button></div>
+      ${L.out.length ? `<div class="lph-lista">${L.out.map((x, i) => lin(x, i, 'o')).join('')}</div>` : ''}
+      ${L.prox.length ? `<details><summary>Próximos 7 dias (${L.prox.length})</summary><div class="lph-lista">${L.prox.map((x, i) => lin(x, i, 'p')).join('')}</div></details>` : ''}`;
+    if (!el){ el = document.createElement('section'); el.id = 'lpHoje'; el.setAttribute('aria-label', 'Hoje'); }
+    const cab = (document.getElementById('btHoje') || {}).parentElement;
+    if (cab && cab.parentElement){ if (cab.nextElementSibling !== el) cab.after(el); }
+    else if (pilha.firstElementChild !== el) pilha.prepend(el);
+    if (el._h !== html){ const ab = el.querySelector('details[open]'); el.innerHTML = html; el._h = html; if (ab){ const d = el.querySelector('details'); if (d) d.open = true; } }
+    el._L = L;
+    el.onclick = ev => { if (ev.target.closest('[data-lk="resumo"]')){ abrirResumoDia(); return; } const b = ev.target.closest('.lph-i'); if (!b) return; const x = (b.dataset.g === 'p' ? el._L.prox : el._L.out)[+b.dataset.i]; if (!x) return;
+      if (x.g !== false){ const d = document.getElementById('dlgGestao'); if (!d || !d.open) abrirGestaoClientes(); }   /* as telas do cliente moram dentro da janela de Clientes */
+      x.f(); };
+  };
+  if (typeof acpPainelPintar === 'function'){
+    const _ap = acpPainelPintar;
+    acpPainelPintar = function(){ const v = _ap.apply(this, arguments); try { lpHojePintar(); } catch(e){ console.error(e); } return v; };
+  }
+  if (typeof renderMesa === 'function'){ const _rm = renderMesa; renderMesa = function(){ const v = _rm.apply(this, arguments); setTimeout(() => { try { lpHojePintar(); } catch(_){} }, 0); return v; }; }
+  document.addEventListener('torre:pronta', () => setTimeout(lpHojePintar, 300));
+  setTimeout(() => { try { lpHojePintar(); } catch(_){} }, 1500);
 })();
 </script>
 </body>
