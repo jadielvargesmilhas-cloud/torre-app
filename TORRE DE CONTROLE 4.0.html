@@ -91222,6 +91222,12 @@ function prepAbrir(){
 .ppv-aviso{ margin:0; padding:10px 12px; border-radius:12px; font-size:calc(13px * var(--esc, 1)); line-height:1.45; color:var(--giz); background:color-mix(in oklab, #F0715E 12%, var(--sup-0)); border:1px solid color-mix(in oklab, #F0715E 45%, var(--fio)); }
 .ppv-ok{ background:color-mix(in oklab, #4ED19A 10%, var(--sup-0)); border-color:color-mix(in oklab, #4ED19A 45%, var(--fio)); }
 .ppv-hist{ font-size:calc(12.5px * var(--esc, 1)); color:var(--grafite); display:grid; gap:4px; }
+.ppv-fotos{ display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:8px; margin:2px 0 10px; }
+.ppv-fotos figure{ margin:0; border-radius:10px; overflow:hidden; border:1px solid var(--borda, rgba(127,127,127,.25)); background:color-mix(in srgb, currentColor 5%, transparent); }
+.ppv-fotos img{ display:block; width:100%; aspect-ratio:3 / 2; object-fit:cover; }
+.ppv-fotos figcaption{ display:grid; gap:2px; padding:6px 8px; font-size:calc(11.5px * var(--esc, 1)); line-height:1.3; }
+.ppv-fotos figcaption small{ color:var(--grafite); }
+.ppv-fotos figure.quebrada img{ display:none; } .ppv-fotos figure.quebrada figcaption b::after{ content:' · não abriu'; color:#e5484d; }
 .ppv textarea{ min-height:64px; }
 .ppv-colar{ display:grid; gap:8px; } .ppv-colar[hidden]{ display:none; }
 .ppv-novas{ display:grid; gap:8px; padding:14px 16px; border-radius:14px; border:1px solid color-mix(in oklab, #4ED19A 45%, var(--fio)); background:color-mix(in oklab, #4ED19A 8%, var(--sup-0)); }
@@ -91431,6 +91437,14 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
   }
   const idHotel = n => { let h = 5381; String(n || '').trim().toLowerCase().split('').forEach(ch => { h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; }); return 'h' + h.toString(36); };
   const urlFoto = u => { u = String(u || '').trim(); return /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; };
+  /* 10/12/2026: fotos do passeio/traslado, uma por linha: "endereço | legenda | crédito | link do crédito" (até 5).
+     Sem link, foto do Wikimedia Commons ganha o link da página do arquivo (a licença pede o crédito com link). */
+  const fotosPas = t => linhas(t).map(l => { const x = l.split('|').map(s => s.trim()), u = urlFoto(x[0]); if (!u) return null;
+      let h = urlFoto(x[3] || ''); if (!h){ const m = u.match(/\/commons\/thumb\/[0-9a-f]\/[0-9a-f]{2}\/([^/?#]+)\//i) || u.match(/\/commons\/[0-9a-f]\/[0-9a-f]{2}\/([^/?#]+)$/i); if (m) h = 'https://commons.wikimedia.org/wiki/File:' + m[1]; }
+      return {u, l:x[1] || '', c:x[2] || '', h}; }).filter(Boolean).slice(0, 5);
+  const fotosTxt = v => Array.isArray(v) ? v.map(f => f && typeof f === 'object' ? [f.url || f.u || '', f.legenda || f.l || '', f.credito || f.c || '', f.link || f.h || ''].map(x => String(x).replace(/\|/g, '/').trim()).join(' | ').replace(/( \| )+$/, '') : String(f || '').trim()).filter(Boolean).join('\n') : String(v == null ? '' : v);
+  /* fotos não entram na assinatura do bloco: trocar ou acrescentar foto não derruba a aprovação do cliente */
+  const fotosMud = (x, b) => String((x && x.fotos) || '').trim() !== String((b && b.fotos) || '').trim();
   function hotelLimpo(h){
     h = h || {};
     const lista = v => (Array.isArray(v) ? v : linhas(v)).map(x => String(x).trim()).filter(Boolean);
@@ -91532,7 +91546,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       return {id:b.id, data:b.data || '', dia:diaTx(b.data), titulo:b.titulo || '', linhas:linhas(b.linhas), consultado:b.consultado || '', st, stTx, loc:b.loc || '',
         voos:linhas(b.voos).map(vooDe), conexao:String(b.conexao || '').trim(), avisos:linhas(b.avisos),
         empresa:tipoDe(b) === 'passeio' ? String(b.empresa || '') : '', nota:tipoDe(b) === 'passeio' ? nnum(b.nota) : 0, avaliacoes:tipoDe(b) === 'passeio' ? Math.round(nnum(b.avaliacoes)) : 0,
-        inclui:tipoDe(b) === 'passeio' ? linhas(b.inclui) : [], cancelamento:tipoDe(b) === 'passeio' ? String(b.cancelamento || '') : '',
+        inclui:tipoDe(b) === 'passeio' ? linhas(b.inclui) : [], cancelamento:tipoDe(b) === 'passeio' ? String(b.cancelamento || '') : '', fotos:tipoDe(b) === 'passeio' ? fotosPas(b.fotos) : [],
         tipo:tipoDe(b), checkin:b.tipo === 'hotel' ? String(b.checkin || '') : '', checkout:b.tipo === 'hotel' ? String(b.checkout || '') : '', hoteis:b.tipo === 'hotel' ? hoteisLimpos(b.hoteis) : [],
         resp:st !== 'preco' && r && r.ver >= verMudou(p, b.id) ? {r:r.r === 'tudo' ? 'aprovo' : r.r, o:r.o || '', t:r.t || '', em:r.em || 0, c:r.c === 'zap' ? 'zap' : ''} : null,
         opcoes:(b.opcoes || []).map(o => ({id:o.id, titulo:o.titulo || '', linhas:linhas(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || 1, grupo:opGrupo(o), rec:!!o.rec}))};
@@ -91596,6 +91610,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     if (res && res.site && res.aereo >= res.site) return avisar(`Regra 18: passagens + serviço − crédito (${R(res.aereo)}) não ficam abaixo dos sites (${R(res.site)}). A hospedagem não entra nessa conta. Não publiquei.`, 'erro', 9000);
     const ult = p.versoes[p.versoes.length - 1];
     const mudouAuto = pubs.filter(b => !ult || !(ult.blocos || []).some(x => x.id === b.id && assin(x) === assin(b))).map(b => tipoDe(b) === 'preferencias' ? 'formulário rápido "Antes dos hotéis", para vocês me dizerem como querem se hospedar' : (diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'bloco'));
+    pubs.filter(b => ult && (ult.blocos || []).some(x => x.id === b.id && assin(x) === assin(b) && fotosMud(x, b))).forEach(b => mudouAuto.push('fotos de ' + (diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'passeio')));
     /* 07/12/2026: tirar um bloco da página (excluir ou voltar para rascunho) também é mudança */
     if (ult) (ult.blocos || []).filter(x => !pubs.some(b => b.id === x.id)).forEach(x => mudouAuto.push(tipoDe(x) === 'hotel' && hoteisEsperam(p) ? 'os hotéis vêm logo depois das suas respostas ao "Antes dos hotéis"' : 'tirei por enquanto: ' + (diaTx(x.data) ? diaTx(x.data) + ' · ' : '') + (x.titulo || 'bloco')));
     const pag = String(p.pagamento || '').trim(), pagMudou = !!ult && pag !== String(ult.pag || '').trim();
@@ -91699,7 +91714,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     if (!j || typeof j !== 'object' || !Array.isArray(j.blocos) || !j.blocos.length) return avisar('O texto colado não tem os dias da viagem.', 'erro', 9000);
     const L = v => Array.isArray(v) ? v.map(String).join('\n') : String(v == null ? '' : v);
     const ach = conferir({titulo:j.titulo, viajantes:L(j.viajantes), pagamento:L(j.pagamento), economia:JSON.stringify(j.economia || ''), comparei:JSON.stringify(j.comparei || ''),
-      blocos:j.blocos.map(b => ({titulo:b.titulo, linhas:L(b.linhas), empresa:L(b.empresa), inclui:L(b.inclui), cancelamento:L(b.cancelamento), avisos:L(b.avisos), conexao:L(b.conexao), voos:(Array.isArray(b.voos) ? b.voos : []).map(vooTx).join('\n'), opcoes:(b.opcoes || []).map(o => ({titulo:o.titulo, linhas:L(o.linhas)})),
+      blocos:j.blocos.map(b => ({titulo:b.titulo, linhas:L(b.linhas), empresa:L(b.empresa), inclui:L(b.inclui), fotosTx:(Array.isArray(b.fotos) ? b.fotos : []).map(f => f && typeof f === 'object' ? [f.legenda || f.l || '', f.credito || f.c || ''].join(' ') : '').join('\n'), cancelamento:L(b.cancelamento), avisos:L(b.avisos), conexao:L(b.conexao), voos:(Array.isArray(b.voos) ? b.voos : []).map(vooTx).join('\n'), opcoes:(b.opcoes || []).map(o => ({titulo:o.titulo, linhas:L(o.linhas)})),
         lembrete:L(b.lembrete), paradas:(Array.isArray(b.paradas) ? b.paradas : []).map(x => [x && x.cidade, x && x.datas].join(' ')).join('\n'),
         checkin:L(b.checkin), checkout:L(b.checkout), hoteis:(Array.isArray(b.hoteis) ? b.hoteis : []).map(h => { const x = Object.assign({}, h); delete x.fotos; return x; })}))});
     if (ach.length) return avisar('Não trouxe, porque tem dado que não pode ir para o cliente: ' + ach.join('; '), 'erro', 12000);
@@ -91740,7 +91755,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
         if (ops.length && !ops.some(o => o.rec)) ops[0].rec = true;
         return {id:v ? v.id : ID(6), data:String(b.data || ''), titulo:String(b.titulo || ''), linhas:L(b.linhas), consultado:String(b.consultado || ''),
           voos:(Array.isArray(b.voos) ? b.voos : b.voos ? [b.voos] : []).map(vooTx).join('\n'), conexao:L(b.conexao), avisos:L(b.avisos),
-          ...(t === 'passeio' ? {tipo:'passeio', empresa:String(b.empresa || ''), nota:nnum(b.nota) || '', avaliacoes:nnum(b.avaliacoes) || '', inclui:L(b.inclui), cancelamento:String(b.cancelamento || '')} : {}),
+          ...(t === 'passeio' ? {tipo:'passeio', empresa:String(b.empresa || ''), nota:nnum(b.nota) || '', avaliacoes:nnum(b.avaliacoes) || '', inclui:L(b.inclui), cancelamento:String(b.cancelamento || ''), fotos:'fotos' in b ? fotosTxt(b.fotos) : String((v && v.fotos) || '')} : {}),
           pub:b.pub !== false, loc:v && v.loc ? v.loc : String(b.loc || ''), opcoes:ops, _aberto:false};
       });
       const tiposColados = new Set(j.blocos.map(tipoDe));
@@ -91772,7 +91787,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     const V = p.versoes[p.versoes.length - 1], pubs = publicaveis(p);
     if (!V) return pubs.length > 0;
     if (pubs.length !== (V.blocos || []).length) return true;
-    if (pubs.some(b => { const x = (V.blocos || []).find(y => y.id === b.id); return !x || assin(x) !== assin(b); })) return true;
+    if (pubs.some(b => { const x = (V.blocos || []).find(y => y.id === b.id); return !x || assin(x) !== assin(b) || fotosMud(x, b); })) return true;
     if (String(p.pagamento || '').trim() !== String(V.pag || '').trim()) return true;
     if (String(p.economia || '').trim() !== String(V.eco || '').trim()) return true;
     if (String(p.comparei || '').trim() !== String(V.cmp || '').trim()) return true;
@@ -91787,7 +91802,8 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     const vb = V.blocos || [];
     pubs.forEach(b => { const x = vb.find(y => y.id === b.id);
       if (!x) L.push('Entra na página: ' + rot(b));
-      else if (assin(x) !== assin(b)) L.push('Muda: ' + rot(b) + (precoDe(x) !== precoDe(b) ? ' (o valor muda)' : '')); });
+      else if (assin(x) !== assin(b)) L.push('Muda: ' + rot(b) + (precoDe(x) !== precoDe(b) ? ' (o valor muda)' : '') + (fotosMud(x, b) ? ' e as fotos' : ''));
+      else if (fotosMud(x, b)) L.push('Muda só as fotos: ' + rot(b) + ' (a aprovação do cliente continua valendo)'); });
     vb.filter(x => !pubs.some(b => b.id === x.id)).forEach(x => L.push('Sai da página: ' + rot(x) + (tipoDe(x) === 'hotel' && hoteisEsperam(p) ? ' (fica guardado até ele responder o formulário)' : '')));
     if (String(p.pagamento || '').trim() !== String(V.pag || '').trim()) L.push('Muda o texto "Como o cliente paga"');
     if (String(p.economia || '').trim() !== String(V.eco || '').trim()) L.push('Muda a "Economia comprovada"');
@@ -92057,7 +92073,9 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       ${tipoDe(b) === 'hotel' || tipoDe(b) === 'passeio' ? '' : vooResumoHTML(b, i)}
       ${tipoDe(b) === 'passeio' ? `<div class="ppv-form">${campo('Empresa', inp(`b.${i}.empresa`, b.empresa, 'Craig Tours'))}${campo('Nota (0 a 5)', inp(`b.${i}.nota`, b.nota, '5,0', 1))}${campo('Número de avaliações', inp(`b.${i}.avaliacoes`, b.avaliacoes, '42', 1))}${campo('Cancelamento', inp(`b.${i}.cancelamento`, b.cancelamento, 'Grátis até 15 dias antes'))}</div>
         ${campo('O que inclui (uma linha cada)', `<textarea data-pk="b.${i}.inclui" rows="${Math.max(2, linhas(b.inclui).length + 1)}" placeholder="Carro com motorista-guia só para vocês&#10;Busca e volta no hotel">${esc(b.inclui || '')}</textarea>`)}
-        <p class="ppv-hist">O preço do grupo vai em "Valor", logo abaixo (campo "Grupo").</p>` : ''}
+        ${campo('Fotos (até 5; uma por linha: endereço | legenda | crédito | link do crédito)', `<textarea data-pk="b.${i}.fotos" rows="${Math.max(2, linhas(b.fotos).length + 1)}" placeholder="https://... | Cabo da Boa Esperança | Rosino, CC BY-SA 2.0, Wikimedia Commons">${esc(b.fotos || '')}</textarea>`)}
+        ${fotosPas(b.fotos).length ? `<div class="ppv-fotos">${fotosPas(b.fotos).map((f, k) => `<figure><img src="${esc(f.u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('quebrada')"><figcaption><b>${k + 1}. ${esc(f.l || 'sem legenda')}</b><small>${esc(f.c || 'sem crédito')}</small></figcaption></figure>`).join('')}</div>` : ''}
+        <p class="ppv-hist">O preço do grupo vai em "Valor", logo abaixo (campo "Grupo"). Traslado: só a foto do veículo real; sem ela, fica sem foto. Mudar as fotos não apaga a aprovação do cliente.</p>` : ''}
       ${campo('Destaque (caixa dourada; uma linha cada)', `<textarea data-pk="b.${i}.avisos" rows="${Math.max(2, linhas(b.avisos).length + 1)}" placeholder="Marcel (2,10 m): assento na saída de emergência...">${esc(b.avisos || '')}</textarea>`)}
       ${campo('Outros detalhes (uma linha cada; aparecem para o cliente)', `<textarea data-pk="b.${i}.linhas" placeholder="Quem vai em qual voo, observações">${esc(b.linhas || '')}</textarea>`)}
       ${tipoDe(b) === 'hotel' ? '' : (b.opcoes || []).map((o, j) => `<div class="ppv-op"><div class="ppv-linha"><b style="color:var(--giz)">${b.opcoes.length > 1 ? 'Opção ' + String.fromCharCode(65 + j) : 'Valor'}</b>${o.rec ? '<span class="ppv-sel aprovado">Recomendada</span>' : ''}<span class="esticar"></span>
@@ -92170,7 +92188,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     }));
     box.querySelectorAll('.ppv-bloco[data-bi]').forEach(d => d.addEventListener('toggle', () => { const b = prop(cli(cid)).blocos[d.dataset.bi]; if (b) b._aberto = d.open; }));
     const on = (sel, fn) => box.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
-    on('[data-novo-pas]', () => mudar(cid, q => { const nid = ID(6); DIA[cid + ':pas'] = nid; q.blocos.push({id:nid, tipo:'passeio', data:'', titulo:'', empresa:'', nota:'', avaliacoes:'', inclui:'', cancelamento:'', linhas:'', pub:true, _aberto:true, opcoes:[{id:ID(5), titulo:'', linhas:'', porPessoa:0, pax:'', grupo:0, rec:true}]}); }));
+    on('[data-novo-pas]', () => mudar(cid, q => { const nid = ID(6); DIA[cid + ':pas'] = nid; q.blocos.push({id:nid, tipo:'passeio', data:'', titulo:'', empresa:'', nota:'', avaliacoes:'', inclui:'', cancelamento:'', fotos:'', linhas:'', pub:true, _aberto:true, opcoes:[{id:ID(5), titulo:'', linhas:'', porPessoa:0, pax:'', grupo:0, rec:true}]}); }));
     on('[data-novo-b]', () => mudar(cid, q => { const ult = q.blocos.filter(b => tipoDe(b) === 'voo').sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))[0], nid = ID(6); DIA[cid + ':aereo'] = nid; q.blocos.push({id:nid, data:ult && ult.data ? somaDiasISO(ult.data, 1) : '', titulo:'', linhas:'', pub:true, _aberto:true, opcoes:[]}); }));
     on('[data-novo-pref]', () => mudar(cid, q => { const vs = linhas(String(q.viajantes || '').replace(/,/g, '\n')).map(x => x.split(/\s+/)[0]), qs = [];
       for (let k = 0; k < vs.length; k += 2) qs.push({p:vs.slice(k, k + 2), cama:'tanto'});
@@ -92397,6 +92415,16 @@ html, body{ overflow-x:clip; }
 .lb img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:8px; }
 .lb button{ position:absolute; width:44px; height:44px; border-radius:50%; border:1px solid rgba(255,255,255,.35); background:rgba(255,255,255,.1); color:#fff; font:700 20px/1 var(--sans); cursor:pointer; }
 .lb .x{ top:12px; right:12px; } .lb .ant{ left:10px; top:50%; transform:translateY(-50%); } .lb .prox{ right:10px; top:50%; transform:translateY(-50%); }
+.ps-car{ margin:0 0 14px; border-radius:16px; overflow:hidden; }
+.ps-car .ht-slide{ position:relative; }
+.ps-car .ht-pts{ top:10px; bottom:auto; }
+.ps-leg{ position:absolute; left:0; right:0; bottom:0; padding:28px 12px 9px; display:grid; gap:2px; background:linear-gradient(transparent, rgba(4,6,12,.82)); color:#fff; text-align:left; pointer-events:none; }
+.ps-leg b{ font:700 14px/1.3 var(--sans); text-shadow:0 1px 2px rgba(0,0,0,.5); }
+.ps-leg small{ font:500 10.5px/1.3 var(--sans); opacity:.85; }
+.ps-leg a, .lb-leg a{ color:inherit; text-decoration:underline; text-underline-offset:2px; pointer-events:auto; }
+.lb.com-leg{ padding-bottom:108px; }
+.lb-leg{ position:absolute; left:14px; right:14px; bottom:40px; display:grid; gap:3px; text-align:center; color:#fff; }
+.lb-leg b{ font:700 15px/1.3 var(--sans); } .lb .lb-leg small{ position:static; font:500 11.5px/1.3 var(--sans); opacity:.8; }
 .lb small{ position:absolute; bottom:16px; left:0; right:0; text-align:center; color:#fff; font:600 13px var(--sans); opacity:.8; }
 .pv-dica{ display:flex; gap:10px; align-items:flex-start; margin:16px 2px 0; font-size:14px; line-height:1.45; color:var(--ink2); }
 .pv-dica svg{ width:18px; height:18px; flex:none; color:#4ED19A; margin-top:1px; } .pv-dica b{ color:var(--ink); font-weight:600; }
@@ -92988,8 +93016,12 @@ ${GPV_LUZ_JS}
   function passeioBlocoHTML(b){
     var r = resp(b), st = stDe(b), emit = b.st === 'emitido', o = b.opcoes[0], traslado = /traslado|transfer/i.test(b.titulo || '');
     var estrelas = b.nota ? '<span class="ps-nota"><b>' + (Math.round(b.nota * 10) / 10).toFixed(1).replace('.', ',') + '</b>' + (b.avaliacoes ? '<small>' + milhar(b.avaliacoes) + ' avaliações</small>' : '') + '</span>' : '';
+    var fs = b.fotos || [], car = fs.length ? '<div class="ht-car ps-car"><div class="ht-trilho" data-trilho>' + fs.map(function(f, k){
+        return '<div class="ht-slide" data-slide="' + k + '"><img class="ht-img" src="' + e(f.u) + '" alt="' + e(f.l || b.titulo) + '" loading="eager" referrerpolicy="no-referrer" decoding="async">'
+          + (f.l || f.c ? '<div class="ps-leg">' + (f.l ? '<b>' + e(f.l) + '</b>' : '') + (f.c ? '<small>' + (f.h ? '<a href="' + e(f.h) + '" target="_blank" rel="noopener nofollow">' + e(f.c) + '</a>' : e(f.c)) + '</small>' : '') + '</div>' : '') + '</div>'; }).join('') + '</div>'
+      + (fs.length > 1 ? '<button type="button" class="ht-seta ant" data-seta="-1" aria-label="Foto anterior">‹</button><button type="button" class="ht-seta prox" data-seta="1" aria-label="Próxima foto">›</button><div class="ht-pts" aria-hidden="true">' + fs.map(function(_, k){ return '<i' + (k ? '' : ' class="on"') + '></i>'; }).join('') + '</div>' : '') + '</div>' : '';
     return '<details class="pb pb-pas" data-b="' + e(b.id) + '"' + (st === 'decidir' || st === 'atualizado' || st === 'preco' ? ' open' : '') + '><summary><div class="pb-c">' + calHTML(b) + '<span class="pb-cab"><span class="pb-tipo pas">' + (traslado ? SV2('<path d="M3 13l2-5a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l2 5v5h-3M3 13v5h3M3 13h18M6 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M14 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/>') + 'Traslado' : SV2('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>') + 'Passeio') + '</span><span class="pb-t">' + e(b.titulo) + '</span>'
-      + '<span class="st ' + st + '">' + IC[st] + ' ' + ST_PAS[st] + (st === 'emitido' && b.loc ? ' · código ' + e(b.loc) : '') + '</span></span><span class="pb-x" aria-hidden="true">+</span></div></summary><div class="pb-in">'
+      + '<span class="st ' + st + '">' + IC[st] + ' ' + ST_PAS[st] + (st === 'emitido' && b.loc ? ' · código ' + e(b.loc) : '') + '</span></span><span class="pb-x" aria-hidden="true">+</span></div></summary><div class="pb-in">' + car
       + (b.empresa || estrelas ? '<div class="ps-emp"><span>' + e(b.empresa || '') + '</span>' + estrelas + '</div>' : '')
       + (o ? '<div class="pb-preco"><span><b>' + R0(o.grupo) + '</b> o grupo</span>' + (o.porPessoa ? '<small>cerca de ' + R0(o.porPessoa) + ' por pessoa</small>' : '') + '</div>' : '')
       + ((b.inclui || []).length ? '<div class="ps-inc"><b>O que inclui</b><ul>' + b.inclui.map(function(x){ return '<li>' + SH.ok + '<span>' + frases(x) + '</span></li>'; }).join('') + '</ul></div>' : '')
@@ -93138,16 +93170,19 @@ ${GPV_LUZ_JS}
     var car = im.closest('.ht-car'), sl = im.closest('.ht-slide'); if (sl) sl.remove(); ajustarCarrossel(car); }, true);
   document.addEventListener('scroll', function(ev){ var tr = ev.target; if (tr && tr.matches && tr.matches('[data-trilho]')) pontos(tr.closest('.ht-car')); }, true);
   var LB = null;
-  function lbAbrir(fotos, k){ lbFechar(); LB = {f:fotos, k:k}; var d = document.createElement('div'); d.className = 'lb'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Foto em tela cheia');
-    d.innerHTML = '<img alt=""><button type="button" class="x" aria-label="Fechar">×</button>' + (fotos.length > 1 ? '<button type="button" class="ant" aria-label="Foto anterior">‹</button><button type="button" class="prox" aria-label="Próxima foto">›</button>' : '') + '<small></small>';
+  function lbAbrir(fotos, k, legs){ lbFechar(); LB = {f:fotos, k:k, g:legs || []}; var d = document.createElement('div'); d.className = 'lb'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Foto em tela cheia');
+    d.innerHTML = '<img alt=""><button type="button" class="x" aria-label="Fechar">×</button>' + (fotos.length > 1 ? '<button type="button" class="ant" aria-label="Foto anterior">‹</button><button type="button" class="prox" aria-label="Próxima foto">›</button>' : '') + '<div class="lb-leg"></div><small></small>';
+    if (LB.g.some(Boolean)) d.classList.add('com-leg');
     document.body.appendChild(d); LB.el = d; lbMostrar(); }
-  function lbMostrar(){ if (!LB) return; var n = LB.f.length; LB.k = (LB.k + n) % n; LB.el.querySelector('img').src = LB.f[LB.k]; LB.el.querySelector('small').textContent = (LB.k + 1) + ' de ' + n; }
+  function lbMostrar(){ if (!LB) return; var n = LB.f.length; LB.k = (LB.k + n) % n; LB.el.querySelector('img').src = LB.f[LB.k]; LB.el.querySelector(':scope > small').textContent = (LB.k + 1) + ' de ' + n; LB.el.querySelector('.lb-leg').innerHTML = LB.g[LB.k] || ''; }
   function lbFechar(){ if (LB && LB.el) LB.el.remove(); LB = null; }
   document.addEventListener('keydown', function(ev){ if (!LB) return; if (ev.key === 'Escape') lbFechar(); else if (ev.key === 'ArrowRight'){ LB.k++; lbMostrar(); } else if (ev.key === 'ArrowLeft'){ LB.k--; lbMostrar(); } });
   document.addEventListener('click', function(ev){
     if (LB){ if (ev.target.closest('.lb .x') || ev.target === LB.el){ lbFechar(); return; } if (ev.target.closest('.lb .prox')){ LB.k++; lbMostrar(); return; } if (ev.target.closest('.lb .ant')){ LB.k--; lbMostrar(); return; } if (ev.target.closest('.lb')) return; }
     var seta = ev.target.closest('[data-seta]'); if (seta){ var tr = seta.closest('.ht-car').querySelector('[data-trilho]'); tr.scrollBy({left:Number(seta.dataset.seta) * tr.clientWidth, behavior:'smooth'}); return; }
-    var sl = ev.target.closest('.ht-slide'); if (sl){ var car = sl.closest('.ht-car'), fs = [].map.call(car.querySelectorAll('.ht-slide img'), function(x){ return x.currentSrc || x.src; }), ks = [].indexOf.call(car.querySelectorAll('.ht-slide'), sl); lbAbrir(fs, Math.max(0, ks)); return; }
+    if (ev.target.closest('.ps-leg a')) return;   /* link do crédito abre a página da foto */
+    var sl = ev.target.closest('.ht-slide'); if (sl){ var car = sl.closest('.ht-car'), fs = [].map.call(car.querySelectorAll('.ht-slide img'), function(x){ return x.currentSrc || x.src; }), ks = [].indexOf.call(car.querySelectorAll('.ht-slide'), sl);
+      var gs = [].map.call(car.querySelectorAll('.ht-slide'), function(x){ var g = x.querySelector('.ps-leg'); return g ? g.innerHTML : ''; }); lbAbrir(fs, Math.max(0, ks), gs); return; }
     var hb = ev.target.closest('[data-hotel]'); if (!hb || hb.disabled) return;
     var pb = hb.closest('.pb'), b = D.blocos.filter(function(x){ return x.id === pb.dataset.b; })[0], err = pb.querySelector('[data-err]'), hid = hb.dataset.hotel;
     if (!b) return; var atual = resp(b); if (atual && atual.r !== 'ajustar' && atual.o === hid) return;   /* já é o escolhido */
