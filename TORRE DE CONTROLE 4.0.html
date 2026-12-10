@@ -93750,5 +93750,133 @@ function gicAjustar(){
   };
 })();
 </script>
+<style id="limpa1-css">
+/* ══ LIMPEZA, ETAPA 1 (09/12/2026, pedido do Jadiel) ════════════════════════════
+   Clientes e Mentoria na barra da esquerda; Gestão em tela cheia; cartão do cliente
+   com o próximo passo e um botão só (o resto no menu "Mais"); ficha em 4 grupos. */
+#trilhoNav .tb-casa{ width:var(--tb-area-largura, calc(62px * var(--esc))); height:calc(58px * var(--esc)); gap:5px; }
+#trilhoNav .tb-casa .sg{ font-family:var(--f-b); font-size:calc(11.5px * var(--esc)); letter-spacing:0; font-weight:500; }
+#trilhoNav .tb-casa-fio{ display:block; width:60%; height:1px; margin:4px auto; background:var(--noite-fio, rgba(255,255,255,.08)); }
+html.eq-vendo:not(.mt-mentorado) #trilhoNav .tb-casa[data-casa="mentoria"]{ display:none !important; }
+@media (min-width:861px){
+  .trilho-dir .trilho-nav .tb-gc, .trilho-dir .trilho-nav .tb-mt{ display:none !important; }
+  #dlgGestao .dr-painel{ width:min(1480px, calc(100vw - 40px)) !important; height:calc(100dvh - 24px) !important; }
+}
+@media (max-width:860px){ #trilhoNav .tb-casa, #trilhoNav .tb-casa-fio{ display:none !important; } }
+/* cartão do cliente */
+#dlgGestao .eq-card .lp-acoes{ display:flex; gap:8px; align-items:stretch; margin-top:auto; }
+#dlgGestao .eq-card .lp-acoes > .bt.primario{ flex:1 1 auto; justify-content:center; min-height:38px; }
+#dlgGestao .eq-card .lp-mais{ position:relative; flex:none; }
+#dlgGestao .eq-card .lp-mais > summary{ list-style:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; height:100%; min-height:38px; padding:0 16px; border-radius:10px; border:1px solid var(--linha); color:var(--giz); font-size:calc(13.5px * var(--esc)); font-weight:600; box-sizing:border-box; }
+#dlgGestao .eq-card .lp-mais > summary::-webkit-details-marker{ display:none; }
+#dlgGestao .eq-card .lp-mais[open] > summary{ border-color:var(--ouro); }
+#dlgGestao .eq-card .lp-menu{ position:absolute; right:0; bottom:calc(100% + 6px); z-index:20; min-width:220px; display:grid; gap:2px; padding:6px; border-radius:14px; background:var(--sup-1, #161b26); border:1px solid var(--fio-forte, var(--linha)); box-shadow:0 18px 48px rgba(0,0,0,.35); }
+#dlgGestao .eq-card .lp-menu > .bt{ width:100%; justify-content:flex-start !important; border:0 !important; background:transparent !important; min-height:38px; padding:0 12px; }
+#dlgGestao .eq-card .lp-menu > .bt:hover:not([disabled]){ background:color-mix(in oklab, var(--ouro) 12%, transparent) !important; }
+#dlgGestao .eq-card .lp-menu > .bt[disabled]{ opacity:.45; }
+#dlgGestao .eq-card .gc-sinais .lp-passo{ display:block; width:100%; margin:0 0 2px; font-size:calc(10.5px * var(--esc)); font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--grafite); }
+/* ficha em grupos */
+#dlgGestao .lp-grupos{ display:flex; gap:4px; padding:4px; margin:0 0 14px; border-radius:12px; border:1px solid var(--linha); background:var(--sup-2); width:max-content; max-width:100%; overflow-x:auto; scrollbar-width:none; }
+#dlgGestao .lp-grupos button{ all:unset; box-sizing:border-box; cursor:pointer; padding:8px 16px; border-radius:9px; font-weight:600; font-size:calc(13.5px * var(--esc)); color:var(--grafite); white-space:nowrap; }
+#dlgGestao .lp-grupos button[aria-pressed="true"]{ background:var(--ouro); color:#1a1405; }
+#dlgGestao .lp-grupos button:focus-visible{ outline:2px solid var(--ouro); outline-offset:2px; }
+#dlgGestao .gfi-abas [role=tab].lp-fora{ display:none !important; }
+@media (min-width:900px){ #dlgGestao .eq-vista.fla > .lp-grupos{ grid-column:1 / -1; } }
+</style>
+<script id="limpa1-js">
+(function(){
+  if (typeof gcDesenharLista !== 'function') return;
+  /* 1 · Clientes e Mentoria na barra da esquerda (o botão da direita continua sendo o "dono": este só o aciona) */
+  function casas(){
+    try { if (typeof DB === 'undefined' || !DB) return; } catch(_){ return; }   /* antes do banco carregar, outros vigias da tela leem o DB */
+    const nav = document.getElementById('trilhoNav'); if (!nav) return;
+    const dir = document.querySelector('.trilho-dir .trilho-nav'); if (!dir) return;
+    const ini = nav.querySelector('.tb[data-area="inicio"]'); if (!ini) return;
+    [['clientes', '.tb-gc', 'i-usuarios', 'Clientes', 'Clientes: a gestão de cada cliente, propostas, emissões e cobranças'],
+     ['mentoria', '.tb-mt', 'i-bussola', 'Mentoria', 'Mentoria: seus mentorados, encontros e recados']].forEach(([k, sel, ic, nome, dica]) => {
+      const orig = dir.querySelector(sel), ja = nav.querySelector(`.tb-casa[data-casa="${k}"]`);
+      if (!orig){ if (ja) ja.remove(); return; }
+      if (ja) return;
+      const antes = [...nav.querySelectorAll('.tb-casa')].pop() || ini;
+      antes.insertAdjacentHTML('afterend', `<button type="button" class="tb tb-casa" data-casa="${k}" data-dica="${dica}" data-dica-lado="direita" aria-label="${nome}"><svg><use href="#${ic}"/></svg><span class="sg">${nome}</span></button>`);
+      nav.querySelector(`.tb-casa[data-casa="${k}"]`).onclick = () => { const o = document.querySelector('.trilho-dir .trilho-nav ' + sel); if (o) o.click(); };
+    });
+    const fio = nav.querySelector('.tb-casa-fio'), ult = [...nav.querySelectorAll('.tb-casa')].pop();
+    if (ult && (!fio || fio.previousElementSibling !== ult)){ if (fio) fio.remove(); ult.insertAdjacentHTML('afterend', '<span class="tb-casa-fio" aria-hidden="true"></span>'); }
+    if (!ult && fio) fio.remove();
+  }
+  casas(); let pend = false;
+  new MutationObserver(ms => { if (pend || !ms.some(m => m.addedNodes.length || m.removedNodes.length)) return; pend = true; queueMicrotask(() => { pend = false; casas(); }); })
+    .observe(document.documentElement, {childList:true, subtree:true});
+
+  /* 2 · cartão do cliente: próximo passo + um botão + menu "Mais" */
+  const PRI = [[/aprova/i, 0], [/Falta receber/i, 1], [/[Cc]obran/i, 2], [/vencem|vagas de CPF/i, 3], [/termo/i, 4], [/Nada pedindo/i, 8], [/servidor/i, 9]];
+  const pri = el => { const t = el.textContent; for (const [re, n] of PRI) if (re.test(t)) return n; return 5; };
+  function polir(d){
+    d = d || document.getElementById('dlgGestao'); if (!d) return;
+    d.querySelectorAll('.eq-card[data-id]').forEach(card => {
+      const si = card.querySelector('.gc-sinais');
+      if (si && !si.dataset.lp){
+        si.dataset.lp = '1';
+        const ss = [...si.querySelectorAll('.gc-sinal')].sort((a, b) => pri(a) - pri(b));
+        const mais = si.querySelector('.dz-mais');
+        ss.forEach((el, i) => { el.classList.toggle('dz-escondido', i > 0); si.insertBefore(el, mais || null); });
+        if (ss.length && pri(ss[0]) < 8) si.insertAdjacentHTML('afterbegin', '<span class="lp-passo">Próximo passo</span>');
+      }
+      if (card.querySelector('.lp-acoes')) return;
+      const a1 = card.querySelector('.eq-acoes'), a2 = card.querySelector('.gc-acoes2'); if (!a1) return;
+      const bts = [...a1.querySelectorAll('.bt'), ...(a2 ? a2.querySelectorAll('.bt') : [])];
+      const ficha = bts.find(b => b.dataset.gc === 'ficha'); if (!ficha) return;
+      const ordem = ['abrir', 'aprovar', 'emissoes', 'cobrar', 'relatorio'];
+      const pos = b => { const i = ordem.indexOf(b.dataset.gc); return i < 0 ? 99 : i; };
+      const resto = bts.filter(b => b !== ficha).sort((a, b) => pos(a) - pos(b));
+      ficha.className = 'bt p primario'; ficha.innerHTML = '<svg><use href="#i-usuarios"/></svg>Abrir cliente';
+      const box = document.createElement('div'); box.className = 'lp-acoes';
+      box.innerHTML = '<details class="lp-mais"><summary aria-label="Mais ações deste cliente">⋯ Mais</summary><div class="lp-menu" role="menu"></div></details>';
+      box.prepend(ficha);
+      const menu = box.querySelector('.lp-menu');
+      resto.forEach(b => { b.className = 'bt p fantasma'; b.setAttribute('role', 'menuitem'); menu.appendChild(b); });
+      menu.addEventListener('click', ev => { if (ev.target.closest('.bt')) box.querySelector('.lp-mais').open = false; });
+      a1.replaceWith(box); if (a2) a2.remove();
+    });
+  }
+  const _dl = gcDesenharLista;
+  gcDesenharLista = function(d){ const v = _dl.apply(this, arguments); polir(d); return v; };
+  document.addEventListener('click', ev => {
+    document.querySelectorAll('#dlgGestao .lp-mais[open]').forEach(x => { if (!x.contains(ev.target)) x.open = false; });
+  });
+
+  /* 3 · ficha em 4 grupos */
+  const GR = [['Cadastro', ['Quem é', 'Preferências', 'Termo', 'Cofre', 'Página do cliente', 'Situação']],
+              ['Viagem', ['Proposta', 'Acompanhamento', 'Pontos e origem']],
+              ['Dinheiro', ['Cobrança', 'Regras']],
+              ['Método ROTA', ['Rota', 'Jornadas', 'Diagnóstico', 'Provas', 'Diário do plano']]];
+  const grupoDe = t => { t = String(t).replace(/\s+/g, ' ').trim(); const g = GR.findIndex(([, ts]) => ts.some(x => t === x || t.indexOf(x) === 0)); return g < 0 ? 0 : g; };
+  function fichaGrupos(){
+    const d = document.getElementById('dlgGestao'); if (!d) return;
+    const vista = d.querySelector('.dr-corpo .eq-vista'), bar = vista && vista.querySelector(':scope > .gfi-abas');
+    if (!bar || bar.classList.contains('ge-abas') || vista.querySelector(':scope > .lp-grupos')) return;
+    const tabs = () => [...bar.querySelectorAll('[role=tab]')];
+    const temNo = g => tabs().some(b => grupoDe(b.textContent) === g && !b.hidden);
+    const gs = document.createElement('div'); gs.className = 'lp-grupos'; gs.setAttribute('aria-label', 'Partes da ficha');
+    gs.innerHTML = GR.map(([n], i) => temNo(i) ? `<button type="button" data-g="${i}" aria-pressed="false">${n}</button>` : '').join('');
+    vista.insertBefore(gs, bar);
+    const mostrar = g => {
+      gs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.g === g)));
+      tabs().forEach(b => b.classList.toggle('lp-fora', grupoDe(b.textContent) !== g));
+    };
+    const sinc = () => { const sel = tabs().find(b => b.getAttribute('aria-selected') === 'true'); mostrar(sel ? grupoDe(sel.textContent) : 0); };
+    gs.addEventListener('click', ev => {
+      const b = ev.target.closest('button[data-g]'); if (!b) return; const g = +b.dataset.g;
+      const alvo = tabs().find(t => grupoDe(t.textContent) === g && !t.hidden); if (alvo) alvo.click();
+      mostrar(g);
+    });
+    new MutationObserver(sinc).observe(bar, {attributes:true, subtree:true, attributeFilter:['aria-selected']});
+    sinc();
+  }
+  const _ed = gcEditar;
+  gcEditar = function(){ const v = _ed.apply(this, arguments); fichaGrupos(); setTimeout(fichaGrupos, 0); return v; };
+})();
+</script>
 </body>
 </html>
