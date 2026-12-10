@@ -91563,11 +91563,8 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     const todos = linhas(String(p.viajantes || '').replace(/[,;]/g, '\n')).map(nome).filter(Boolean);
     const txt = String(p.viajantes || '');
     if (txt.includes(';')){ const g = txt.split(';').map(f => f.split(',').map(nome).filter(Boolean)).filter(f => f.length); return g.length > 1 ? g : null; }
-    const pb = (V.blocos || []).find(b => tipoDe(b) === 'preferencias'); if (!pb) return null;
-    const g = quartosLimpos(pb.quartos).map(q => (q.p || []).map(nome).filter(Boolean)).filter(f => f.length);
-    const junta = g.flat();
-    if (g.length < 2 || junta.length !== todos.length || !todos.every(n => junta.includes(n))) return null;
-    return g;
+    /* 10/12/2026: quarto não é família (casal num quarto, meninas em outro). Família só pelo ";" no campo Viajantes. */
+    return null;
   }
   function propBase(){ if (location.protocol === 'file:') return location.origin + location.pathname; return location.origin + location.pathname.replace(/\/(a|v|p|proposta)\/(index\.html)?$/, '/').replace(/index\.html$/, '').replace(/\/?$/, '/') + 'proposta/'; }
   const linkDe = p => p.id && p.k ? propBase() + '?pv=' + p.id + '#k=' + p.k : '';
@@ -91617,7 +91614,11 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     if (pagMudou) mudouAuto.push('forma de pagamento');
     const eco = String(p.economia || '').trim(); if (ult ? eco !== String(ult.eco || '').trim() : false) mudouAuto.push(eco ? 'economia da viagem toda' : 'tirei a faixa da economia');
     const cmp = String(p.comparei || '').trim(); if (ult ? cmp !== String(ult.cmp || '').trim() : false) mudouAuto.push(cmp ? 'o que comparei para você' : 'tirei as comparações');
-    if (ult && ult.cab != null && ult.cab !== cabDe(p)) mudouAuto.push('valores do resumo');
+    if (ult && ult.cab != null && ult.cab !== cabDe(p)){ let a = [], b = []; try { a = JSON.parse(ult.cab); b = JSON.parse(cabDe(p)); } catch(_){}
+      const so = a.map((x, k) => JSON.stringify(x) !== JSON.stringify(b[k]) ? k : -1).filter(k => k >= 0).concat(a.length !== b.length ? [5] : []);
+      if (so.includes(1)) mudouAuto.push('nomes dos viajantes, uma família por linha');
+      if (so.includes(0)) mudouAuto.push('nome da viagem');
+      if (so.some(k => k >= 2)) mudouAuto.push('valores do resumo'); }
     if (ult && !mudouAuto.length && !String(p.mudouTx || '').trim()) return avisar('Nada mudou desde a versão ' + ult.n + '.', 'alerta');
     const n = (ult ? ult.n : 0) + 1;
     const V = {n, em:Date.now(), mudou:String(p.mudouTx || '').trim() || (ult ? 'Atualizado: ' + mudouAuto.join('; ') : ''), pag, eco, cmp, cab:cabDe(p), blocos:JSON.parse(JSON.stringify(pubs))};
@@ -92120,7 +92121,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       </div>
       <div class="ppv-abas" role="tablist" aria-label="Partes da proposta">${ABAS.map(([k, n]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${aba === k}">${n}${selo(k)}</button>`).join('')}</div>
       ${pn('geral', `<div class="ppv-topo">
-        <div class="ppv-form">${campo('Nome da viagem', inp('titulo', p.titulo, 'África do Sul e Maurício · jan/fev 2027'))}${campo('Viajantes (primeiro nome, separados por vírgula; famílias separadas por ponto e vírgula)', inp('viajantes', p.viajantes, 'Alexandre, Vanessa; Marcel, Fernanda'))}
+        <div class="ppv-form">${campo('Nome da viagem', inp('titulo', p.titulo, 'África do Sul e Maurício · jan/fev 2027'))}${campo('Viajantes (vírgula entre nomes; ponto e vírgula entre famílias: cada família numa linha na página)', inp('viajantes', p.viajantes, 'Alexandre, Vanessa, Giovana, Natália; Marcel, Fernanda, Mariana'))}
           ${campo('Meu serviço de organização (R$)', inp('servico', p.servico, '900,00', 1))}${campo('Meu serviço nos hotéis (R$)', inp('servicoHotel', p.servicoHotel, '0,00', 1))}${campo('Crédito de indicação (R$)', inp('credito', p.credito, '0,00', 1))}${campo('Total nos sites (R$)', inp('siteTotal', p.siteTotal, 'soma das opções, se preenchidas', 1))}</div>
         ${campo('Economia comprovada (mesmo serviço e mesma condição, abaixo do site; soma no total) · uma linha cada: descrição | valor | como calculei', `<textarea data-pk="economia" rows="${Math.max(2, linhas(p.economia).length + 1)}" style="min-height:0" placeholder="Executivas LATAM em 2 reservas, em vez das 4 juntas | 7.340,10 | 4 juntas: R$ 79.592,12 · em 2 reservas: R$ 71.052,02 (site LATAM, 06/12)">${esc(p.economia || '')}</textarea>${(() => { const L0 = ecoLinhas(p.economia); return L0.length ? `<small class="ppv-hist">Total na página: <b>${R(L0.reduce((a, x) => a + x.v, 0))}</b> · ${L0.length} ${L0.length === 1 ? 'linha' : 'linhas'}</small>` : ''; })()}`)}
         ${campo('Comparei para você (não soma na economia) · uma linha cada: item | opção VEM | preço | nota | outra opção | preço | nota | o que muda', `<textarea data-pk="comparei" rows="${Math.max(2, linhas(p.comparei).length + 1)}" style="min-height:0" placeholder="Península do Cabo, privado | Craig Tours | 2814 | 5,0 (42) | Beyond Africa | 7132,98 | 4,9 (788) | Craig devolve até 15 dias antes; a outra, até 24 h">${esc(p.comparei || '')}</textarea>`)}
