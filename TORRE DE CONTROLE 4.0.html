@@ -56884,7 +56884,11 @@ function ppRender(){
   const p = ptProg, canal = typeof ptCanalDe === 'function' ? ptCanalDe(p) : '', usaCPF = !canaisDe(p) || canalCPF(p, canal);
   const nomeP = canaisDe(p) ? nomeCanal(p, canal) : prog(p).n;
   const ls = todas.filter(l => l.prog === p && l.qtd > 0).sort((a, b) => b.qtd - a.qtd || String(a.conta.nome).localeCompare(String(b.conta.nome), 'pt-BR'));
-  const itens = ls.map(l => { const m = ptMeta(l, canal); return {l, m, total:l.qtd / 1000 * m.v, cpf:ppCpf(l, usaCPF)}; });
+  /* 10/12/2026 (pedido do Jadiel): à esquerda o CUSTO atual do milheiro, à direita o valor proposto. Sai o "vendendo tudo". */
+  let cpC = {}, cpP = {}; try { cpC = (cpmPorProgramaConta() || {})[p] || {}; cpP = cpmPorPrograma() || {}; } catch(_){}
+  const fonteCusto = l => cpC[l.conta.id] != null ? 'custo desta conta' : cpP[p] != null ? 'média do programa' : 'estimado: sem compra lançada';
+  const itens = ls.map(l => { const m = ptMeta(l, canal); return {l, m, total:l.qtd / 1000 * m.v, cpf:ppCpf(l, usaCPF), fc:fonteCusto(l)}; });
+  const custoTot = soma(itens.map(x => x.l.qtd / 1000 * (Number(x.l.cpm) || 0)));
   const qtd = soma(itens.map(x => x.l.qtd)), receita = soma(itens.map(x => x.total));
   const comTeto = itens.filter(x => x.cpf.lim);
   const livres = soma(comTeto.map(x => x.cpf.livre)), lims = soma(comTeto.map(x => x.cpf.lim));
@@ -56899,16 +56903,16 @@ function ppRender(){
     </div>
     <div class="pp-kpis">
       <div><small>Milhas</small><b>${nBR(qtd)}</b><span>somando as ${itens.length === 1 ? 'conta' : itens.length + ' contas'}</span></div>
+      <div><small>Custo médio</small><b>${brl2(qtd ? custoTot / qtd * 1000 : 0)}</b><span>por milheiro, hoje</span></div>
       <div><small>Valor proposto médio</small><b class="jade">${brl2(qtd ? receita / qtd * 1000 : 0)}</b><span>por milheiro</span></div>
-      <div><small>Vendendo tudo</small><b>${brl(receita)}</b><span>no valor proposto</span></div>
       <div><small>CPFs</small><b>${cpfKpi[0]}</b><span>${cpfKpi[1]}</span></div>
     </div>
     <div class="pp-cards">${itens.map(x => `<article class="pp-card${x.cpf.lim && x.cpf.livre === 0 ? ' travada' : ''}" data-pp-conta="${esc(x.l.conta.id)}">
         <div class="pp-quem">${avatarDe(x.l.conta.id, 'pv-ini')}<div><b>${esc(nomeCurto(x.l.conta.nome))}</b><small>${esc(x.l.nivel || prog(p).n)}</small></div>${x.cpf.lim && x.cpf.livre === 0 ? '<span class="etq brasa">sem vaga</span>' : ''}</div>
         <div class="pp-mi"><b>${nBR(x.l.qtd)}</b><span>milhas</span></div>
         <div class="pp-valores">
+          <div data-dica="Quanto custou, hoje, cada mil milhas desta conta (${x.fc})."><small>Custo atual</small><b>${brl2(Number(x.l.cpm) || 0)}</b><em>${x.fc}</em></div>
           <div data-dica="Valor proposto para vender cada mil milhas desta conta (${fonte(x.m)}). Para mudar, ajuste a meta na Vitrine de venda."><small>Valor proposto</small><b class="${x.m.fonte === 'minha' ? 'ouro' : 'jade'}">${brl2(x.m.v)}</b><em>${fonte(x.m)}</em></div>
-          <div data-dica="Quanto entra vendendo todas as milhas desta conta no valor proposto."><small>Vendendo tudo</small><b>${brl(x.total)}</b><em>${nBR(x.l.qtd)} milhas</em></div>
         </div>
         <div class="pp-cpf" data-dica="${esc(x.l.pol && x.l.pol.nota ? x.l.pol.nota : 'Vagas de CPF desta conta.')}"><div class="pp-cpf-top"><small>CPFs</small><b class="${x.cpf.cls}">${x.cpf.txt}</b></div>${x.cpf.html}</div>
       </article>`).join('')}</div>`;
