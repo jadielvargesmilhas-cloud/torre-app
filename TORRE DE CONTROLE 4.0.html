@@ -92334,6 +92334,8 @@ html, body{ overflow-x:clip; }
 .pv-sec small{ display:block; margin-top:3px; font:500 12px/1.3 var(--sans); opacity:.72; }
 .pv-sec[aria-selected=true]{ border-color:var(--gold); background:linear-gradient(180deg, color-mix(in srgb, var(--gold) 20%, var(--bg, #0b1230)), color-mix(in srgb, var(--gold) 8%, var(--bg, #0b1230))); box-shadow:0 0 0 1px var(--gold) inset, 0 12px 26px -16px color-mix(in srgb, var(--gold) 80%, transparent); }
 .pv-sec i{ position:absolute; top:-4px; right:-4px; width:12px; height:12px; border-radius:50%; background:#F2A541; box-shadow:0 0 0 3px color-mix(in srgb, #F2A541 30%, transparent); }
+.pv-sec i.ok{ width:16px; height:16px; top:-6px; right:-6px; display:grid; place-items:center; background:#2FB37A; box-shadow:0 0 0 3px color-mix(in srgb, #2FB37A 30%, transparent); }
+.pv-secs .pv-sec i.ok svg{ width:11px; height:11px; fill:none; stroke:#fff; stroke-width:3.4; stroke-linecap:round; stroke-linejoin:round; color:#fff; }
 .pv-secs + .pv-dias{ margin-top:14px; } [data-secp]{ margin-top:14px; } [data-secp][hidden]{ display:none !important; }
 .pb-tipo{ display:inline-flex; align-items:center; gap:6px; font:700 10.5px/1 var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--gold); }
 .pb-tipo svg{ width:14px; height:14px; } .pb-tipo.voo svg{ fill:currentColor; } .pb-tipo.hotel svg{ fill:none; }
@@ -93063,17 +93065,18 @@ ${GPV_LUZ_JS}
     var voos = D.blocos.filter(function(b){ return b.tipo !== 'hotel' && b.tipo !== 'preferencias' && b.tipo !== 'passeio'; }), hot = D.blocos.filter(function(b){ return b.tipo === 'hotel' || b.tipo === 'preferencias'; }),
       pas = D.blocos.filter(function(b){ return b.tipo === 'passeio'; });
     if ((voos.length ? 1 : 0) + (hot.length ? 1 : 0) + (pas.length ? 1 : 0) < 2) return '<div class="pv-dias">' + hot.filter(function(b){ return b.tipo === 'preferencias'; }).concat(voos, hot.filter(function(b){ return b.tipo === 'hotel'; }), pas).map(blocoHTML).join('') + '</div>';
-    function conta(L, ehHotel){ var c = {}; L.forEach(function(b){ if (b.tipo === 'preferencias'){ if (!pfEstado(b).em) c.form = 1; return; } var st = stDe(b); c[st] = (c[st] || 0) + 1; });
+    function conta(L, ehHotel){ var c = {}, tot = 0; L.forEach(function(b){ if (b.tipo === 'preferencias'){ if (!pfEstado(b).em) c.form = 1; return; } var st = stDe(b); tot++; c[st] = (c[st] || 0) + 1; });
       var t = []; if (c.decidir) t.push(c.decidir + (ehHotel ? ' para escolher' : ' para aprovar')); if (c.preco) t.push(c.preco + ' com preço novo'); if (c.ajustar) t.push(c.ajustar + ' com ajuste');
       if (c.aprovado) t.push(c.aprovado + (ehHotel ? (c.aprovado === 1 ? ' escolhido' : ' escolhidos') : (c.aprovado === 1 ? ' aprovado' : ' aprovados'))); if (c.emitido) t.push(c.emitido + (ehHotel ? ' reservado' + (c.emitido > 1 ? 's' : '') : ' emitido' + (c.emitido > 1 ? 's' : '')));
       if (c.form) t.unshift('formulário para responder');
-      return {t:t.join(' · '), pend:!!(c.decidir || c.preco || c.form)}; }
+      /* 10/12/2026: tudo aprovado/escolhido ou emitido/reservado = selo verde com ✓ (pedido do Jadiel) */
+      return {t:t.join(' · '), pend:!!(c.decidir || c.preco || c.form), ok:tot > 0 && !c.form && (c.aprovado || 0) + (c.emitido || 0) === tot}; }
     var cv = conta(voos, false), ch = conta(hot, true), cp = conta(pas, false), nh = hot.filter(function(b){ return b.tipo === 'hotel'; }).length;
     /* formulário ainda sem resposta: fica ACIMA das seções (é o primeiro passo dos hotéis); respondido, vai para Hospedagem */
     var prefs = hot.filter(function(b){ return b.tipo === 'preferencias'; }), prefTopo = prefs.filter(function(b){ return !pfEstado(b).em; }), prefDentro = prefs.filter(function(b){ return pfEstado(b).em; });
     var tem = {voo:voos.length > 0, hot:hot.length > 0, pas:pas.length > 0};
     var sec = tem[SEC] ? SEC : (tem.voo && (cv.pend || (!ch.pend && !cp.pend))) ? 'voo' : (tem.hot && ch.pend) ? 'hot' : (tem.pas && cp.pend) ? 'pas' : tem.voo ? 'voo' : tem.hot ? 'hot' : 'pas';
-    var aba = function(k, ic, tit, n, c){ return '<button type="button" class="pv-sec" role="tab" data-sec="' + k + '" aria-selected="' + (sec === k) + '">' + ic + '<span><b>' + tit + ' <em>' + n + '</em></b><small>' + (c.t || '—') + '</small></span>' + (c.pend ? '<i aria-label="tem pendência"></i>' : '') + '</button>'; };
+    var aba = function(k, ic, tit, n, c){ return '<button type="button" class="pv-sec" role="tab" data-sec="' + k + '" aria-selected="' + (sec === k) + '">' + ic + '<span><b>' + tit + ' <em>' + n + '</em></b><small>' + (c.t || '—') + '</small></span>' + (c.pend ? '<i aria-label="tem pendência"></i>' : c.ok ? '<i class="ok" aria-label="tudo certo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>' : '') + '</button>'; };
     var nAbas = (tem.voo ? 1 : 0) + (tem.hot ? 1 : 0) + (tem.pas ? 1 : 0);
     return (prefTopo.length ? '<div class="pv-dias">' + prefTopo.map(blocoHTML).join('') + '</div>' : '') + '<div class="pv-secs' + (nAbas > 2 ? ' tres' : '') + '" role="tablist" aria-label="Partes da viagem">' + (tem.voo ? aba('voo', SV.aviao, 'Voos', voos.length, cv) : '') + (tem.hot ? aba('hot', SP.hotel, 'Hospedagens', nh, ch) : '') + (tem.pas ? aba('pas', SV2('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'), 'Passeios', pas.length, cp) : '') + '</div>'
       + (tem.voo ? '<div class="pv-dias" data-secp="voo"' + (sec === 'voo' ? '' : ' hidden') + '>' + voos.map(blocoHTML).join('') + '</div>' : '')
