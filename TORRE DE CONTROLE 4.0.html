@@ -76897,6 +76897,7 @@ function abrirMudarPlano(id){
   /* a lista marca o que já está na nuvem; o que ficou só aqui (antes desta
      versão, ou sem internet na hora) sobe sozinho */
   function marcarNaNuvem(id){
+    if (typeof DB === 'undefined' || !DB) return;
     let mudou = false;
     Object.values(DB.provas || {}).forEach(l => (l || []).forEach(it => { if (it.id === id && !it.nv){ it.nv = 1; mudou = true; } }));
     if (mudou) salvar();
@@ -76905,6 +76906,7 @@ function abrirMudarPlano(id){
   function agendarEnvio(ms){ clearTimeout(envioAg); envioAg = setTimeout(enviarPendentes, ms || 4000); }
   async function enviarPendentes(){
     if (enviando || !nuvemOk()) return 0;
+    if (typeof DB === 'undefined' || !DB){ agendarEnvio(3000); return 0; }   /* 10/12/2026: em aparelho lento o timer chegava antes do banco carregar (erro "provas") */
     enviando = true; let n = 0;
     try {
       const its = []; Object.values(DB.provas || {}).forEach(l => (l || []).forEach(it => { if (it.t !== 'link' && !it.nv && !it.nvGrande) its.push(it); }));
@@ -91361,21 +91363,26 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
   /* 08/12/2026, 11h24 (Jadiel): "Economia da viagem toda" — uma linha cada: "descrição | valor". Mostra no topo da página do cliente. */
   /* 08/12/2026, 11h35: terceira parte opcional = "como calculei" (a prova da conta, em letra menor) */
   const ecoLinhas = t => String(t || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const x = l.split('|').map(s => s.trim()); return {t:x[0] || '', v:x.length > 1 ? centavos(nnum(x[1])) : 0, d:x.slice(2).join(' | ')}; }).filter(x => x.t).slice(0, 12);
+  /* 10/12/2026 (doc vem-mostrar-vantagens-ao-cliente-1012): "Comparei para você", uma linha cada:
+     item | opção VEM | preço | nota | outra opção | preço | nota | o que muda. Mostra a diferença; NÃO soma na economia. */
+  const cmpLinhas = t => String(t || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const x = l.split('|').map(s => s.trim());
+      const a = {n:x[1] || '', v:centavos(nnum(x[2])), nota:x[3] || ''}, b = {n:x[4] || '', v:centavos(nnum(x[5])), nota:x[6] || ''};
+      return {t:x[0] || '', a, b, dif:a.v && b.v ? centavos(b.v - a.v) : 0, muda:x.slice(7).join(' | ')}; }).filter(x => x.t && x.a.n && x.b.n).slice(0, 20);
   function resumo(p, blocos){
     const bs = (blocos || p.blocos).filter(b => b.pub !== false && (b.opcoes || []).length);
     if (!bs.length) return null;
-    let pass = 0, hosp = 0, siteSoma = 0, siteTodos = true;
-    bs.forEach(b => { const o = opValida(p, b); if (!o) return; if (tipoDe(b) === 'hotel'){ hosp += opGrupo(o); return; } pass += opGrupo(o); if (nnum(o.site) > 0) siteSoma += nnum(o.site); else siteTodos = false; });
+    let pass = 0, hosp = 0, pas = 0, siteSoma = 0, siteTodos = true;
+    bs.forEach(b => { const o = opValida(p, b); if (!o) return; if (tipoDe(b) === 'hotel'){ hosp += opGrupo(o); return; } if (tipoDe(b) === 'passeio'){ pas += opGrupo(o); return; } pass += opGrupo(o); if (nnum(o.site) > 0) siteSoma += nnum(o.site); else siteTodos = false; });
     const site = nnum(p.siteTotal) > 0 ? nnum(p.siteTotal) : (siteTodos ? siteSoma : 0);
     /* 08/12/2026, 11h55: serviço dos hotéis em campo próprio: entra no total, fica fora da regra 18 (que é das passagens) */
-    const serv = nnum(p.servico), servH = hosp > 0 ? nnum(p.servicoHotel) : 0, cred = nnum(p.credito), paga = pass + hosp + serv + servH - cred;
+    const serv = nnum(p.servico), servH = hosp > 0 ? nnum(p.servicoHotel) : 0, cred = nnum(p.credito), paga = pass + hosp + pas + serv + servH - cred;   /* 10/12/2026: passeios e traslados entram no total, fora da regra 18 */
     /* 08/12/2026, 11h04 (regra 18 · seção 5 da especificação): o "Total nos sites" é das PASSAGENS. A comparação é
        passagens + serviço − crédito contra os sites; a hospedagem fica fora (é mostrada à parte e entra só no total a pagar). */
     const aereo = centavos(pass + serv - cred);
-    return {pass, hosp, serv, servH, cred, paga, aereo, site, eco:site ? centavos(site - aereo) : 0, pct:site ? (site - aereo) / site * 100 : 0};
+    return {pass, hosp, pas, serv, servH, cred, paga, aereo, site, eco:site ? centavos(site - aereo) : 0, pct:site ? (site - aereo) / site * 100 : 0};
   }
   /* assinatura do conteúdo de um bloco (para saber o que mudou de uma versão para outra) */
-  const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])].concat(b.voos || b.avisos || b.conexao ? [b.voos || '', b.avisos || '', b.conexao || ''] : []).concat(b.tipo === 'hotel' ? ['hotel', b.checkin || '', b.checkout || '', JSON.stringify(b.hoteis || [])] : []).concat(b.tipo === 'preferencias' ? ['pref', JSON.stringify(b.quartos || []), JSON.stringify(b.paradas || []), b.lembrete || ''] : []));
+  const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])].concat(b.voos || b.avisos || b.conexao ? [b.voos || '', b.avisos || '', b.conexao || ''] : []).concat(b.tipo === 'hotel' ? ['hotel', b.checkin || '', b.checkout || '', JSON.stringify(b.hoteis || [])] : []).concat(b.tipo === 'preferencias' ? ['pref', JSON.stringify(b.quartos || []), JSON.stringify(b.paradas || []), b.lembrete || ''] : []).concat(b.tipo === 'passeio' ? ['passeio', b.empresa || '', nnum(b.nota), nnum(b.avaliacoes), b.inclui || '', b.cancelamento || ''] : []));
   /* 07/12/2026: voo estruturado (um por linha): "Companhia | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg | Voo direto" */
   const pontoVoo = s => { const m = String(s || '').trim().match(/^([A-Z]{3})\b\s*[·-]?\s*(.*)$/); return m ? {c:m[1], n:m[2]} : {c:'', n:String(s || '').trim()}; };
   const vooDe = l => { const x = String(l).split('|').map(s => s.trim()); return {cia:x[0] || '', de:pontoVoo(x[1]), para:pontoVoo(x[2]), sai:x[3] || '', chega:x[4] || '', mala:x[5] || '', tipo:x[6] || ''}; };
@@ -91383,7 +91390,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
   const precoDe = b => JSON.stringify((b.opcoes || []).map(o => [nnum(o.porPessoa), nnum(o.grupo), nnum(o.pax)]));
   /* 07/12/2026 (seção 11): bloco de HOTEL. Chave de cada dia = data + tipo (sem tipo = voo). Cada hotel vira uma opção do dia:
      o resumo, o controle de preço e a escolha do cliente usam o mesmo caminho testado do Aprovo. */
-  const tipoDe = b => b && b.tipo === 'hotel' ? 'hotel' : b && b.tipo === 'preferencias' ? 'preferencias' : 'voo';
+  const tipoDe = b => b && b.tipo === 'hotel' ? 'hotel' : b && b.tipo === 'preferencias' ? 'preferencias' : b && b.tipo === 'passeio' ? 'passeio' : 'voo';
   /* 07/12/2026 (seção 12): formulário "Antes dos hotéis" (preferências de hospedagem). Um por proposta, sem data, no topo. */
   const CAMA_TX = {casal:'1 cama de casal', solteiro:'2 camas de solteiro', tanto:'cama: tanto faz'};
   const EST_TX = {pratico:'Prático ★', conforto:'Conforto ★★', luxo:'Luxo ★★★'};
@@ -91499,6 +91506,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     [/\(?\b\d{2}\)?\s?9\d{4}[-\s]?\d{4}\b/, 'número que parece telefone'],
     [/\b[A-Z]{2}\d{6}\b/, 'número que parece passaporte'],
     [/passaporte|\bcpf\b|cart[aã]o final|milheiro|\bcpm\b/i, 'palavra proibida (passaporte, CPF, cartão, milheiro)'],
+    [/comiss[aã]o|tarifa de ag[eê]ncia|\bmargem\b/i, 'palavra proibida (comissão, tarifa de agência, margem)'],
     [/smiles|latam ?pass|livelo|esfera|tudoazul|azul fidelidade|avios|iberia plus|lifemiles|aadvantage|aeroplan|miles ?& ?go|flying blue|krisflyer|atmos|\bconta (do|da|de)\b/i, 'nome de programa de milhas ou de conta']
   ];
   function conferir(payload){
@@ -91523,6 +91531,8 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       const [st, stTx] = situacao(p, b), r = ultimaResp(p, b.id);
       return {id:b.id, data:b.data || '', dia:diaTx(b.data), titulo:b.titulo || '', linhas:linhas(b.linhas), consultado:b.consultado || '', st, stTx, loc:b.loc || '',
         voos:linhas(b.voos).map(vooDe), conexao:String(b.conexao || '').trim(), avisos:linhas(b.avisos),
+        empresa:tipoDe(b) === 'passeio' ? String(b.empresa || '') : '', nota:tipoDe(b) === 'passeio' ? nnum(b.nota) : 0, avaliacoes:tipoDe(b) === 'passeio' ? Math.round(nnum(b.avaliacoes)) : 0,
+        inclui:tipoDe(b) === 'passeio' ? linhas(b.inclui) : [], cancelamento:tipoDe(b) === 'passeio' ? String(b.cancelamento || '') : '',
         tipo:tipoDe(b), checkin:b.tipo === 'hotel' ? String(b.checkin || '') : '', checkout:b.tipo === 'hotel' ? String(b.checkout || '') : '', hoteis:b.tipo === 'hotel' ? hoteisLimpos(b.hoteis) : [],
         resp:st !== 'preco' && r && r.ver >= verMudou(p, b.id) ? {r:r.r === 'tudo' ? 'aprovo' : r.r, o:r.o || '', t:r.t || '', em:r.em || 0, c:r.c === 'zap' ? 'zap' : ''} : null,
         opcoes:(b.opcoes || []).map(o => ({id:o.id, titulo:o.titulo || '', linhas:linhas(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || 1, grupo:opGrupo(o), rec:!!o.rec}))};
@@ -91530,7 +91540,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     const res = resumo(p, V.blocos);
     return {v:V.n, em:V.em, mudou:linhas(V.mudou), titulo:p.titulo || '', viajantes:linhas(String(p.viajantes || '').replace(/[,;]/g, '\n')).map(x => x.split(/\s+/)[0]), familias:familiasDe(p, V),
       primeiro:acpNome(c.nome), resumo:res && res.site ? res : (res ? Object.assign({}, res, {site:0, eco:0, pct:0}) : null),
-      pag:linhas(V.pag), eco:ecoLinhas(V.eco), blocos, tk:p.id, fone:VEM_ZAP};
+      pag:linhas(V.pag), eco:ecoLinhas(V.eco), cmp:cmpLinhas(V.cmp), blocos, tk:p.id, fone:VEM_ZAP};
   }
   /* 10/12/2026: viajantes por família, uma por linha na página. Vale o que o Jadiel separar com ";" no campo
      Viajantes; sem isso, os quartos do formulário "Antes dos hotéis" (um por família), se cobrirem todo mundo. */
@@ -91591,10 +91601,11 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     const pag = String(p.pagamento || '').trim(), pagMudou = !!ult && pag !== String(ult.pag || '').trim();
     if (pagMudou) mudouAuto.push('forma de pagamento');
     const eco = String(p.economia || '').trim(); if (ult ? eco !== String(ult.eco || '').trim() : false) mudouAuto.push(eco ? 'economia da viagem toda' : 'tirei a faixa da economia');
+    const cmp = String(p.comparei || '').trim(); if (ult ? cmp !== String(ult.cmp || '').trim() : false) mudouAuto.push(cmp ? 'o que comparei para você' : 'tirei as comparações');
     if (ult && ult.cab != null && ult.cab !== cabDe(p)) mudouAuto.push('valores do resumo');
     if (ult && !mudouAuto.length && !String(p.mudouTx || '').trim()) return avisar('Nada mudou desde a versão ' + ult.n + '.', 'alerta');
     const n = (ult ? ult.n : 0) + 1;
-    const V = {n, em:Date.now(), mudou:String(p.mudouTx || '').trim() || (ult ? 'Atualizado: ' + mudouAuto.join('; ') : ''), pag, eco, cab:cabDe(p), blocos:JSON.parse(JSON.stringify(pubs))};
+    const V = {n, em:Date.now(), mudou:String(p.mudouTx || '').trim() || (ult ? 'Atualizado: ' + mudouAuto.join('; ') : ''), pag, eco, cmp, cab:cabDe(p), blocos:JSON.parse(JSON.stringify(pubs))};
     const antes = JSON.parse(JSON.stringify(p));
     mudar(cid, q => { if (!q.id) q.id = ID(12); if (!q.k) q.k = gpvB64(crypto.getRandomValues(new Uint8Array(16))); q.versoes.push(V); q.mudouTx = ''; }, true);
     try {
@@ -91687,8 +91698,8 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     catch(_){ return avisar('Não entendi o texto colado. Na conversa, toque em Copiar no bloco inteiro e cole de novo.', 'erro', 9000); }
     if (!j || typeof j !== 'object' || !Array.isArray(j.blocos) || !j.blocos.length) return avisar('O texto colado não tem os dias da viagem.', 'erro', 9000);
     const L = v => Array.isArray(v) ? v.map(String).join('\n') : String(v == null ? '' : v);
-    const ach = conferir({titulo:j.titulo, viajantes:L(j.viajantes), pagamento:L(j.pagamento),
-      blocos:j.blocos.map(b => ({titulo:b.titulo, linhas:L(b.linhas), avisos:L(b.avisos), conexao:L(b.conexao), voos:(Array.isArray(b.voos) ? b.voos : []).map(vooTx).join('\n'), opcoes:(b.opcoes || []).map(o => ({titulo:o.titulo, linhas:L(o.linhas)})),
+    const ach = conferir({titulo:j.titulo, viajantes:L(j.viajantes), pagamento:L(j.pagamento), economia:JSON.stringify(j.economia || ''), comparei:JSON.stringify(j.comparei || ''),
+      blocos:j.blocos.map(b => ({titulo:b.titulo, linhas:L(b.linhas), empresa:L(b.empresa), inclui:L(b.inclui), cancelamento:L(b.cancelamento), avisos:L(b.avisos), conexao:L(b.conexao), voos:(Array.isArray(b.voos) ? b.voos : []).map(vooTx).join('\n'), opcoes:(b.opcoes || []).map(o => ({titulo:o.titulo, linhas:L(o.linhas)})),
         lembrete:L(b.lembrete), paradas:(Array.isArray(b.paradas) ? b.paradas : []).map(x => [x && x.cidade, x && x.datas].join(' ')).join('\n'),
         checkin:L(b.checkin), checkout:L(b.checkout), hoteis:(Array.isArray(b.hoteis) ? b.hoteis : []).map(h => { const x = Object.assign({}, h); delete x.fotos; return x; })}))});
     if (ach.length) return avisar('Não trouxe, porque tem dado que não pode ir para o cliente: ' + ach.join('; '), 'erro', 12000);
@@ -91698,7 +91709,10 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       if (j.viajantes != null) q.viajantes = Array.isArray(j.viajantes) ? j.viajantes.join(', ') : String(j.viajantes);
       ['servico', 'servicoHotel', 'credito', 'siteTotal'].forEach(k => { if (k in j) q[k] = j[k] == null || j[k] === '' ? 0 : nnum(j[k]); });
       if (j.pagamento != null) q.pagamento = L(j.pagamento);
-      if (j.economia != null) q.economia = Array.isArray(j.economia) ? j.economia.map(x => typeof x === 'string' ? x : (x.t || x.texto || '') + ' | ' + (x.v != null ? x.v : x.valor || '')).join('\n') : String(j.economia);
+      if (j.economia != null) q.economia = Array.isArray(j.economia) ? j.economia.map(x => typeof x === 'string' ? x : [(x.t || x.texto || ''), (x.v != null ? x.v : x.valor || '')].concat(x.d || x.como ? [x.d || x.como] : []).join(' | ')).join('\n') : String(j.economia);
+      /* 10/12/2026: "Comparei para você": [{item, vem:{nome, preco, nota}, outra:{nome, preco, nota}, muda}] ou linhas prontas */
+      if (j.comparei != null) q.comparei = Array.isArray(j.comparei) ? j.comparei.map(x => typeof x === 'string' ? x : [x.item || x.t || '', (x.vem || x.a || {}).nome || '', (x.vem || x.a || {}).preco != null ? (x.vem || x.a).preco : '', (x.vem || x.a || {}).nota || '',
+        (x.outra || x.b || {}).nome || '', (x.outra || x.b || {}).preco != null ? (x.outra || x.b).preco : '', (x.outra || x.b || {}).nota || '', x.muda || ''].map(v => String(v).replace(/\|/g, '/')).join(' | ')).join('\n') : String(j.comparei);
       if (j.mudou != null){ const mt = L(j.mudou).trim(), uv = q.versoes[q.versoes.length - 1]; q.mudouTx = uv && String(uv.mudou || '').trim() === mt ? '' : mt; }   /* o mesmo texto já publicado não conta como novidade */
       /* 07/12/2026 (seção 11): cada dia é DATA + TIPO. Um hotel em 02/02 nunca toma o lugar do voo de 02/02.
          O que foi colado substitui só os dias do MESMO tipo; os dias de outro tipo ficam como estavam. */
@@ -91719,11 +91733,14 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
           nb.cotadoEm = v && assin(v) === assin(nb) ? nnum(v.cotadoEm) : Date.now();   /* quando este hotel foi cotado (para saber se as preferências mudaram depois) */
           return nb;
         }
+        /* 10/12/2026: passeio ou traslado: preço do grupo vira a opção (o Aprovo usa o mesmo caminho do voo) */
+        if (t === 'passeio' && !(b.opcoes || []).length && nnum(b.grupo) > 0) b = Object.assign({}, b, {opcoes:[{titulo:String(b.empresa || b.titulo || ''), grupo:nnum(b.grupo), porPessoa:nnum(b.porPessoa), pax:nnum(b.pax) || '', rec:true}]});
         const ops = (b.opcoes || []).map((o, k) => { const vo = v && (v.opcoes || []).find(x => x.titulo === o.titulo);
           return {id:vo ? vo.id : ID(5), titulo:String(o.titulo || ''), linhas:L(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || '', grupo:nnum(o.grupo), site:nnum(o.site), rec:o.rec != null ? !!o.rec : k === 0}; });
         if (ops.length && !ops.some(o => o.rec)) ops[0].rec = true;
         return {id:v ? v.id : ID(6), data:String(b.data || ''), titulo:String(b.titulo || ''), linhas:L(b.linhas), consultado:String(b.consultado || ''),
           voos:(Array.isArray(b.voos) ? b.voos : b.voos ? [b.voos] : []).map(vooTx).join('\n'), conexao:L(b.conexao), avisos:L(b.avisos),
+          ...(t === 'passeio' ? {tipo:'passeio', empresa:String(b.empresa || ''), nota:nnum(b.nota) || '', avaliacoes:nnum(b.avaliacoes) || '', inclui:L(b.inclui), cancelamento:String(b.cancelamento || '')} : {}),
           pub:b.pub !== false, loc:v && v.loc ? v.loc : String(b.loc || ''), opcoes:ops, _aberto:false};
       });
       const tiposColados = new Set(j.blocos.map(tipoDe));
@@ -91744,8 +91761,8 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     });
     /* a página no ar passa a mostrar a situação certa de cada dia na hora (mesma versão, mesmo link) */
     if (prop(cli(cid)).versoes.length && !pendente(prop(cli(cid)))) gravarServidor(cli(cid), prop(cli(cid))).catch(e => console.warn('proposta: situação no link', e));
-    const nHot = j.blocos.filter(b => tipoDe(b) === 'hotel').length, nPref = j.blocos.filter(b => tipoDe(b) === 'preferencias').length, nVoo = j.blocos.length - nHot - nPref;
-    const partes = [nPref ? 'o formulário "Antes dos hotéis"' : '', nVoo ? nVoo + (nVoo === 1 ? ' dia de voo' : ' dias de voo') : '', nHot ? nHot + (nHot === 1 ? ' bloco de hotel' : ' blocos de hotel') : ''].filter(Boolean);
+    const nHot = j.blocos.filter(b => tipoDe(b) === 'hotel').length, nPref = j.blocos.filter(b => tipoDe(b) === 'preferencias').length, nPas = j.blocos.filter(b => tipoDe(b) === 'passeio').length, nVoo = j.blocos.length - nHot - nPref - nPas;
+    const partes = [nPref ? 'o formulário "Antes dos hotéis"' : '', nVoo ? nVoo + (nVoo === 1 ? ' dia de voo' : ' dias de voo') : '', nHot ? nHot + (nHot === 1 ? ' bloco de hotel' : ' blocos de hotel') : '', nPas ? nPas + (nPas === 1 ? ' passeio ou traslado' : ' passeios e traslados') : ''].filter(Boolean);
     avisar(`Trouxe ${partes.length > 1 ? partes.slice(0, -1).join(', ') + ' e ' + partes[partes.length - 1] : partes[0] || 'nada'}${nZap ? ' e ' + nZap + (nZap === 1 ? ' aprovação' : ' aprovações') + ' do WhatsApp' : ''}. Confira e, quando estiver certo, toque em Publicar.`, 'ok', 9000);
   }
 
@@ -91758,6 +91775,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     if (pubs.some(b => { const x = (V.blocos || []).find(y => y.id === b.id); return !x || assin(x) !== assin(b); })) return true;
     if (String(p.pagamento || '').trim() !== String(V.pag || '').trim()) return true;
     if (String(p.economia || '').trim() !== String(V.eco || '').trim()) return true;
+    if (String(p.comparei || '').trim() !== String(V.cmp || '').trim()) return true;
     if (V.cab != null && V.cab !== cabDe(p)) return true;   /* nome da viagem, viajantes, serviço, crédito, total nos sites */
     return !!String(p.mudouTx || '').trim();
   }
@@ -91772,7 +91790,8 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       else if (assin(x) !== assin(b)) L.push('Muda: ' + rot(b) + (precoDe(x) !== precoDe(b) ? ' (o valor muda)' : '')); });
     vb.filter(x => !pubs.some(b => b.id === x.id)).forEach(x => L.push('Sai da página: ' + rot(x) + (tipoDe(x) === 'hotel' && hoteisEsperam(p) ? ' (fica guardado até ele responder o formulário)' : '')));
     if (String(p.pagamento || '').trim() !== String(V.pag || '').trim()) L.push('Muda o texto "Como o cliente paga"');
-    if (String(p.economia || '').trim() !== String(V.eco || '').trim()) L.push('Muda a faixa "Economia da viagem toda"');
+    if (String(p.economia || '').trim() !== String(V.eco || '').trim()) L.push('Muda a "Economia comprovada"');
+    if (String(p.comparei || '').trim() !== String(V.cmp || '').trim()) L.push('Muda o "Comparei para você"');
     if (V.cab != null && V.cab !== cabDe(p)){
       let a = [], b = []; try { a = JSON.parse(V.cab); b = JSON.parse(cabDe(p)); } catch(_){}
       const nomes = ['Nome da viagem', 'Viajantes', 'Meu serviço de organização', 'Crédito de indicação', 'Total nos sites'];
@@ -91794,7 +91813,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     mudar(cid, q => {
       const V = q.versoes[q.versoes.length - 1]; if (!V) return;
       if (V.cab != null){ try { const a = JSON.parse(V.cab); q.titulo = a[0]; q.viajantes = a[1]; q.servico = a[2]; q.credito = a[3]; q.siteTotal = a[4]; q.servicoHotel = a[5] || 0; } catch(_){} }
-      q.pagamento = String(V.pag || ''); q.economia = String(V.eco || ''); q.mudouTx = '';
+      q.pagamento = String(V.pag || ''); q.economia = String(V.eco || ''); q.comparei = String(V.cmp || ''); q.mudouTx = '';
       (V.blocos || []).forEach(vb => { const k = q.blocos.findIndex(b => b.id === vb.id), cp = Object.assign(JSON.parse(JSON.stringify(vb)), {pub:true, _aberto:false}); if (k >= 0) q.blocos[k] = cp; else q.blocos.push(cp); });
       publicaveis(q).filter(b => !(V.blocos || []).some(x => x.id === b.id)).forEach(b => { b.pub = false; });
       q.blocos.sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')) || (tipoDe(a) === tipoDe(b) ? 0 : tipoDe(a) === 'voo' ? -1 : 1));
@@ -91805,8 +91824,8 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
   function historico(cid){
     const c = cli(cid), p = prop(c), vs = p.versoes.slice().reverse(); if (!vs.length) return;
     document.getElementById('ppvHist') && document.getElementById('ppvHist').remove();
-    const tipos = v => { const t = {voo:0, hotel:0, preferencias:0}; (v.blocos || []).forEach(b => { t[tipoDe(b)]++; });
-      return [t.voo ? t.voo + (t.voo === 1 ? ' dia de voo' : ' dias de voo') : '', t.hotel ? t.hotel + (t.hotel === 1 ? ' hotel' : ' hotéis') : '', t.preferencias ? 'formulário de hospedagem' : ''].filter(Boolean); };
+    const tipos = v => { const t = {voo:0, hotel:0, preferencias:0, passeio:0}; (v.blocos || []).forEach(b => { t[tipoDe(b)]++; });
+      return [t.voo ? t.voo + (t.voo === 1 ? ' dia de voo' : ' dias de voo') : '', t.hotel ? t.hotel + (t.hotel === 1 ? ' hotel' : ' hotéis') : '', t.passeio ? t.passeio + (t.passeio === 1 ? ' passeio ou traslado' : ' passeios e traslados') : '', t.preferencias ? 'formulário de hospedagem' : ''].filter(Boolean); };
     const d = document.createElement('dialog'); d.id = 'ppvHist'; d.className = 'ppv-hj'; d.setAttribute('aria-label', 'Histórico de versões');   /* <dialog> próprio: fica por cima da ficha (que também é um dialog) */
     d.innerHTML = `<div class="ppv-hj-caixa"><div class="ppv-hj-topo"><div><small>Proposta de ${esc(acpNome(c.nome) || 'cliente')}</small><h3>Histórico de versões</h3></div><button type="button" class="bt perigo p" data-hj-fechar>Fechar</button></div>
       <ol class="ppv-hj-linha">${vs.map((v, k) => { const r = resumo(p, v.blocos || []), muds = linhas(v.mudou);
@@ -91837,7 +91856,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     const ult = p.versoes[p.versoes.length - 1], tmp = JSON.parse(JSON.stringify(p));
     if (!ult || pendente(p)){
       const mud = pubs.filter(b => !ult || !(ult.blocos || []).some(x => x.id === b.id && assin(x) === assin(b))).map(b => (diaTx(b.data) ? diaTx(b.data) + ' · ' : '') + (b.titulo || 'bloco'));
-      tmp.versoes.push({n:(ult ? ult.n : 0) + 1, em:Date.now(), mudou:String(p.mudouTx || '').trim() || (ult && mud.length ? 'Atualizado: ' + mud.join('; ') : ''), pag:String(p.pagamento || '').trim(), eco:String(p.economia || '').trim(), blocos:JSON.parse(JSON.stringify(pubs))});
+      tmp.versoes.push({n:(ult ? ult.n : 0) + 1, em:Date.now(), mudou:String(p.mudouTx || '').trim() || (ult && mud.length ? 'Atualizado: ' + mud.join('; ') : ''), pag:String(p.pagamento || '').trim(), eco:String(p.economia || '').trim(), cmp:String(p.comparei || '').trim(), blocos:JSON.parse(JSON.stringify(pubs))});
     }
     const pl = montarPayload(c, tmp), ach = conferir(pl);
     let html; try { html = propPaginaHTML(); } catch(e){ return avisar('Não consegui montar a prévia.', 'erro'); }
@@ -91895,11 +91914,11 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     return `<div class="ppv-diasbar" role="tablist" aria-label="Dias da proposta">${rot.map(b => {
       const [st, stTx] = situacao(p, b), t = tipoDe(b), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(b.data || '');
       const topo = t === 'preferencias' ? 'ANTES' : m ? SEM[new Date(b.data + 'T12:00').getDay()] : '—', meio = t === 'preferencias' ? 'Hotéis' : m ? m[3] + '/' + m[2] : 'Sem data';
-      const tipo = t === 'hotel' ? 'Hotel' : t === 'preferencias' ? 'Formulário' : 'Voo';
+      const tipo = t === 'hotel' ? 'Hotel' : t === 'preferencias' ? 'Formulário' : t === 'passeio' ? (/traslado|transfer/i.test(b.titulo || '') ? 'Traslado' : 'Passeio') : 'Voo';
       return `<button type="button" role="tab" class="ppv-diab" data-dia="${esc(b.id)}" data-grupo="${grupo}" aria-selected="${b.id === sel}" title="${esc((b.titulo || '') + ' · ' + stTx)}"><small>${topo}</small><b>${meio}</b><span><i style="background:${COR_ST[st] || '#8A8F9C'}"></i>${tipo}</span>${prefMudou(p, b) ? '<em title="Preferências mudaram">!</em>' : ''}</button>`;
     }).join('')}</div>`;
   }
-  const grupoDe = b => tipoDe(b) === 'voo' ? 'aereo' : 'hosp';
+  const grupoDe = b => tipoDe(b) === 'voo' ? 'aereo' : tipoDe(b) === 'passeio' ? 'pas' : 'hosp';
   function irDia(box, cid, id){
     if (!box) return; const p = prop(cli(cid)), alvo = p.blocos.find(b => b.id === id); if (!alvo) return;
     const g = grupoDe(alvo); DIA[cid + ':' + g] = id;
@@ -92035,7 +92054,10 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       </div>
       ${tipoDe(b) === 'hotel' && hoteisEsperam(p) ? '<p class="ppv-aviso ppv-ok">Este hotel fica guardado sozinho: ele só vai para a página do cliente na primeira publicação depois que ele responder o formulário "Antes dos hotéis".</p>' : ''}
       ${tipoDe(b) === 'hotel' ? hotelEditorHTML(b, i) : ''}
-      ${tipoDe(b) === 'hotel' ? '' : vooResumoHTML(b, i)}
+      ${tipoDe(b) === 'hotel' || tipoDe(b) === 'passeio' ? '' : vooResumoHTML(b, i)}
+      ${tipoDe(b) === 'passeio' ? `<div class="ppv-form">${campo('Empresa', inp(`b.${i}.empresa`, b.empresa, 'Craig Tours'))}${campo('Nota (0 a 5)', inp(`b.${i}.nota`, b.nota, '5,0', 1))}${campo('Número de avaliações', inp(`b.${i}.avaliacoes`, b.avaliacoes, '42', 1))}${campo('Cancelamento', inp(`b.${i}.cancelamento`, b.cancelamento, 'Grátis até 15 dias antes'))}</div>
+        ${campo('O que inclui (uma linha cada)', `<textarea data-pk="b.${i}.inclui" rows="${Math.max(2, linhas(b.inclui).length + 1)}" placeholder="Carro com motorista-guia só para vocês&#10;Busca e volta no hotel">${esc(b.inclui || '')}</textarea>`)}
+        <p class="ppv-hist">O preço do grupo vai em "Valor", logo abaixo (campo "Grupo").</p>` : ''}
       ${campo('Destaque (caixa dourada; uma linha cada)', `<textarea data-pk="b.${i}.avisos" rows="${Math.max(2, linhas(b.avisos).length + 1)}" placeholder="Marcel (2,10 m): assento na saída de emergência...">${esc(b.avisos || '')}</textarea>`)}
       ${campo('Outros detalhes (uma linha cada; aparecem para o cliente)', `<textarea data-pk="b.${i}.linhas" placeholder="Quem vai em qual voo, observações">${esc(b.linhas || '')}</textarea>`)}
       ${tipoDe(b) === 'hotel' ? '' : (b.opcoes || []).map((o, j) => `<div class="ppv-op"><div class="ppv-linha"><b style="color:var(--giz)">${b.opcoes.length > 1 ? 'Opção ' + String.fromCharCode(65 + j) : 'Valor'}</b>${o.rec ? '<span class="ppv-sel aprovado">Recomendada</span>' : ''}<span class="esticar"></span>
@@ -92054,15 +92076,15 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     const obs = p.respostas.filter(r => r.r === 'obs');
     const rot = p.blocos.slice().sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')));
     const pref = prefBloco(p), prs = pref ? prefResps(p, pref) : [], pend = pendente(p);
-    const voos = rot.filter(b => tipoDe(b) === 'voo'), hots = rot.filter(b => tipoDe(b) === 'hotel');
+    const voos = rot.filter(b => tipoDe(b) === 'voo'), hots = rot.filter(b => tipoDe(b) === 'hotel'), pass = rot.filter(b => tipoDe(b) === 'passeio');
     const selDe = (g, L0) => L0.some(b => b.id === DIA[cid + ':' + g]) ? DIA[cid + ':' + g] : (L0[0] || {}).id;
-    const selV = selDe('aereo', voos), selH = selDe('hosp', hots);
+    const selV = selDe('aereo', voos), selH = selDe('hosp', hots), selP = selDe('pas', pass);
     const umDia = (b, sel) => blocoHTML(p, b, p.blocos.indexOf(b)).replace('<details class="ppv-bloco"', `<details class="ppv-bloco ppv-um"${b.id === sel ? ' open' : ' hidden'}`);
-    const ABAS = [['geral', 'Geral'], ['aereo', 'Aéreo'], ['hosp', 'Hospedagem'], ['pub', 'Publicar'], ['zap', 'WhatsApp'], ['resp', 'Respostas']]
+    const ABAS = [['geral', 'Geral'], ['aereo', 'Aéreo'], ['hosp', 'Hospedagem'], ['pas', 'Passeios'], ['pub', 'Publicar'], ['zap', 'WhatsApp'], ['resp', 'Respostas']]
       .filter(a => a[0] !== 'zap' || link);
     let aba = ABA[cid] && ABAS.some(a => a[0] === ABA[cid]) ? ABA[cid] : 'geral';
     const selo = k => k === 'hosp' ? (hots.length ? `<em>${hots.length}</em>` : '') + (pref && !prs.length ? '<i class="ppv-pt amarelo" title="Formulário aguardando as respostas"></i>' : '') : k === 'pub' ? (pend && p.blocos.length ? '<i class="ppv-pt" title="Há alterações não publicadas"></i>' : '')
-      : k === 'resp' ? (obs.length ? `<em>${obs.length}</em>` : '') : k === 'aereo' ? (voos.length ? `<em>${voos.length}</em>` : '') : '';
+      : k === 'resp' ? (obs.length ? `<em>${obs.length}</em>` : '') : k === 'aereo' ? (voos.length ? `<em>${voos.length}</em>` : '') : k === 'pas' ? (pass.length ? `<em>${pass.length}</em>` : '') : '';
     const pn = (k, html) => `<div class="ppv-pn" data-pn="${k}" role="tabpanel"${aba === k ? '' : ' hidden'}>${html}</div>`;
     box.innerHTML = `<div class="ppv">
       ${novasHTML(c, p, cid)}
@@ -92082,7 +92104,8 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       ${pn('geral', `<div class="ppv-topo">
         <div class="ppv-form">${campo('Nome da viagem', inp('titulo', p.titulo, 'África do Sul e Maurício · jan/fev 2027'))}${campo('Viajantes (primeiro nome, separados por vírgula; famílias separadas por ponto e vírgula)', inp('viajantes', p.viajantes, 'Alexandre, Vanessa; Marcel, Fernanda'))}
           ${campo('Meu serviço de organização (R$)', inp('servico', p.servico, '900,00', 1))}${campo('Meu serviço nos hotéis (R$)', inp('servicoHotel', p.servicoHotel, '0,00', 1))}${campo('Crédito de indicação (R$)', inp('credito', p.credito, '0,00', 1))}${campo('Total nos sites (R$)', inp('siteTotal', p.siteTotal, 'soma das opções, se preenchidas', 1))}</div>
-        ${campo('Economia da viagem toda (uma linha cada: descrição | valor | como calculei; aparece no topo da página)', `<textarea data-pk="economia" rows="${Math.max(2, linhas(p.economia).length + 1)}" style="min-height:0" placeholder="Executivas LATAM em 2 reservas, em vez das 4 juntas | 7.340,10 | 4 juntas: R$ 79.592,12 · em 2 reservas: R$ 71.052,02 (site LATAM, 06/12)">${esc(p.economia || '')}</textarea>${(() => { const L0 = ecoLinhas(p.economia); return L0.length ? `<small class="ppv-hist">Total na página: <b>${R(L0.reduce((a, x) => a + x.v, 0))}</b> · ${L0.length} ${L0.length === 1 ? 'linha' : 'linhas'}</small>` : ''; })()}`)}
+        ${campo('Economia comprovada (mesmo serviço e mesma condição, abaixo do site; soma no total) · uma linha cada: descrição | valor | como calculei', `<textarea data-pk="economia" rows="${Math.max(2, linhas(p.economia).length + 1)}" style="min-height:0" placeholder="Executivas LATAM em 2 reservas, em vez das 4 juntas | 7.340,10 | 4 juntas: R$ 79.592,12 · em 2 reservas: R$ 71.052,02 (site LATAM, 06/12)">${esc(p.economia || '')}</textarea>${(() => { const L0 = ecoLinhas(p.economia); return L0.length ? `<small class="ppv-hist">Total na página: <b>${R(L0.reduce((a, x) => a + x.v, 0))}</b> · ${L0.length} ${L0.length === 1 ? 'linha' : 'linhas'}</small>` : ''; })()}`)}
+        ${campo('Comparei para você (não soma na economia) · uma linha cada: item | opção VEM | preço | nota | outra opção | preço | nota | o que muda', `<textarea data-pk="comparei" rows="${Math.max(2, linhas(p.comparei).length + 1)}" style="min-height:0" placeholder="Península do Cabo, privado | Craig Tours | 2814 | 5,0 (42) | Beyond Africa | 7132,98 | 4,9 (788) | Craig devolve até 15 dias antes; a outra, até 24 h">${esc(p.comparei || '')}</textarea>`)}
         ${campo('Como o cliente paga (uma linha cada; aparece no resumo da página)', `<textarea data-pk="pagamento" rows="${Math.max(2, linhas(p.pagamento).length + 1)}" style="min-height:0" placeholder="Passagens: no seu cartão, na hora da emissão&#10;Meu serviço: no PIX">${esc(p.pagamento || '')}</textarea>`)}
         ${res ? `<div class="ppv-res"><div class="ppv-k"><span>Passagens</span><b>${R(res.pass)}</b></div>${res.hosp ? `<div class="ppv-k"><span>Passagens + serviço − crédito</span><b>${R(res.aereo)}</b></div><div class="ppv-k"><span>Hospedagem (fora da regra 18)</span><b>${R(res.hosp)}</b></div>${res.servH ? `<div class="ppv-k"><span>Serviço nos hotéis</span><b>${R(res.servH)}</b></div>` : ''}` : ''}<div class="ppv-k"><span>Cliente paga${res.hosp ? ' (total)' : ''}</span><b>${R(res.paga)}</b></div><div class="ppv-k"><span>PIX para a VEM (serviço − crédito)</span><b>${R(Math.max(0, centavos((res.serv || 0) + (res.servH || 0) - (res.cred || 0))))}</b></div><div class="ppv-k"><span>Passagens nos sites</span><b>${res.site ? R(res.site) : 'falta'}</b></div><div class="ppv-k"><span>Economia</span><b class="${res.eco > 0 ? 'verde' : 'verm'}">${res.site ? R(res.eco) + ' (' + Math.round(res.pct) + '%)' : 'falta o site'}</b></div></div>
           ${res.site && res.aereo >= res.site ? `<p class="ppv-aviso">Regra 18: passagens + serviço − crédito não ficam abaixo dos sites. A Torre não publica assim.</p>` : ''}` : ''}
@@ -92090,6 +92113,10 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       ${pn('aereo', `<div class="ppv">
         ${voos.length ? diasBarraHTML(p, voos, selV, 'aereo') + voos.map(b => umDia(b, selV)).join('') : `<p class="ppv-hist">Nenhum dia de voo ainda. Cole a proposta pronta ou crie o primeiro dia.</p>`}
         <div class="ppv-linha"><button type="button" class="bt fantasma" data-novo-b><svg><use href="#i-mais"/></svg>Novo dia de voo</button></div>
+      </div>`)}
+      ${pn('pas', `<div class="ppv">
+        ${pass.length ? diasBarraHTML(p, pass, selP, 'pas') + pass.map(b => umDia(b, selP)).join('') : `<p class="ppv-hist">Nenhum passeio ou traslado ainda. Cole a proposta pronta ou crie o primeiro.</p>`}
+        <div class="ppv-linha"><button type="button" class="bt fantasma" data-novo-pas><svg><use href="#i-mais"/></svg>Novo passeio ou traslado</button></div>
       </div>`)}
       ${pn('hosp', (() => {
         const subOk = k => k === 'hot' || k === 'cli' || (k === 'form' && pref);
@@ -92143,6 +92170,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     }));
     box.querySelectorAll('.ppv-bloco[data-bi]').forEach(d => d.addEventListener('toggle', () => { const b = prop(cli(cid)).blocos[d.dataset.bi]; if (b) b._aberto = d.open; }));
     const on = (sel, fn) => box.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
+    on('[data-novo-pas]', () => mudar(cid, q => { const nid = ID(6); DIA[cid + ':pas'] = nid; q.blocos.push({id:nid, tipo:'passeio', data:'', titulo:'', empresa:'', nota:'', avaliacoes:'', inclui:'', cancelamento:'', linhas:'', pub:true, _aberto:true, opcoes:[{id:ID(5), titulo:'', linhas:'', porPessoa:0, pax:'', grupo:0, rec:true}]}); }));
     on('[data-novo-b]', () => mudar(cid, q => { const ult = q.blocos.filter(b => tipoDe(b) === 'voo').sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))[0], nid = ID(6); DIA[cid + ':aereo'] = nid; q.blocos.push({id:nid, data:ult && ult.data ? somaDiasISO(ult.data, 1) : '', titulo:'', linhas:'', pub:true, _aberto:true, opcoes:[]}); }));
     on('[data-novo-pref]', () => mudar(cid, q => { const vs = linhas(String(q.viajantes || '').replace(/,/g, '\n')).map(x => x.split(/\s+/)[0]), qs = [];
       for (let k = 0; k < vs.length; k += 2) qs.push({p:vs.slice(k, k + 2), cama:'tanto'});
@@ -92241,6 +92269,31 @@ html, body{ overflow-x:clip; }
 .pv-pix span{ font:600 14px/1.3 var(--sans); } .pv-pix b{ font:800 18px/1.2 var(--sans); color:var(--gold); white-space:nowrap; } .pv-pix small{ grid-column:1 / -1; font:500 12px/1.3 var(--sans); opacity:.7; }
 .pv-eco{ margin:18px 0 0; padding:16px 18px; border-radius:20px; border:1px solid color-mix(in srgb, #3FB984 45%, transparent); background:linear-gradient(160deg, color-mix(in srgb, #3FB984 16%, transparent), color-mix(in srgb, #3FB984 4%, transparent)); }
 .pv-eco-t{ display:flex; align-items:center; gap:12px; }
+.pv-bq{ margin:18px 0 0; } .pv-bq-h{ margin:0 0 10px; text-align:center; font:700 12px/1.2 var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--gold); }
+.pv-bq .pv-eco{ margin:0; } .pv-bq-sub{ margin:8px 0 0; font:500 13px/1.4 var(--sans); opacity:.75; }
+.pv-bq-l{ margin:10px 0 0; display:grid; gap:0; }
+.pv-bq-i{ border-top:1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.pv-bq-i > summary{ list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:10px 0; font:600 14px/1.4 var(--sans); }
+.pv-bq-i > summary::-webkit-details-marker{ display:none; }
+.pv-bq-i > summary > span::after{ content:' ›'; opacity:.5; display:inline-block; transition:transform .15s; } .pv-bq-i[open] > summary > span::after{ transform:rotate(90deg); }
+.pv-bq-i > summary b{ white-space:nowrap; font:700 14.5px/1.2 var(--sans); color:#3FB984; }
+.pv-bq-i > p{ margin:0 0 12px; font:500 13px/1.5 var(--sans); opacity:.85; }
+.pv-cmp{ margin:12px 0 0; padding:16px 18px; border-radius:20px; border:1px solid color-mix(in srgb, #6FB1F0 45%, transparent); background:linear-gradient(160deg, color-mix(in srgb, #6FB1F0 14%, transparent), color-mix(in srgb, #6FB1F0 4%, transparent)); }
+.pv-cmp-t{ display:flex; align-items:center; gap:12px; } .pv-cmp-ic{ width:42px; height:42px; flex:none; border-radius:14px; display:grid; place-items:center; background:#6FB1F0; color:#fff; } .pv-cmp-ic svg{ width:22px; height:22px; }
+.pv-cmp-t small{ display:block; font:700 11px/1.2 var(--mono); letter-spacing:.1em; text-transform:uppercase; opacity:.75; } .pv-cmp-t b{ display:block; font:800 20px/1.1 var(--sans); color:#8EC5FF; }
+.pv-cmp .pv-bq-i > summary b{ color:#8EC5FF; }
+.pv-cmp-2{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0 0 10px; }
+.pv-cmp-o{ display:grid; gap:3px; padding:10px 12px; border-radius:14px; border:1px solid color-mix(in srgb, currentColor 14%, transparent); font:500 13px/1.35 var(--sans); min-width:0; }
+.pv-cmp-o.rec{ border-color:color-mix(in srgb, var(--gold) 60%, transparent); background:color-mix(in srgb, var(--gold) 10%, transparent); }
+.pv-cmp-o em{ font:700 10px/1.2 var(--mono); letter-spacing:.08em; text-transform:uppercase; font-style:normal; opacity:.75; } .pv-cmp-o.rec em{ color:var(--gold); opacity:1; }
+.pv-cmp-o b{ font:700 14px/1.3 var(--sans); overflow-wrap:anywhere; } .pv-cmp-o span{ font:800 15px/1.2 var(--sans); } .pv-cmp-o small{ opacity:.75; }
+.ps-emp{ display:flex; justify-content:space-between; align-items:center; gap:10px; margin:0 0 10px; font:700 15px/1.3 var(--sans); }
+.ps-nota{ display:inline-flex; align-items:baseline; gap:6px; white-space:nowrap; } .ps-nota b{ padding:3px 8px; border-radius:8px; background:#1f5fbf; color:#fff; font:800 13px/1.2 var(--sans); } .ps-nota small{ font:500 12px/1.2 var(--sans); opacity:.75; }
+.ps-inc{ margin:12px 0; } .ps-inc > b{ display:block; font:700 11px/1.2 var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--gold); margin-bottom:6px; }
+.ps-inc ul{ list-style:none; margin:0; padding:0; display:grid; gap:6px; } .ps-inc li{ display:flex; gap:8px; align-items:flex-start; font:500 14px/1.45 var(--sans); } .ps-inc li svg{ width:16px; height:16px; flex:none; color:#3FB984; margin-top:2px; }
+.pb-tipo.pas svg{ fill:none; }
+@media (prefers-color-scheme: light){ .pv-cmp-t b, .pv-cmp .pv-bq-i > summary b{ color:#1f5fbf; } .pv-eco-t b, .pv-bq-i > summary b{ color:#1f8a5b; } .pv-cmp .pv-bq-i > summary b{ color:#1f5fbf; } }
+.pv-secs.tres{ grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; } .pv-secs.tres .pv-sec small{ font-size:11px; }
 .pv-eco-ic{ width:42px; height:42px; flex:none; border-radius:14px; display:grid; place-items:center; background:#3FB984; color:#fff; } .pv-eco-ic svg{ width:22px; height:22px; }
 .pv-eco-t small{ display:block; font:700 11px/1.2 var(--mono); letter-spacing:.1em; text-transform:uppercase; opacity:.75; }
 .pv-eco-t b{ display:block; font:800 26px/1.1 var(--sans); color:#3FB984; }
@@ -92257,7 +92310,8 @@ html, body{ overflow-x:clip; }
 .pv-secs{ margin:22px 0 0; display:grid; grid-template-columns:1fr 1fr; gap:10px; position:sticky; top:8px; z-index:5; }
 .pv-sec{ position:relative; display:flex; align-items:center; gap:12px; text-align:left; padding:12px 14px; border-radius:18px; border:1px solid color-mix(in srgb, currentColor 14%, transparent); background:color-mix(in srgb, var(--bg, #0b1230) 88%, transparent); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); color:inherit; cursor:pointer; }
 .pv-sec svg{ width:24px; height:24px; flex:none; color:var(--gold); fill:currentColor; }
-.pv-sec[data-sec=hot] svg{ fill:none; }
+.pv-sec[data-sec=hot] svg, .pv-sec[data-sec=pas] svg{ fill:none; }
+@media (max-width:480px){ .pv-secs.tres .pv-sec{ flex-direction:column; align-items:flex-start; gap:6px; padding:10px; } .pv-secs.tres .pv-sec svg{ width:20px; height:20px; } .pv-secs.tres .pv-sec b{ font-size:14px; } }
 .pv-sec b{ display:block; font:700 15.5px/1.2 var(--sans); } .pv-sec b em{ font-style:normal; font:700 11px/1 var(--mono); padding:2px 7px; border-radius:99px; margin-left:4px; background:color-mix(in srgb, var(--gold) 22%, transparent); color:var(--gold); vertical-align:2px; }
 .pv-sec small{ display:block; margin-top:3px; font:500 12px/1.3 var(--sans); opacity:.72; }
 .pv-sec[aria-selected=true]{ border-color:var(--gold); background:linear-gradient(180deg, color-mix(in srgb, var(--gold) 20%, var(--bg, #0b1230)), color-mix(in srgb, var(--gold) 8%, var(--bg, #0b1230))); box-shadow:0 0 0 1px var(--gold) inset, 0 12px 26px -16px color-mix(in srgb, var(--gold) 80%, transparent); }
@@ -92929,9 +92983,29 @@ ${GPV_LUZ_JS}
     if (cancelou) return; var q = pfAlvo(ev.clientX, ev.clientY, a.box); if (!q) return; var b = blocoDe(a.box.getAttribute('data-pf')); pfMover(b, pfEstado(b), a.nome, +q.getAttribute('data-pf-quarto')); }
   document.addEventListener('pointerup', function(ev){ pfSoltar(ev, false); });
   document.addEventListener('pointercancel', function(ev){ pfSoltar(ev, true); });
+  /* 10/12/2026: bloco de PASSEIO ou TRASLADO: empresa, nota, preço do grupo, o que inclui, cancelamento; Aprovo / Quero ajustar como no voo */
+  var ST_PAS = {decidir:'Para você aprovar', aprovado:'Aprovado', emitido:'Reservado', atualizado:'Atualizado nesta versão', preco:'Preço mudou', ajustar:'Você pediu ajuste'};
+  function passeioBlocoHTML(b){
+    var r = resp(b), st = stDe(b), emit = b.st === 'emitido', o = b.opcoes[0], traslado = /traslado|transfer/i.test(b.titulo || '');
+    var estrelas = b.nota ? '<span class="ps-nota"><b>' + (Math.round(b.nota * 10) / 10).toFixed(1).replace('.', ',') + '</b>' + (b.avaliacoes ? '<small>' + milhar(b.avaliacoes) + ' avaliações</small>' : '') + '</span>' : '';
+    return '<details class="pb pb-pas" data-b="' + e(b.id) + '"' + (st === 'decidir' || st === 'atualizado' || st === 'preco' ? ' open' : '') + '><summary><div class="pb-c">' + calHTML(b) + '<span class="pb-cab"><span class="pb-tipo pas">' + (traslado ? SV2('<path d="M3 13l2-5a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l2 5v5h-3M3 13v5h3M3 13h18M6 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M14 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/>') + 'Traslado' : SV2('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>') + 'Passeio') + '</span><span class="pb-t">' + e(b.titulo) + '</span>'
+      + '<span class="st ' + st + '">' + IC[st] + ' ' + ST_PAS[st] + (st === 'emitido' && b.loc ? ' · código ' + e(b.loc) : '') + '</span></span><span class="pb-x" aria-hidden="true">+</span></div></summary><div class="pb-in">'
+      + (b.empresa || estrelas ? '<div class="ps-emp"><span>' + e(b.empresa || '') + '</span>' + estrelas + '</div>' : '')
+      + (o ? '<div class="pb-preco"><span><b>' + R0(o.grupo) + '</b> o grupo</span>' + (o.porPessoa ? '<small>cerca de ' + R0(o.porPessoa) + ' por pessoa</small>' : '') + '</div>' : '')
+      + ((b.inclui || []).length ? '<div class="ps-inc"><b>O que inclui</b><ul>' + b.inclui.map(function(x){ return '<li>' + SH.ok + '<span>' + frases(x) + '</span></li>'; }).join('') + '</ul></div>' : '')
+      + (b.cancelamento ? '<div class="ht-inf">' + SH.cancela + '<span>' + frases(b.cancelamento) + '</span></div>' : '')
+      + ((b.avisos || []).length ? '<div class="pb-av">' + SV.alerta + '<div><b>Observação</b>' + b.avisos.map(function(x){ return '<p>' + frases(x) + '</p>'; }).join('') + '</div></div>' : '')
+      + (b.linhas.length ? '<ul class="pb-l">' + b.linhas.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul>' : '')
+      + (b.consultado ? '<p class="pb-fix">Valor consultado em ' + e(b.consultado) + '.<br>Os valores mudam; eu reconfirmo antes de reservar.</p>' : '')
+      + (emit ? '' : '<div class="bts"><button type="button" class="bt2 sim" data-r="aprovo" aria-pressed="' + (r && r.r === 'aprovo') + '">' + (r && r.r === 'aprovo' && st === 'aprovado' ? '✓ Aprovado' : 'Aprovo') + '</button><button type="button" class="bt2" data-r="ajustar" aria-pressed="' + (r && r.r === 'ajustar') + '">Quero ajustar</button></div>'
+        + '<div class="aj' + (r && r.r === 'ajustar' ? ' on' : '') + '"><textarea placeholder="O que você quer mudar?">' + e(r && r.r === 'ajustar' ? r.t : '') + '</textarea><button type="button" class="bt2 sim" data-r="enviar-ajuste">Enviar o pedido de ajuste</button></div>'
+        + '<p class="ok-tx" data-ok>' + (L[b.id] ? (L[b.id].r === 'ajustar' ? 'Pedido de ajuste enviado em ' : 'Aprovado em ') + hora(L[b.id].em) + '.' : (b.resp ? (b.resp.r === 'ajustar' ? 'Você pediu ajuste em ' : b.resp.c === 'zap' ? 'Você aprovou pelo WhatsApp em ' : 'Você aprovou em ') + hora(b.resp.em) + '.' : '')) + '</p><p class="err" data-err></p>')
+      + '</div></details>';
+  }
   function blocoHTML(b, i){
     if (b.tipo === 'preferencias') return pfBlocoHTML(b);
     if (b.tipo === 'hotel') return hotelBlocoHTML(b);
+    if (b.tipo === 'passeio') return passeioBlocoHTML(b);
     var r = resp(b), st = stDe(b), escolha = (r && r.o) || '', emit = b.st === 'emitido';
     var ops = b.opcoes.length > 1 ? '<div class="ops" role="group" aria-label="Escolha uma opção">' + b.opcoes.map(function(o){
       return '<button type="button" class="op" data-op="' + e(o.id) + '" aria-pressed="' + (escolha === o.id) + '"' + (emit ? ' disabled' : '') + '>' + (o.rec ? '<span class="rec">Recomendada</span>' : '') + '<b>' + e(o.titulo || 'Opção') + '</b><span class="v">' + R0(o.porPessoa) + ' <small>por pessoa</small></span><small>' + R0(o.grupo) + ' para ' + o.pax + (o.pax === 1 ? ' pessoa' : ' pessoas') + '</small>' + (o.linhas.length ? '<small>' + o.linhas.map(e).join('<br>') + '</small>' : '') + '</button>'; }).join('') + '</div>'
@@ -92954,21 +93028,25 @@ ${GPV_LUZ_JS}
   var SEC = '';
   function secoesHTML(){
     if (!SEC) try { SEC = localStorage.getItem('vem-prop-' + C.id + '-sec') || ''; } catch(x){}
-    var voos = D.blocos.filter(function(b){ return b.tipo !== 'hotel' && b.tipo !== 'preferencias'; }), hot = D.blocos.filter(function(b){ return b.tipo === 'hotel' || b.tipo === 'preferencias'; });
-    if (!voos.length || !hot.length) return '<div class="pv-dias">' + hot.filter(function(b){ return b.tipo === 'preferencias'; }).concat(voos, hot.filter(function(b){ return b.tipo === 'hotel'; })).map(blocoHTML).join('') + '</div>';
+    var voos = D.blocos.filter(function(b){ return b.tipo !== 'hotel' && b.tipo !== 'preferencias' && b.tipo !== 'passeio'; }), hot = D.blocos.filter(function(b){ return b.tipo === 'hotel' || b.tipo === 'preferencias'; }),
+      pas = D.blocos.filter(function(b){ return b.tipo === 'passeio'; });
+    if ((voos.length ? 1 : 0) + (hot.length ? 1 : 0) + (pas.length ? 1 : 0) < 2) return '<div class="pv-dias">' + hot.filter(function(b){ return b.tipo === 'preferencias'; }).concat(voos, hot.filter(function(b){ return b.tipo === 'hotel'; }), pas).map(blocoHTML).join('') + '</div>';
     function conta(L, ehHotel){ var c = {}; L.forEach(function(b){ if (b.tipo === 'preferencias'){ if (!pfEstado(b).em) c.form = 1; return; } var st = stDe(b); c[st] = (c[st] || 0) + 1; });
       var t = []; if (c.decidir) t.push(c.decidir + (ehHotel ? ' para escolher' : ' para aprovar')); if (c.preco) t.push(c.preco + ' com preço novo'); if (c.ajustar) t.push(c.ajustar + ' com ajuste');
       if (c.aprovado) t.push(c.aprovado + (ehHotel ? (c.aprovado === 1 ? ' escolhido' : ' escolhidos') : (c.aprovado === 1 ? ' aprovado' : ' aprovados'))); if (c.emitido) t.push(c.emitido + (ehHotel ? ' reservado' + (c.emitido > 1 ? 's' : '') : ' emitido' + (c.emitido > 1 ? 's' : '')));
       if (c.form) t.unshift('formulário para responder');
       return {t:t.join(' · '), pend:!!(c.decidir || c.preco || c.form)}; }
-    var cv = conta(voos, false), ch = conta(hot, true), nh = hot.filter(function(b){ return b.tipo === 'hotel'; }).length;
+    var cv = conta(voos, false), ch = conta(hot, true), cp = conta(pas, false), nh = hot.filter(function(b){ return b.tipo === 'hotel'; }).length;
     /* formulário ainda sem resposta: fica ACIMA das seções (é o primeiro passo dos hotéis); respondido, vai para Hospedagem */
     var prefs = hot.filter(function(b){ return b.tipo === 'preferencias'; }), prefTopo = prefs.filter(function(b){ return !pfEstado(b).em; }), prefDentro = prefs.filter(function(b){ return pfEstado(b).em; });
-    var sec = SEC === 'hot' || SEC === 'voo' ? SEC : (cv.pend || !ch.pend ? 'voo' : 'hot');
+    var tem = {voo:voos.length > 0, hot:hot.length > 0, pas:pas.length > 0};
+    var sec = tem[SEC] ? SEC : (tem.voo && (cv.pend || (!ch.pend && !cp.pend))) ? 'voo' : (tem.hot && ch.pend) ? 'hot' : (tem.pas && cp.pend) ? 'pas' : tem.voo ? 'voo' : tem.hot ? 'hot' : 'pas';
     var aba = function(k, ic, tit, n, c){ return '<button type="button" class="pv-sec" role="tab" data-sec="' + k + '" aria-selected="' + (sec === k) + '">' + ic + '<span><b>' + tit + ' <em>' + n + '</em></b><small>' + (c.t || '—') + '</small></span>' + (c.pend ? '<i aria-label="tem pendência"></i>' : '') + '</button>'; };
-    return (prefTopo.length ? '<div class="pv-dias">' + prefTopo.map(blocoHTML).join('') + '</div>' : '') + '<div class="pv-secs" role="tablist" aria-label="Partes da viagem">' + aba('voo', SV.aviao, 'Voos', voos.length, cv) + aba('hot', SP.hotel, 'Hospedagem', nh, ch) + '</div>'
-      + '<div class="pv-dias" data-secp="voo"' + (sec === 'voo' ? '' : ' hidden') + '>' + voos.map(blocoHTML).join('') + '</div>'
-      + '<div class="pv-dias" data-secp="hot"' + (sec === 'hot' ? '' : ' hidden') + '>' + prefDentro.concat(hot.filter(function(b){ return b.tipo === 'hotel'; })).map(blocoHTML).join('') + '</div>';
+    var nAbas = (tem.voo ? 1 : 0) + (tem.hot ? 1 : 0) + (tem.pas ? 1 : 0);
+    return (prefTopo.length ? '<div class="pv-dias">' + prefTopo.map(blocoHTML).join('') + '</div>' : '') + '<div class="pv-secs' + (nAbas > 2 ? ' tres' : '') + '" role="tablist" aria-label="Partes da viagem">' + (tem.voo ? aba('voo', SV.aviao, 'Voos', voos.length, cv) : '') + (tem.hot ? aba('hot', SP.hotel, 'Hospedagem', nh, ch) : '') + (tem.pas ? aba('pas', SV2('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'), 'Passeios', pas.length, cp) : '') + '</div>'
+      + (tem.voo ? '<div class="pv-dias" data-secp="voo"' + (sec === 'voo' ? '' : ' hidden') + '>' + voos.map(blocoHTML).join('') + '</div>' : '')
+      + (tem.hot ? '<div class="pv-dias" data-secp="hot"' + (sec === 'hot' ? '' : ' hidden') + '>' + prefDentro.concat(hot.filter(function(b){ return b.tipo === 'hotel'; })).map(blocoHTML).join('') + '</div>' : '')
+      + (tem.pas ? '<div class="pv-dias" data-secp="pas"' + (sec === 'pas' ? '' : ' hidden') + '>' + pas.map(blocoHTML).join('') + '</div>' : '');
   }
   document.addEventListener('click', function(ev){ var t = ev.target.closest && ev.target.closest('[data-sec]'); if (!t) return; SEC = t.getAttribute('data-sec'); try { localStorage.setItem('vem-prop-' + C.id + '-sec', SEC); } catch(x){}
     [].forEach.call(document.querySelectorAll('[data-sec]'), function(b){ b.setAttribute('aria-selected', String(b === t)); }); [].forEach.call(document.querySelectorAll('[data-secp]'), function(p){ p.hidden = p.getAttribute('data-secp') !== SEC; }); });
@@ -92984,19 +93062,27 @@ ${GPV_LUZ_JS}
         return t; }).join('<br> · ') + '</h1>' : '') + ((D.familias || []).length > 1 ? '<p class="pv-quem">' + D.familias.map(function(f){ return e(f.join(', ')); }).join('<br>') + '</p>' : D.viajantes.length ? '<p class="pv-quem">' + e(D.viajantes.join(', ')) + '</p>' : '')
       + '<div class="pv-ver"><span>Atualizada em ' + hora(D.em) + '</span></div>'
       + (D.mudou.length && D.v > 1 && !visto ? '<div class="pv-mud" id="mud"><b>O que mudou nesta versão</b><ul>' + D.mudou.slice(0, 3).map(function(x){ x = String(x); var c = x.indexOf(': '); return '<li>' + (c > 0 && x.length - c > 25 ? frases(x.slice(0, c + 1)) + '<br>' + frases(x.slice(c + 2)) : frases(x)) + '</li>'; }).join('') + '</ul><button type="button" id="entendi">Entendi</button></div>' : '')
-      + ((D.eco || []).length ? (function(){ var tot = D.eco.reduce(function(a, x){ return a + (+x.v || 0); }, 0);
-          return '<div class="pv-eco"><div class="pv-eco-t"><span class="pv-eco-ic">' + SV2('<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', 2.2) + '</span><span><small>Economia da viagem toda</small><b>' + R(tot) + '</b></span></div>'
-            + '<ul>' + D.eco.map(function(x){ return '<li><span>' + frases(x.t) + (x.d ? '<small>' + frases(x.d) + '</small>' : '') + '</span>' + (x.v ? '<b>' + R(x.v) + '</b>' : '') + '</li>'; }).join('') + '</ul>'
-            + '<p class="pv-eco-pe">Contas feitas com preços reais dos sites, nos mesmos voos e hotéis, no dia da cotação.</p></div>'; })() : '')
+      + ((D.eco || []).length || (D.cmp || []).length ? (function(){ var tot = (D.eco || []).reduce(function(a, x){ return a + (+x.v || 0); }, 0);
+          /* 10/12/2026 (doc vem-mostrar-vantagens-ao-cliente-1012): "O que busquei para você". Só a Economia comprovada soma no total;
+             o Comparei para você mostra a diferença, mas não soma. Cada item abre ao tocar. */
+          var A = (D.eco || []).length ? '<div class="pv-eco"><div class="pv-eco-t"><span class="pv-eco-ic">' + SV2('<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', 2.2) + '</span><span><small>Economia comprovada</small><b>' + R(tot) + '</b></span></div>'
+            + '<p class="pv-bq-sub">Mesmo serviço e mesma condição, abaixo do site.</p>'
+            + '<div class="pv-bq-l">' + D.eco.map(function(x){ return '<details class="pv-bq-i"><summary><span>' + frases(x.t) + '</span>' + (x.v ? '<b>' + R(x.v) + '</b>' : '') + '</summary>' + (x.d ? '<p>' + frases(x.d) + '</p>' : '<p>Mesmo serviço, mesma data e mesma condição, conferidos no dia da cotação.</p>') + '</details>'; }).join('') + '</div>'
+            + '<p class="pv-eco-pe">Contas feitas com preços reais dos sites, no dia da cotação.</p></div>' : '';
+          var B = (D.cmp || []).length ? '<div class="pv-cmp"><div class="pv-cmp-t"><span class="pv-cmp-ic">' + SV2('<path d="M8 3v18M16 3v18M3 8h5M16 16h5M3 16h5M16 8h5"/>') + '</span><span><small>Comparei para você</small><b>' + D.cmp.length + (D.cmp.length === 1 ? ' comparação' : ' comparações') + '</b></span></div>'
+            + '<div class="pv-bq-l">' + D.cmp.map(function(x){ var lado = function(o, rec){ return '<div class="pv-cmp-o' + (rec ? ' rec' : '') + '">' + (rec ? '<em>Minha recomendação</em>' : '<em>Outra opção</em>') + '<b>' + e(o.n) + '</b>' + (o.v ? '<span>' + R(o.v) + '</span>' : '') + (o.nota ? '<small>Nota ' + e(o.nota) + '</small>' : '') + '</div>'; };
+                return '<details class="pv-bq-i"><summary><span>' + frases(x.t) + '</span>' + (x.dif > 0 ? '<b>' + R(x.dif) + ' a menos</b>' : '') + '</summary><div class="pv-cmp-2">' + lado(x.a, true) + lado(x.b, false) + '</div>' + (x.muda ? '<p><b>O que muda:</b> ' + frases(x.muda) + '</p>' : '') + '</details>'; }).join('') + '</div>'
+            + '<p class="pv-eco-pe">São opções diferentes (outra empresa, outro lugar ou outra condição): a diferença não entra na economia comprovada.</p></div>' : '';
+          return '<section class="pv-bq" aria-label="O que busquei para você"><h2 class="pv-bq-h">O que busquei para você</h2>' + A + B + '</section>'; })() : '')
       + (r ? '<div class="pv-res">' + (r.site ? (r.hosp ? 'Nas passagens, com o meu serviço, você paga <b>' + R(r.aereo != null ? r.aereo : r.paga) + '</b>, contra <b>' + R(r.site) + '</b> nos sites, e economiza <b>' + R(r.eco) + ' (' + Math.round(r.pct) + '%)</b>. Com a hospedagem, o total é <b>' + R(r.paga) + '</b>.' : 'Você paga <b>' + R(r.paga) + '</b>, contra <b>' + R(r.site) + '</b> nos sites, e economiza <b>' + R(r.eco) + ' (' + Math.round(r.pct) + '%)</b>.') : 'Você paga <b>' + R(r.paga) + '</b>.')
-        + '<div class="pv-lin"><span>Passagens</span><span>' + R(r.pass) + '</span></div>' + (r.hosp ? '<div class="pv-lin"><span>Hospedagem</span><span>' + R(r.hosp) + '</span></div>' : '') + (r.serv ? '<div class="pv-lin"><span>Meu serviço de organização' + (r.servH ? ' (voos)' : '') + '</span><span>' + R(r.serv) + '</span></div>' : '') + (r.servH ? '<div class="pv-lin"><span>Meu serviço nos hotéis</span><span>' + R(r.servH) + '</span></div>' : '') + (r.cred ? '<div class="pv-lin"><span>Seu crédito de indicação</span><span>− ' + R(r.cred) + '</span></div>' : '')
+        + '<div class="pv-lin"><span>Passagens</span><span>' + R(r.pass) + '</span></div>' + (r.hosp ? '<div class="pv-lin"><span>Hospedagem</span><span>' + R(r.hosp) + '</span></div>' : '') + (r.pas ? '<div class="pv-lin"><span>Passeios e traslados</span><span>' + R(r.pas) + '</span></div>' : '') + (r.serv ? '<div class="pv-lin"><span>Meu serviço de organização' + (r.servH ? ' (voos)' : '') + '</span><span>' + R(r.serv) + '</span></div>' : '') + (r.servH ? '<div class="pv-lin"><span>Meu serviço nos hotéis</span><span>' + R(r.servH) + '</span></div>' : '') + (r.cred ? '<div class="pv-lin"><span>Seu crédito de indicação</span><span>− ' + R(r.cred) + '</span></div>' : '')
         + ((r.serv || r.servH) ? (function(){ var pix = Math.round(((r.serv || 0) + (r.servH || 0) - (r.cred || 0)) * 100) / 100;
             return '<div class="pv-pix"><span>No PIX para mim (meu serviço' + (r.cred ? ' menos o seu crédito' : '') + ')</span><b>' + R(Math.max(0, pix)) + '</b><small>' + [r.serv ? 'voos ' + R(r.serv) : '', r.servH ? 'hotéis ' + R(r.servH) : '', r.cred ? '− crédito ' + R(r.cred) : ''].filter(Boolean).join('<br>· ') + '</small></div>'; })() : '')
         + ((D.pag || []).length ? '<ul class="pv-pag">' + D.pag.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul>' : '')
         + '<small>Conta feita com os blocos já com valor e as opções escolhidas (ou as recomendadas).</small></div>' : '')
       + '<p class="pv-dica">' + SH.ok + '<span>Cada toque em <b>Aprovo</b>' + (D.blocos.some(function(b){ return b.tipo === 'hotel'; }) ? ', <b>Escolho este hotel</b>' : '') + ' ou <b>Quero ajustar</b> já chega para mim na hora.<br>Não precisa enviar nada no final.</span></p>'
       + secoesHTML()
-      + '<div class="pv-fim"><button type="button" class="pv-tudo" id="tudo"' + (abertos || !D.blocos.some(function(b){ return b.st !== 'emitido' && b.tipo !== 'preferencias'; }) ? ' hidden' : '') + '>' + (D.blocos.some(function(b){ return b.tipo === 'hotel'; }) ? 'Aprovo todos os voos' : 'Aprovo a viagem toda') + '</button>'
+      + '<div class="pv-fim"><button type="button" class="pv-tudo" id="tudo"' + (abertos || !D.blocos.some(function(b){ return b.st !== 'emitido' && b.tipo !== 'preferencias'; }) ? ' hidden' : '') + '>' + (D.blocos.some(function(b){ return b.tipo === 'hotel'; }) ? (D.blocos.some(function(b){ return b.tipo === 'passeio'; }) ? (D.blocos.some(function(b){ return b.tipo !== 'hotel' && b.tipo !== 'preferencias' && b.tipo !== 'passeio'; }) ? 'Aprovo os voos e os passeios' : 'Aprovo todos os passeios') : 'Aprovo todos os voos') : 'Aprovo a viagem toda') + '</button>'
       + '<a class="pv-zap" id="zap" target="_blank" rel="noopener">Avisar o Jadiel no WhatsApp</a>'
       + '<div class="pv-obs"><label for="obs">Sugestões ou dúvidas</label><textarea id="obs" placeholder="Escreva aqui; fica registrado comigo."></textarea><button type="button" id="obsEnv">Enviar sugestão</button><p class="ok-tx" id="obsOk"></p></div></div>';
     $('conteudo').innerHTML = html;
