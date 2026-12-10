@@ -91528,9 +91528,22 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
         opcoes:(b.opcoes || []).map(o => ({id:o.id, titulo:o.titulo || '', linhas:linhas(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || 1, grupo:opGrupo(o), rec:!!o.rec}))};
     });
     const res = resumo(p, V.blocos);
-    return {v:V.n, em:V.em, mudou:linhas(V.mudou), titulo:p.titulo || '', viajantes:linhas(String(p.viajantes || '').replace(/,/g, '\n')).map(x => x.split(/\s+/)[0]),
+    return {v:V.n, em:V.em, mudou:linhas(V.mudou), titulo:p.titulo || '', viajantes:linhas(String(p.viajantes || '').replace(/[,;]/g, '\n')).map(x => x.split(/\s+/)[0]), familias:familiasDe(p, V),
       primeiro:acpNome(c.nome), resumo:res && res.site ? res : (res ? Object.assign({}, res, {site:0, eco:0, pct:0}) : null),
       pag:linhas(V.pag), eco:ecoLinhas(V.eco), blocos, tk:p.id, fone:VEM_ZAP};
+  }
+  /* 10/12/2026: viajantes por família, uma por linha na página. Vale o que o Jadiel separar com ";" no campo
+     Viajantes; sem isso, os quartos do formulário "Antes dos hotéis" (um por família), se cobrirem todo mundo. */
+  function familiasDe(p, V){
+    const nome = x => String(x || '').trim().split(/\s+/)[0];
+    const todos = linhas(String(p.viajantes || '').replace(/[,;]/g, '\n')).map(nome).filter(Boolean);
+    const txt = String(p.viajantes || '');
+    if (txt.includes(';')){ const g = txt.split(';').map(f => f.split(',').map(nome).filter(Boolean)).filter(f => f.length); return g.length > 1 ? g : null; }
+    const pb = (V.blocos || []).find(b => tipoDe(b) === 'preferencias'); if (!pb) return null;
+    const g = quartosLimpos(pb.quartos).map(q => (q.p || []).map(nome).filter(Boolean)).filter(f => f.length);
+    const junta = g.flat();
+    if (g.length < 2 || junta.length !== todos.length || !todos.every(n => junta.includes(n))) return null;
+    return g;
   }
   function propBase(){ if (location.protocol === 'file:') return location.origin + location.pathname; return location.origin + location.pathname.replace(/\/(a|v|p|proposta)\/(index\.html)?$/, '/').replace(/index\.html$/, '').replace(/\/?$/, '/') + 'proposta/'; }
   const linkDe = p => p.id && p.k ? propBase() + '?pv=' + p.id + '#k=' + p.k : '';
@@ -92067,7 +92080,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       </div>
       <div class="ppv-abas" role="tablist" aria-label="Partes da proposta">${ABAS.map(([k, n]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${aba === k}">${n}${selo(k)}</button>`).join('')}</div>
       ${pn('geral', `<div class="ppv-topo">
-        <div class="ppv-form">${campo('Nome da viagem', inp('titulo', p.titulo, 'África do Sul e Maurício · jan/fev 2027'))}${campo('Viajantes (primeiro nome, separados por vírgula)', inp('viajantes', p.viajantes, 'Alexandre, Vanessa'))}
+        <div class="ppv-form">${campo('Nome da viagem', inp('titulo', p.titulo, 'África do Sul e Maurício · jan/fev 2027'))}${campo('Viajantes (primeiro nome, separados por vírgula; famílias separadas por ponto e vírgula)', inp('viajantes', p.viajantes, 'Alexandre, Vanessa; Marcel, Fernanda'))}
           ${campo('Meu serviço de organização (R$)', inp('servico', p.servico, '900,00', 1))}${campo('Meu serviço nos hotéis (R$)', inp('servicoHotel', p.servicoHotel, '0,00', 1))}${campo('Crédito de indicação (R$)', inp('credito', p.credito, '0,00', 1))}${campo('Total nos sites (R$)', inp('siteTotal', p.siteTotal, 'soma das opções, se preenchidas', 1))}</div>
         ${campo('Economia da viagem toda (uma linha cada: descrição | valor | como calculei; aparece no topo da página)', `<textarea data-pk="economia" rows="${Math.max(2, linhas(p.economia).length + 1)}" style="min-height:0" placeholder="Executivas LATAM em 2 reservas, em vez das 4 juntas | 7.340,10 | 4 juntas: R$ 79.592,12 · em 2 reservas: R$ 71.052,02 (site LATAM, 06/12)">${esc(p.economia || '')}</textarea>${(() => { const L0 = ecoLinhas(p.economia); return L0.length ? `<small class="ppv-hist">Total na página: <b>${R(L0.reduce((a, x) => a + x.v, 0))}</b> · ${L0.length} ${L0.length === 1 ? 'linha' : 'linhas'}</small>` : ''; })()}`)}
         ${campo('Como o cliente paga (uma linha cada; aparece no resumo da página)', `<textarea data-pk="pagamento" rows="${Math.max(2, linhas(p.pagamento).length + 1)}" style="min-height:0" placeholder="Passagens: no seu cartão, na hora da emissão&#10;Meu serviço: no PIX">${esc(p.pagamento || '')}</textarea>`)}
@@ -92968,8 +92981,8 @@ ${GPV_LUZ_JS}
         /* o ícone fica colado na palavra vizinha (não desce sozinho para outra linha) */
         if (i === 0 && /\\bvoos?\\b/i.test(x)) t = t.replace(/^(\\S+)/, '<span class="pv-tnw"><span class="pv-tic av">' + SV.aviao + '</span>$1</span>');
         if (i === 0 && /hosped|hot[eé]is?\\b/i.test(x)) t = t.replace(/(\\S+)$/, '<span class="pv-tnw">$1<span class="pv-tic">' + SP.hotel + '</span></span>');
-        return t; }).join('<br> · ') + '</h1>' : '') + (D.viajantes.length ? '<p class="pv-quem">' + e(D.viajantes.join(', ')) + '</p>' : '')
-      + '<div class="pv-ver"><span>Versão ' + D.v + ' · atualizada em ' + hora(D.em) + '</span></div>'
+        return t; }).join('<br> · ') + '</h1>' : '') + ((D.familias || []).length > 1 ? '<p class="pv-quem">' + D.familias.map(function(f){ return e(f.join(', ')); }).join('<br>') + '</p>' : D.viajantes.length ? '<p class="pv-quem">' + e(D.viajantes.join(', ')) + '</p>' : '')
+      + '<div class="pv-ver"><span>Atualizada em ' + hora(D.em) + '</span></div>'
       + (D.mudou.length && D.v > 1 && !visto ? '<div class="pv-mud" id="mud"><b>O que mudou nesta versão</b><ul>' + D.mudou.slice(0, 3).map(function(x){ x = String(x); var c = x.indexOf(': '); return '<li>' + (c > 0 && x.length - c > 25 ? frases(x.slice(0, c + 1)) + '<br>' + frases(x.slice(c + 2)) : frases(x)) + '</li>'; }).join('') + '</ul><button type="button" id="entendi">Entendi</button></div>' : '')
       + ((D.eco || []).length ? (function(){ var tot = D.eco.reduce(function(a, x){ return a + (+x.v || 0); }, 0);
           return '<div class="pv-eco"><div class="pv-eco-t"><span class="pv-eco-ic">' + SV2('<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', 2.2) + '</span><span><small>Economia da viagem toda</small><b>' + R(tot) + '</b></span></div>'
