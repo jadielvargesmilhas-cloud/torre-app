@@ -82315,7 +82315,7 @@ function abrirGestaoClientes(){
   if (contaAtiva()) gcEnviarPendentes().then(gcLerServidor).then(() => { if (d.open && !_gcEd) gcDesenharLista(d, true); });
 }
 function gcCab(tit, sub){
-  const cs = gcDB(), at = cs.filter(c => c.ativo !== false).length;
+  const cs = gcDB(), at = cs.filter(c => c.ativo !== false && c.categoria !== 'avulsa').length;   /* 12/12/2026: viagem avulsa não é cliente de gestão */
   const res = cs.map(c => { const l = gcLinhaServ(c); return l ? gcResumo(l.dados) : null; }).filter(Boolean);
   const mil = soma(res.map(r => r.milhas)), pen = soma(cs.filter(c => c.ativo !== false).map(c => gcPendentes(c).length));   /* gestão pausada não pede aprovação (18/11/2026) */
   return `<div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-usuarios"/></svg></span>
@@ -82340,7 +82340,8 @@ function gcSinais(c){
     r.cpf.forEach(x => out.push(`<span class="gc-sinal ${x.u >= x.lim ? 'ruim' : 'alerta'}">${esc(x.n)}: ${x.u} de ${x.lim} vagas de CPF usadas</span>`));
     if (!r.vence90 && !r.cpf.length && !pen.length) out.push(`<span class="gc-sinal">Nada pedindo atenção hoje</span>`);
   }
-  if (!c.termo || !c.termo.data) out.push(`<span class="gc-sinal alerta">Falta registrar o termo de gestão</span>`);
+  if (c.categoria === 'avulsa') out.unshift(`<span class="gc-sinal">Viagem avulsa · não é cliente de gestão</span>`);
+  else if (!c.termo || !c.termo.data) out.push(`<span class="gc-sinal alerta">Falta registrar o termo de gestão</span>`);
   return `<div class="gc-sinais">${out.join('')}</div>`;
 }
 function gcSaldos(c){
@@ -83622,7 +83623,7 @@ const GQ_TIPOS = [
   {k:'venc', cor:'#FF8A6B',     um:'com milhas vencendo em 30 dias', v:'com milhas vencendo em 30 dias', n:(c, r) => r && r.vence30 > 0 ? 1 : 0},
   {k:'cob',  cor:'var(--ouro)', um:'cobrança em aberto',        v:'cobranças em aberto',         n:c => (c.cobrancas || []).filter(x => x.status !== 'pago').length},
   {k:'cpf',  cor:'#FF8A6B',     um:'com CPF no limite', v:'com CPF no limite',  n:(c, r) => r && r.cpf.some(x => x.u >= x.lim) ? 1 : 0},
-  {k:'termo',cor:'var(--ouro)', um:'sem termo de gestão',       v:'sem termo de gestão',          n:c => !c.termo || !c.termo.data ? 1 : 0}
+  {k:'termo',cor:'var(--ouro)', um:'sem termo de gestão',       v:'sem termo de gestão',          n:c => c.categoria !== 'avulsa' && (!c.termo || !c.termo.data) ? 1 : 0}
 ];
 function gqContar(c){
   const l = gcLinhaServ(c), r = l ? gcResumo(l.dados) : null, o = {};
@@ -85082,6 +85083,19 @@ label.chk > span{ flex:1; min-width:0; }
 const GE_REGRAS_PADRAO = {pct:30, taxaA:150, taxaB:300, bPorPax:false, minInt:900, minNac:400, protecao:1000, filtro:6000, planMensal:97, planParcelas:12, planDesc:50, credito:300, creditoPct:10, creditoMin:50, creditoMeses:12, ptIncl:4, ptExtraInt:50, ptExtraNac:0, credLimTaxa:50};
 /* 08/12/2026, 00h27 (Jadiel): o mínimo cobre até 4 pessoas-trecho; a partir da 5ª, + R$ 50 cada (internacional). O crédito de indicação abate no máximo 50% da taxa. Vale para emissões de 08/12/2026 em diante. */
 const GE_REGRA_PT_DESDE = '2026-12-08';
+/* 12/12/2026 (Jadiel): a regra de cobrança da gestão (Taxa VEM, mínimo por viagem) foi decidida em 25 e 26/11/2026.
+   Emissão anterior a isso, colada pelo "Colar dados prontos", entra como viagem avulsa: sem Taxa VEM, só a margem das milhas. */
+const GE_REGRA_COBRANCA_DESDE = '2026-11-25';
+/* a saída de pontos desta emissão já está nos lançamentos (marcada na emissão, ou um resgate com o localizador na nota) */
+function geSaldoBaixado(e){
+  if (!e) return null;
+  if (Array.isArray(e.saldoBaixado) && e.saldoBaixado.length) return {ids:e.saldoBaixado, por:'marcado'};
+  if (e.saldoBaixado === true) return {ids:[], por:'marcado'};
+  const loc = String(e.loc || '').trim().toUpperCase(); if (loc.length < 5) return null;
+  const re = new RegExp('(^|[^A-Z0-9])' + loc + '([^A-Z0-9]|$)');
+  const ls = (DB.lancamentos || []).filter(l => geN(l.qtd) < 0 && re.test(String(l.nota || '').toUpperCase()));
+  return ls.length ? {ids:ls.map(l => l.id), por:'nota'} : null;
+}
 /* Valor de balcão por programa (preço do milheiro no mercado), editável em Regras. */
 const GE_BALCAO_PADRAO = {azul:{valor:13.5, em:'2026-11-26'}};
 function geBalcaoTudo(){ return Object.assign({}, GE_BALCAO_PADRAO, (DB.cfg && DB.cfg.gestaoBalcao) || {}); }
@@ -85210,6 +85224,8 @@ function geCalc(e, c){
   r.taxaGeral = centavos(tx); r.taxaPorTrecho = centavos(r.porPax * pax);
   /* 29/11/2026: valor fechado com o cliente (ex.: só a orientação, R$ 300): vale ele, sem 30% nem mínimo */
   if (geN(e.taxaFechada) > 0){ r.taxaGeral = centavos(geN(e.taxaFechada)); r.taxaPor = 'fechado'; r.minimoAplicado = false; r.minimo = 0; }
+  /* 12/12/2026: viagem avulsa (emissão antiga, antes da regra de cobrança): Taxa VEM R$ 0; o ganho é só a margem das milhas */
+  if (e.semTaxa){ r.taxaGeral = 0; r.taxaPor = 'semTaxa'; r.minimoAplicado = false; r.minimo = 0; r.minimoExtra = 0; r.pelaPct = 0; r.semTaxa = true; }
   /* B: decisão automática "usar pontos ou pagar em dinheiro" (seção 5) */
   if (t === 'B'){
     const custoReal = centavos(r.valorPontos + repasse + din + r.taxaGeral);
@@ -85236,7 +85252,8 @@ function geCalc(e, c){
     r.descontoPlano = centavos(Math.max(0, Math.min(geN(e.descontoPlano), r.taxaGeral - r.minimo)));
   }
   r.taxa = centavos(r.taxaGeral - r.descontoPlano);
-  if (t === 'C' && !(mercado > 0)) r.alertas.push('Falta o preço em dinheiro de referência: sem ele não há economia para os 30%.');
+  if (t === 'C' && r.semTaxa){ if (!(geN(e.milheiro) > 0) || !(geN(e.custoMil) > 0)) r.faltaMargem = true; }
+  else if (t === 'C' && !(mercado > 0)) r.alertas.push('Falta o preço em dinheiro de referência: sem ele não há economia para os 30%.');
   else if (t === 'C' && r.economia <= 0) r.alertas.push('Não houve economia: o valor das milhas não ficou abaixo do preço em dinheiro.');
   r.precoSemTaxas = centavos(r.valorMilhas + r.passagens + r.taxa);
   /* 29/11/2026: taxas pagas pelo cliente direto à companhia (no cartão dele) não passam pela VEM: fora do total a receber */
@@ -85314,15 +85331,16 @@ function geAbrir(cid){
 function geLinhaHTML(c, e){
   const r = geCalc(e, c);
   const res = e.reservaId ? (DB.reservas || []).find(x => x.id === e.reservaId) : null;
-  const rec = r.aReceber <= 0.004 ? '<span class="ge-chip ok">Recebido</span>' : r.recebido > 0 ? `<span class="ge-chip alerta">Falta receber ${gcReais(r.aReceber)}</span>` : '<span class="ge-chip alerta">A receber</span>';
-  const torre = e.tipo !== 'C' ? '' : res ? `<button type="button" class="bt p fantasma" data-ge="ver" data-r="${esc(res.id)}"><svg><use href="#i-aviao"/></svg>Ver em Emitidos</button>`
+  const baix = e.tipo === 'C' && !res ? geSaldoBaixado(e) : null;
+  const rec = r.semTaxa && r.faltaMargem ? '<span class="ge-chip alerta">Falta o valor cobrado pelas milhas</span>' : r.aReceber <= 0.004 ? '<span class="ge-chip ok">Recebido</span>' : r.recebido > 0 ? `<span class="ge-chip alerta">Falta receber ${gcReais(r.aReceber)}</span>` : '<span class="ge-chip alerta">A receber</span>';
+  const torre = e.tipo !== 'C' ? '' : baix && !res ? '<span class="ge-chip ok" title="A saída de pontos já está nos lançamentos: registrar de novo baixaria o saldo duas vezes.">Saldo já baixado</span>' : res ? `<button type="button" class="bt p fantasma" data-ge="ver" data-r="${esc(res.id)}"><svg><use href="#i-aviao"/></svg>Ver em Emitidos</button>`
     : `<button type="button" class="bt p primario" data-ge="torre"><svg><use href="#i-aviao"/></svg>Registrar em Emitidos (baixa o saldo)</button>`;
   return `<div class="ge-em" data-id="${esc(e.id)}">
-    <div><div class="ge-em-tit"><b>${esc(e.trecho || 'Emissão')}</b><span class="ge-chip${e.tipo === 'C' ? ' c' : ''}">${esc(GE_TIPOS[e.tipo || 'C'].n + (e.comDin && e.tipo !== 'A' ? ' + dinheiro' : ''))}</span>${rec}${r.alertas.length ? '<span class="ge-chip alerta">Conferir</span>' : ''}</div>
+    <div><div class="ge-em-tit"><b>${esc(e.trecho || 'Emissão')}</b><span class="ge-chip${e.tipo === 'C' ? ' c' : ''}">${esc(GE_TIPOS[e.tipo || 'C'].n + (e.comDin && e.tipo !== 'A' ? ' + dinheiro' : ''))}</span>${r.semTaxa ? '<span class="ge-chip">Viagem avulsa · sem Taxa VEM</span>' : ''}${rec}${r.alertas.length ? '<span class="ge-chip alerta">Conferir</span>' : ''}</div>
       <small>${(() => { if (!e.dataVoo) return ''; const tt = typeof trechoTipo === 'function' ? trechoTipo(e, geDoCliente(c)) : '', T = {ida:'Ida', volta:'Volta', interno:'Interno'}[tt] || '';
         const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], dd = new Date(e.dataVoo + 'T12:00');
         return `<b class="ge-voo">${T ? T + ' · ' : ''}voo ${SEM[dd.getDay()]} ${esc(gcDataTxt(e.dataVoo))}${e.horaVoo ? ' ' + esc(e.horaVoo) : ''}</b> · `; })()}${esc([e.data ? 'emitida ' + gcDataTxt(e.data) : '', e.loc, e.classe, r.pax + (r.pax === 1 ? ' passageiro' : ' passageiros'), e.prog ? prog(e.prog).n : ''].filter(Boolean).join(' · '))}</small></div>
-    <div class="ge-em-num"><b>${gcReais(r.precoTotal)}</b><span class="lucro">lucro ${gcReais(r.lucro)}</span></div>
+    <div class="ge-em-num"><b>${gcReais(r.precoTotal)}</b><span class="lucro">${r.semTaxa && r.faltaMargem ? 'lucro: falta o milheiro' : 'lucro ' + gcReais(r.lucro)}</span></div>
     <div class="ge-em-bts"><button type="button" class="bt p fantasma" data-ge="ed"><svg><use href="#i-lapis"/></svg>Abrir</button>
       <button type="button" class="bt p fantasma" data-ge="msg"><svg><use href="#i-link"/></svg>Mensagem ao cliente</button>${torre}</div>
   </div>`;
@@ -85385,6 +85403,7 @@ function geEditar(cid, eid){
         <div class="campo ge-so-bc"><label>% sobre a economia <span class="fraco" id="gePctDica"></span></label><input type="text" inputmode="decimal" id="gePct" value="${e.pct != null && e.pct !== '' ? gePctTxt(e.pct) : ''}" placeholder="vazio: ${gePctTxt(rg.pct)}% da regra"></div>
       </div>
         <label class="chk ge-so-min"><input type="checkbox" id="geMinJa"${e.minJaCobrado ? ' checked' : ''}><span>O mínimo desta viagem já foi cobrado em outra emissão (ex.: a ida)</span></label>
+        <label class="chk"><input type="checkbox" id="geSemTaxa"${e.semTaxa ? ' checked' : ''}><span>Viagem avulsa, sem Taxa VEM (emissão antiga: a VEM ganha só a margem das milhas)</span></label>
       </section>
       <section class="ge-bl ge-so-din"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Parte em dinheiro</b><small>O valor em dinheiro da passagem, além dos pontos ou milhas (sem as taxas de embarque).</small></div></div>
         <div class="eq-campos"><div class="campo"><label>Moeda</label><select id="geDinMoeda" data-ordem="natural"><option value="BRL"${e.dinMoeda !== 'USD' ? ' selected' : ''}>Reais (R$)</option><option value="USD"${e.dinMoeda === 'USD' ? ' selected' : ''}>Dólar (US$)</option></select></div><div class="campo"><label>Valor em dinheiro <em class="ge-obr">obrigatório</em> <span class="fraco">todas as pessoas</span></label><input type="text" inputmode="decimal" data-moeda id="geDinValor" value="${m(e.dinValor)}" placeholder="digite o valor"></div><div class="campo ge-so-dinusd"><label>Câmbio da fatura <em class="ge-obr">obrigatório</em></label><input type="text" inputmode="decimal" id="geDinCambio" value="${e.dinCambio ? String(e.dinCambio).replace('.', ',') : ''}" placeholder="digite o câmbio"></div></div>
@@ -85456,7 +85475,7 @@ function geEditar(cid, eid){
   const ler = () => {
     const pct = String($g('#gePct').value || '').trim();
     Object.assign(e, {data:$g('#geData').value, loc:$g('#geLoc').value.trim().toUpperCase(), trecho:$g('#geTrecho').value.trim(), dataVoo:$g('#geVoo').value,
-      horaVoo:$g('#geHora').value, horaChegada:$g('#geChegada').value, cia:$g('#geCia').value.trim(), taxaFechada:moedaNum($g('#geTaxaFechada').value) || 0, repCliente:$g('#geRepCliente').checked, alt:(() => { const v = moedaNum($g('#geAltValor').value) || 0, cb = Number(String($g('#geAltCambio').value).replace(/\./g, '').replace(',', '.')) || 0, ci = $g('#geAltCia').value.trim(), mo = $g('#geAltMoeda').value; return v > 0 || ci ? {cia:ci, moeda:mo, valor:v, cambio:mo === 'USD' ? cb : 0} : null; })(), emissor:$g('#geEmissor').value.trim(), locCia:$g('#geLocCia').value.trim().toUpperCase(), sobreRes:$g('#geSobreRes').value.trim().toUpperCase(), compra:($g('#geCompra') ? $g('#geCompra').value.replace(/\s+/g, '').toUpperCase() : (e.compra || '')), tipoTrecho:$g('#geTipoTrecho').value, viagem:$g('#geViagem').value.trim().replace(/\s+/g, ' '), paxNomes:$g('#gePaxNomes').value.trim(), conexao:$g('#geConexao').value.trim(), conexaoTempo:$g('#geConexaoTempo').value.trim(), duracao:$g('#geDuracao').value.trim(),
+      horaVoo:$g('#geHora').value, horaChegada:$g('#geChegada').value, cia:$g('#geCia').value.trim(), taxaFechada:moedaNum($g('#geTaxaFechada').value) || 0, semTaxa:!!($g('#geSemTaxa') || {}).checked, repCliente:$g('#geRepCliente').checked, alt:(() => { const v = moedaNum($g('#geAltValor').value) || 0, cb = Number(String($g('#geAltCambio').value).replace(/\./g, '').replace(',', '.')) || 0, ci = $g('#geAltCia').value.trim(), mo = $g('#geAltMoeda').value; return v > 0 || ci ? {cia:ci, moeda:mo, valor:v, cambio:mo === 'USD' ? cb : 0} : null; })(), emissor:$g('#geEmissor').value.trim(), locCia:$g('#geLocCia').value.trim().toUpperCase(), sobreRes:$g('#geSobreRes').value.trim().toUpperCase(), compra:($g('#geCompra') ? $g('#geCompra').value.replace(/\s+/g, '').toUpperCase() : (e.compra || '')), tipoTrecho:$g('#geTipoTrecho').value, viagem:$g('#geViagem').value.trim().replace(/\s+/g, ' '), paxNomes:$g('#gePaxNomes').value.trim(), conexao:$g('#geConexao').value.trim(), conexaoTempo:$g('#geConexaoTempo').value.trim(), duracao:$g('#geDuracao').value.trim(),
       classe:$g('#geClasse').value, pax:Math.max(1, parseInt($g('#gePax').value, 10) || 1), paxAd:parseInt($g('#gePaxAd').value, 10) || 0, paxCri:parseInt($g('#gePaxCri').value, 10) || 0, paxBeb:parseInt($g('#gePaxBeb').value, 10) || 0, paxNomes:$g('#gePaxNomes').value.trim(), trechos:Math.max(1, parseInt($g('#geTrechos').value, 10) || 1), prog:$g('#geProg').value,
       mercado:moedaNum($g('#geMercado').value) || 0, pagoCia:moedaNum($g('#gePagoCia').value) || 0, pagoMoeda:$g('#gePagoMoeda').value, pagoCliente:$g('#gePagoCliente').checked, pagoUSD:$g('#gePagoMoeda').value === 'USD' ? (moedaNum($g('#gePagoUSD').value) || 0) : 0, pagoCambio:$g('#gePagoMoeda').value === 'USD' ? (parseFloat(String($g('#gePagoCambio').value || '').replace(/\./g, '').replace(',', '.')) || 0) : 0,
       milhas:qtdNum($g('#geMilhas').value) || 0, custoMil:moedaNum($g('#geCustoMil').value) || 0, milheiro:moedaNum($g('#geMilheiro').value) || 0,
@@ -85481,7 +85500,7 @@ function geEditar(cid, eid){
     d.querySelectorAll('.ge-so-res').forEach(x => x.classList.toggle('ge-oculto', !hot));
     d.querySelectorAll('.ge-so-min').forEach(x => x.classList.toggle('ge-oculto', hot));
     $g('#geTaxaBRot').textContent = hot ? 'R$ por reserva' : geRegras().bPorPax ? 'R$ por passageiro por trecho' : 'R$ por trecho';
-    $g('#geTaxaSub').textContent = t === 'A' ? 'taxa de serviço, nunca abaixo do mínimo da viagem' : t === 'C' ? 'percentual da economia, nunca abaixo do mínimo da viagem' : hot ? 'o maior entre os dois' : 'o maior entre os dois, nunca abaixo do mínimo da viagem';
+    $g('#geTaxaSub').textContent = ($g('#geSemTaxa') || {}).checked ? 'viagem avulsa: sem Taxa VEM, a VEM ganha só a margem das milhas' : t === 'A' ? 'taxa de serviço, nunca abaixo do mínimo da viagem' : t === 'C' ? 'percentual da economia, nunca abaixo do mínimo da viagem' : hot ? 'o maior entre os dois' : 'o maior entre os dois, nunca abaixo do mínimo da viagem';
     d.querySelectorAll('.ge-so-usd').forEach(x => x.classList.toggle('ge-oculto', $g('#geRepMoeda').value !== 'USD'));
     /* numeração das partes sem pular número quando uma some */
     let k = 0; d.querySelectorAll('#geForm .ge-bl').forEach(sec => { const b = d.querySelector(`#geForm .ge-abas [data-i="${sec.dataset.i}"]`), fora = sec.classList.contains('ge-oculto'); if (b) b.classList.toggle('ge-oculto', fora); if (!fora) sec.querySelector('.ge-n').textContent = ++k; });
@@ -85631,6 +85650,7 @@ function geConfirmar(voltar, titulo, texto, sim, rotulo, duplo){
 function geRegistrarNaTorre(cid, eid){
   const c = gcDB().find(x => x.id === cid); if (!c) return;
   const e = geDoCliente(c).find(x => x.id === eid); if (!e || e.tipo !== 'C') return;
+  if (geSaldoBaixado(e)){ avisar('A saída de pontos desta emissão já está nos lançamentos. Registrar de novo baixaria o saldo duas vezes.', 'alerta', 7000); return; }
   const r = geCalc(e, c);
   const pes = (DB.pessoas || []).find(p => semAcento(String(p.nome || '').toLowerCase()) === semAcento(String(c.nome || '').toLowerCase()));
   const rasc = {tipo:'voo', quem:'terceiro', cliente:pes ? pes.nome : c.nome, clienteId:pes ? pes.id : '', desc:e.trecho || 'Emissão da gestão', loc:e.loc || '',
@@ -85664,6 +85684,7 @@ function geTaxaExplica(r){
   const pc = `${gePctTxt(r.pct)}% da economia = ${gcReais(r.pelaPct)}`;
   const mn = `mínimo da viagem ${r.ambito === 'nac' ? 'nacional' : 'internacional'}`;
   if (r.taxaPor === 'dinheiro') return 'decisão: pagar em dinheiro, sem Taxa VEM de pontos';
+  if (r.taxaPor === 'semTaxa') return 'viagem avulsa: sem Taxa VEM (a VEM ganha só a margem das milhas)';
   if (r.tipo === 'A') return r.taxaPor === 'minimo' ? `${mn} (${pt})` : `taxa de serviço: ${pt}`;
   if (r.tipo === 'C') return r.taxaPor === 'minimo' ? `${mn} (${pc})` : pc;
   if (r.taxaPor === 'minimo') return `${mn} (${pt}; ${pc})`;
@@ -85989,9 +86010,10 @@ function geImportarTexto(txt){
   const nome = String(j.cliente.nome).trim().replace(/\s+/g, ' ');
   let c = gcDB().find(x => String(x.nome).toLowerCase() === nome.toLowerCase()), novo = false;
   if (!c){
-    c = {id:uid(), nome, zap:j.cliente.zap || '', email:String(j.cliente.email || '').toLowerCase(), ativo:true, objetivo:{}, regras:{programas:[]}, cofre:[], acessos:[], termo:{}, aprovacoes:[], criado:Date.now(), pend:true};
+    c = {id:uid(), nome, categoria:j.cliente.categoria === 'avulsa' ? 'avulsa' : undefined, zap:j.cliente.zap || '', email:String(j.cliente.email || '').toLowerCase(), ativo:true, objetivo:{}, regras:{programas:[]}, cofre:[], acessos:[], termo:{}, aprovacoes:[], criado:Date.now(), pend:true};
     gcDB().push(c); novo = true;
   }
+  if (j.cliente.categoria === 'avulsa' && !c.categoria){ c.categoria = 'avulsa'; c.alterado = Date.now(); }
   let n = 0, rep = 0, comp = 0;
   const vazio = v => v == null || v === '' || (typeof v === 'number' && v === 0);
   const norm = t => semAcento(String(t || '').toLowerCase()).replace(/[^a-z0-9]/g, '');
@@ -86010,7 +86032,10 @@ function geImportarTexto(txt){
       if (mexeu){ comp++; c.alterado = Date.now(); } else rep++;
       return;
     }
-    const e = Object.assign({tipo:'C', pax:1, trechos:1, repMoeda:'BRL'}, e0, {id:uid(), loc, criado:Date.now()});
+    /* 12/12/2026: emissão antiga (antes da regra de cobrança), ou marcada sem taxa, ou de cliente de viagem avulsa: Taxa VEM R$ 0 */
+    const temTaxa = ['taxaFechada', 'taxaA', 'taxaB', 'pct'].some(k => e0[k] != null && e0[k] !== '');
+    const semTaxa = e0.semTaxa === true || (!temTaxa && e0.semTaxa !== false && ((e0.data && String(e0.data) < GE_REGRA_COBRANCA_DESDE) || c.categoria === 'avulsa'));
+    const e = Object.assign({tipo:'C', pax:1, trechos:1, repMoeda:'BRL'}, e0, {id:uid(), loc, criado:Date.now()}, semTaxa ? {semTaxa:true} : {});
     geDoClienteCriar(c).push(e); n++;
   });
   giLiberar(); salvar();
