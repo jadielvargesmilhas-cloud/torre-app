@@ -91223,6 +91223,8 @@ function prepAbrir(){
 .ppv-topo{ display:grid; gap:12px; padding:14px; border-radius:16px; background:var(--sup-0); border:1px solid var(--fio-suave, rgba(127,127,127,.18)); }
 .ppv-linha{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .ppv-linha .esticar{ flex:1 1 auto; }
+.ppv-atras{ margin-top:10px; padding:12px 14px; border-radius:12px; border:1.5px solid #e0a43a; background:color-mix(in srgb, #e0a43a 12%, transparent); display:grid; gap:6px; }
+.ppv-atras p{ margin:0; font-size:13.5px; line-height:1.5; }
 .ppv-sel{ display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:999px; font:600 calc(11px * var(--esc, 1))/1.2 var(--f-m, inherit); letter-spacing:.04em; text-transform:uppercase; border:1px solid var(--fio); color:var(--grafite); white-space:nowrap; }
 .ppv-sel.decidir{ color:#E2BE6A; border-color:color-mix(in oklab, #E2BE6A 55%, var(--fio)); }
 .ppv-sel.aprovado{ color:#4ED19A; border-color:color-mix(in oklab, #4ED19A 55%, var(--fio)); }
@@ -91608,31 +91610,58 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     } catch(e){ console.warn('proposta: corrigir situação no link', e); }
   }
   /* 09/12/2026: lê a versão que está no link agora (null = link ainda vazio) */
-  async function versaoNoServidor(p){
+  async function lerNoServidor(p){   /* 12/12/2026: o que está no link agora (null = link ainda vazio) */
     const r = await contaRest('POST', '/rest/v1/rpc/vem_passe_ler', {p_id:'pv' + p.id});
-    if (!r.ok) throw new Error('não consegui conferir a versão que está no link (servidor ' + r.status + ')');
+    if (!r.ok){ const er = new Error('não consegui conferir a versão que está no link (servidor ' + r.status + ')'); er.antes = true; throw er; }
     const cif = r.j; if (!cif || typeof cif !== 'string') return null;
     const tudo = vgDe64(cif), ch = await crypto.subtle.importKey('raw', vgDe64(p.k), 'AES-GCM', false, ['decrypt']);
     const buf = await crypto.subtle.decrypt({name:'AES-GCM', iv:tudo.slice(0, 12)}, ch, tudo.slice(12));
-    const d = JSON.parse(new TextDecoder().decode(buf)); return Number(d && d.v) || 0;
+    return JSON.parse(new TextDecoder().decode(buf));
   }
+  async function versaoNoServidor(p){ const d = await lerNoServidor(p); return d ? (Number(d.v) || 0) : null; }
   async function gravarServidor(c, p, novaVersao){
     const pl = montarPayload(c, p); if (!pl) throw new Error('nenhuma versão publicada');
     /* 09/12/2026: um aparelho com cópia antiga nunca grava versão menor por cima de maior (o link do Alexandre voltou da 12 para a 8) */
     const noAr = await versaoNoServidor(p);
-    if (noAr != null && novaVersao && noAr >= pl.v) throw new Error(`o link já está na versão ${noAr} e esta cópia da Torre ia publicar a ${pl.v}. Aperte F5 para trazer a versão nova e publique de novo; nada foi gravado`);
-    if (noAr != null && noAr > pl.v) throw new Error(`o link já está na versão ${noAr} e esta cópia da Torre só conhece até a ${pl.v}. Aperte F5 para trazer a versão nova; nada foi gravado`);
-    const ach = conferir(pl); if (ach.length) throw new Error('A página tem dado que não pode aparecer: ' + ach.join('; '));
+    const antes = m => { const er = new Error(m); er.antes = true; return er; };   /* erro antes de gravar: o link não mudou */
+    if (noAr != null && novaVersao && noAr >= pl.v) throw antes(`o link já está na versão ${noAr} e esta cópia da Torre ia publicar a ${pl.v}. Aperte F5 para trazer a versão nova e publique de novo; nada foi gravado`);
+    if (noAr != null && noAr > pl.v) throw antes(`o link já está na versão ${noAr} e esta cópia da Torre só conhece até a ${pl.v}. Aperte F5 para trazer a versão nova; nada foi gravado`);
+    const ach = conferir(pl); if (ach.length) throw antes('A página tem dado que não pode aparecer: ' + ach.join('; '));
     const r = await contaRest('POST', '/rest/v1/rpc/vem_passe_gravar', {p_id:'pv' + p.id, p_dados:await passeCifrar(JSON.stringify(pl), p.k)});
     if (!r.ok) throw new Error((r.j && (r.j.message || r.j.msg)) || ('servidor ' + r.status));
     p.stPub = chaveSit(pl);   /* o que o link mostra agora (situação de cada dia) */
     return pl;
   }
   /* publicar = nova versão (o link não muda) */
-  async function publicar(cid){
+  const ATRAS = {};   /* 12/12/2026: cid → versão que está no link e falta nesta Torre */
+  function atrasHTML(cid){
+    const a = ATRAS[cid]; if (!a) return '';
+    const hora = a.em ? new Date(a.em).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}).replace(',', ' às') : '';
+    return `<div class="ppv-atras" role="alert"><b>O link está na versão ${a.noAr}, e esta Torre só tem até a ${a.ultN}</b>
+      <p>A versão ${a.noAr} chegou ao link${hora ? ' em ' + esc(hora) : ''}${a.mudou.length ? ' (' + esc(a.mudou.join('; ')) + ')' : ''}, mas não ficou gravada aqui. Isso acontece quando a resposta do servidor demora.</p>
+      <p>Se o que está nesta tela é o certo, eu guardo a versão ${a.noAr} no histórico e publico o que está aqui como versão <b>${a.noAr + 1}</b>. As respostas do cliente continuam valendo.</p>
+      <div class="ppv-linha"><button type="button" class="bt primario p" data-recuperar>Publicar como versão ${a.noAr + 1}</button><button type="button" class="bt fantasma p" data-recuperar-nao>Agora não</button></div></div>`;
+  }
+  function recuperar(cid){
+    const a = ATRAS[cid]; if (!a) return Promise.resolve(); delete ATRAS[cid];
+    mudar(cid, q => { const u = q.versoes[q.versoes.length - 1];
+      for (let k = u.n + 1; k <= a.noAr; k++) q.versoes.push(Object.assign(JSON.parse(JSON.stringify(u)), {n:k, em:k === a.noAr && a.em ? a.em : Date.now(), mudou:k === a.noAr ? a.mudou.join('\n') : '', recuperada:true})); }, true);
+    return publicar(cid, true);
+  }
+  async function publicar(cid, jaConferiu){
     const c = cli(cid), p = prop(c);
     const pubs = publicaveis(p);
     if (!pubs.length) return avisar('Marque pelo menos um bloco como pronto para o cliente.', 'alerta');
+    /* 12/12/2026: o link ficou numa versão que esta Torre não tem (a publicação chegou ao link, mas a Torre voltou atrás).
+       Antes de publicar, recupera essa versão no histórico (com o conteúdo da última que a Torre tem) e publica a seguinte. */
+    if (!jaConferiu && p.id && p.k && (p.versoes || []).length){
+      let srv = null; try { srv = await lerNoServidor(p); } catch(e){ console.warn('proposta: conferir o link antes de publicar', e); }
+      const ultN = p.versoes[p.versoes.length - 1].n, noAr = srv ? Number(srv.v) || 0 : 0;
+      if (noAr > ultN){
+        ATRAS[cid] = {noAr, ultN, em:srv.em || 0, mudou:(srv.mudou || []).slice()};   /* aviso dentro da ficha, com o botão */
+        return;
+      }
+    }
     const res = resumo(p, pubs);
     if (res && res.site && res.aereo >= res.site) return avisar(`Regra 18: passagens + serviço − crédito (${R(res.aereo)}) não ficam abaixo dos sites (${R(res.site)}). A hospedagem não entra nessa conta. Não publiquei.`, 'erro', 9000);
     const ult = p.versoes[p.versoes.length - 1];
@@ -91659,6 +91688,9 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       mudar(cid, q => { q.noAr = Date.now(); });
       avisar(`Versão ${n} publicada no mesmo link.`, 'ok', 6000);
     } catch(e){
+      /* 12/12/2026: a resposta pode falhar depois de o link já ter gravado. Antes de voltar atrás, confere o link. */
+      if (!e.antes){ let foi = false; try { foi = (await versaoNoServidor(prop(cli(cid)))) === n; } catch(_){}
+        if (foi){ mudar(cid, q => { q.noAr = Date.now(); }); avisar(`Versão ${n} publicada no mesmo link (a resposta do servidor demorou; conferi no link).`, 'ok', 8000); return; } }
       mudar(cid, q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, antes); });   /* não publicou: volta como estava */
       avisar('Não publiquei: ' + (e.message || e), 'erro', 9000);
     }
@@ -92146,6 +92178,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
           ${pend && p.blocos.length && V ? `<button type="button" class="bt fantasma p" data-descartar title="Desfaz o que ainda não foi publicado">Manter a versão ${V.n} no ar</button>` : ''}
           ${pend && p.blocos.length ? `<button type="button" class="bt primario p" data-publicar>${V ? 'Publicar a versão ' + (V.n + 1) : 'Publicar a versão 1'}</button>` : ''}</div>
         ${pend && p.blocos.length ? vaiMudarHTML(p) : ''}
+        ${atrasHTML(cid)}
         <div class="ppv-colar" hidden>${campo('Cole aqui o bloco que o Claude entregou na conversa do cliente (botão Copiar)', `<textarea id="ppvColarTx" rows="5" placeholder='{"vem_proposta": 1, ...}'></textarea>`)}
           <div class="ppv-linha"><button type="button" class="bt primario p" data-colar>Trazer para a ficha</button><button type="button" class="bt perigo p" data-colar-fechar>Fechar</button><span class="esticar"></span><small class="ppv-hist">Nada vai para o cliente: só preenche a ficha. Você confere e toca em Publicar.</small></div></div>
       </div>
@@ -92240,6 +92273,8 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     on('[data-historico]', () => historico(cid));
     on('[data-voos-editar]', bt => voosEditar(cid, +bt.dataset.voosEditar));
     on('[data-publicar]', b => { b.disabled = true; b.textContent = 'Publicando...'; publicar(cid).finally(() => repintar(cid)); });
+    on('[data-recuperar]', b => { b.disabled = true; b.textContent = 'Publicando...'; recuperar(cid).finally(() => repintar(cid)); });
+    on('[data-recuperar-nao]', () => { delete ATRAS[cid]; repintar(cid); });
     on('[data-copiar-link]', () => mtCopiar(linkDe(p), 'Link copiado. Espere a capa aparecer no WhatsApp antes de enviar.'));
     on('[data-msg]', b => mtCopiar(msgs(c, p)[b.dataset.msg][1], 'Mensagem copiada.'));
     on('[data-lido]', () => mudar(cid, q => { q.novas = 0; }));
