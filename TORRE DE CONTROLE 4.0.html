@@ -91629,7 +91629,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     return {pass, hosp, pas, serv, servH, cred, paga, aereo, site, eco:site ? centavos(site - aereo) : 0, pct:site ? (site - aereo) / site * 100 : 0};
   }
   /* assinatura do conteúdo de um bloco (para saber o que mudou de uma versão para outra) */
-  const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])].concat(b.voos || b.avisos || b.conexao ? [b.voos || '', b.avisos || '', b.conexao || ''] : []).concat(b.tipo === 'hotel' ? ['hotel', b.checkin || '', b.checkout || '', JSON.stringify(b.hoteis || [])] : []).concat(b.tipo === 'preferencias' ? ['pref', JSON.stringify(b.quartos || []), JSON.stringify(b.paradas || []), b.lembrete || ''] : []).concat(b.tipo === 'passeio' ? ['passeio', b.empresa || '', nnum(b.nota), nnum(b.avaliacoes), b.inclui || '', b.cancelamento || ''] : []));
+  const assin = b => JSON.stringify([b.data, b.titulo, b.linhas, b.consultado, (b.opcoes || []).map(o => [o.titulo, o.linhas, nnum(o.porPessoa), nnum(o.pax), nnum(o.grupo), !!o.rec])].concat(b.voos || b.avisos || b.conexao ? [b.voos || '', b.avisos || '', b.conexao || ''] : []).concat(b.tipo === 'hotel' ? ['hotel', b.checkin || '', b.checkout || '', JSON.stringify(b.hoteis || [])] : []).concat(b.tipo === 'preferencias' ? ['pref', JSON.stringify(b.quartos || []), JSON.stringify(b.paradas || []), b.lembrete || ''] : []).concat(b.tipo === 'passeio' ? ['passeio', b.empresa || '', nnum(b.nota), nnum(b.avaliacoes), b.inclui || '', b.cancelamento || ''].concat(b.descricao ? [b.descricao] : []) : []));
   /* 07/12/2026: voo estruturado (um por linha): "Companhia | CPT Cidade do Cabo | MQP Kruger | 12h15 | 14h45 | 1 mala de 20 kg | Voo direto" */
   const pontoVoo = s => { const m = String(s || '').trim().match(/^([A-Z]{3})\b\s*[·-]?\s*(.*)$/); return m ? {c:m[1], n:m[2]} : {c:'', n:String(s || '').trim()}; };
   const vooDe = l => { const x = String(l).split('|').map(s => s.trim()); return {cia:x[0] || '', de:pontoVoo(x[1]), para:pontoVoo(x[2]), sai:x[3] || '', chega:x[4] || '', mala:x[5] || '', tipo:x[6] || ''}; };
@@ -91735,6 +91735,20 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       return B.every((o, i) => o[2] === A[i][2] && o[0] <= A[i][0] + 0.005 && o[1] <= A[i][1] + 0.005);
     } catch(_){ return false; }
   }
+  /* 18/12/2026: a escolha do cliente continua valendo depois de mudança que não seja de preço (foto, texto, taxa, data da cotação).
+     Caso real (Alexandre): Kapama escolhido na versão 21; fotos (24) e parcelas (26) faziam a página pedir a escolha de novo;
+     traslados aprovados em 11/12 sumiram quando entrou a linha da taxa (31) e ele teve de aprovar outra vez.
+     'sim' = a opção escolhida ainda existe com o mesmo id e o preço não subiu · 'preco' = subiu · 'nao' = saiu, ou a resposta foi ajuste. */
+  function escolhaSegue(p, b, r){
+    if (!r || r.r === 'ajustar' || r.r === 'obs' || r.r === 'pref') return 'nao';
+    const vAnt = p.versoes.find(v => v.n === r.ver), bAnt = vAnt && (vAnt.blocos || []).find(x => x.id === b.id);
+    if (!bAnt) return 'nao';
+    const opsA = bAnt.opcoes || [], id = r.o || ((opsA.filter(o => o.rec)[0] || opsA[0] || {}).id || '');
+    const o = (b.opcoes || []).find(x => x.id === id), oA = opsA.find(x => x.id === id);
+    if (!id || !o || !oA) return 'nao';
+    const pr = x => JSON.stringify([[nnum(x.porPessoa), nnum(x.grupo), nnum(x.pax)]]);
+    return precoCoberto(pr(oA), pr(o)) ? 'sim' : 'preco';
+  }
   function situacao(p, b){
     if (b.pub === false) return ['rascunho', 'Rascunho'];
     if (tipoDe(b) === 'hotel' && hoteisEsperam(p)) return ['rascunho', 'Guardado até ele responder o formulário'];
@@ -91749,6 +91763,9 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       return ['aprovado', 'Aprovado'];
     }
     if (r && r.r !== 'ajustar'){   /* aprovou uma versão anterior e o bloco mudou depois */
+      const k = escolhaSegue(p, b, r);
+      if (k === 'sim') return ['aprovado', 'Aprovado'];
+      if (k === 'preco') return ['preco', 'Preço mudou'];
       const vAnt = p.versoes.find(v => v.n === r.ver), bAnt = vAnt && (vAnt.blocos || []).find(x => x.id === b.id);
       if (bAnt && precoDe(bAnt) !== precoDe(b)) return ['preco', 'Preço mudou'];
     }
@@ -91790,9 +91807,9 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       return {id:b.id, data:b.data || '', dia:diaTx(b.data), titulo:b.titulo || '', linhas:linhas(b.linhas), consultado:b.consultado || '', st, stTx, loc:b.loc || '',
         voos:linhas(b.voos).map(vooDe), conexao:String(b.conexao || '').trim(), avisos:linhas(b.avisos),
         empresa:tipoDe(b) === 'passeio' ? String(b.empresa || '') : '', nota:tipoDe(b) === 'passeio' ? nnum(b.nota) : 0, avaliacoes:tipoDe(b) === 'passeio' ? Math.round(nnum(b.avaliacoes)) : 0,
-        inclui:tipoDe(b) === 'passeio' ? linhas(b.inclui) : [], cancelamento:tipoDe(b) === 'passeio' ? String(b.cancelamento || '') : '', fotos:tipoDe(b) === 'passeio' ? fotosPas(b.fotos) : [],
+        inclui:tipoDe(b) === 'passeio' ? linhas(b.inclui) : [], descricao:tipoDe(b) === 'passeio' ? linhas(b.descricao) : [], cancelamento:tipoDe(b) === 'passeio' ? String(b.cancelamento || '') : '', fotos:tipoDe(b) === 'passeio' ? fotosPas(b.fotos) : [],
         tipo:tipoDe(b), checkin:b.tipo === 'hotel' ? String(b.checkin || '') : '', checkout:b.tipo === 'hotel' ? String(b.checkout || '') : '', hoteis:b.tipo === 'hotel' ? hoteisLimpos(b.hoteis) : [],
-        resp:st !== 'preco' && r && r.ver >= verMudou(p, b.id) ? {r:r.r === 'tudo' ? 'aprovo' : r.r, o:r.o || '', t:r.t || '', em:r.em || 0, c:r.c === 'zap' ? 'zap' : ''} : null,
+        resp:st !== 'preco' && r && (r.ver >= verMudou(p, b.id) || st === 'aprovado') ? {r:r.r === 'tudo' ? 'aprovo' : r.r, o:r.o || '', t:r.t || '', em:r.em || 0, c:r.c === 'zap' ? 'zap' : ''} : null,
         opcoes:(b.opcoes || []).map(o => ({id:o.id, titulo:o.titulo || '', linhas:linhas(o.linhas), porPessoa:nnum(o.porPessoa), pax:nnum(o.pax) || 1, grupo:opGrupo(o), rec:!!o.rec,
           taxa:(planoPago || taxaItem) && tipoDe(b) === 'passeio' ? plnTaxaItem({valor:opGrupo(o), com:o.com, pct:o.pct}, plano.ambito).taxa : null}))};
     });
@@ -92055,7 +92072,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
         if (ops.length && !ops.some(o => o.rec)) ops[0].rec = true;
         return {id:v ? v.id : ID(6), data:String(b.data || ''), titulo:String(b.titulo || ''), linhas:L(b.linhas), consultado:String(b.consultado || ''), reserva:(v && v.reserva) || '',
           voos:(Array.isArray(b.voos) ? b.voos : b.voos ? [b.voos] : []).map(vooTx).join('\n'), conexao:L(b.conexao), avisos:L(b.avisos),
-          ...(t === 'passeio' ? {tipo:'passeio', empresa:String(b.empresa || ''), nota:nnum(b.nota) || '', avaliacoes:nnum(b.avaliacoes) || '', inclui:L(b.inclui), cancelamento:String(b.cancelamento || ''), fotos:'fotos' in b ? fotosTxt(b.fotos) : String((v && v.fotos) || '')} : {}),
+          ...(t === 'passeio' ? {tipo:'passeio', empresa:String(b.empresa || ''), nota:nnum(b.nota) || '', avaliacoes:nnum(b.avaliacoes) || '', inclui:L(b.inclui), descricao:L(b.descricao), cancelamento:String(b.cancelamento || ''), fotos:'fotos' in b ? fotosTxt(b.fotos) : String((v && v.fotos) || '')} : {}),
           pub:b.pub !== false, loc:v && v.loc ? v.loc : String(b.loc || ''), opcoes:ops, _aberto:false};
       });
       const tiposColados = new Set(j.blocos.map(tipoDe));
@@ -92376,6 +92393,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       ${tipoDe(b) === 'hotel' ? hotelEditorHTML(b, i) : ''}
       ${tipoDe(b) === 'hotel' || tipoDe(b) === 'passeio' ? '' : vooResumoHTML(b, i)}
       ${tipoDe(b) === 'passeio' ? `<div class="ppv-form">${campo('Empresa', inp(`b.${i}.empresa`, b.empresa, 'Craig Tours'))}${campo('Nota (0 a 5)', inp(`b.${i}.nota`, b.nota, '5,0', 1))}${campo('Número de avaliações', inp(`b.${i}.avaliacoes`, b.avaliacoes, '42', 1))}${campo('Cancelamento', inp(`b.${i}.cancelamento`, b.cancelamento, 'Grátis até 15 dias antes'))}</div>
+        ${campo('Como é o passeio (2 ou 3 frases: o que é, o que vocês vão viver, por que vale a pena)', `<textarea data-pk="b.${i}.descricao" rows="3" placeholder="Um dia inteiro pela costa até o Cabo da Boa Esperança, com parada nos pinguins.&#10;Vocês vão só com o guia, no ritmo da família.">${esc(b.descricao || '')}</textarea>`)}
         ${campo('O que inclui (uma linha cada)', `<textarea data-pk="b.${i}.inclui" rows="${Math.max(2, linhas(b.inclui).length + 1)}" placeholder="Carro com motorista-guia só para vocês&#10;Busca e volta no hotel">${esc(b.inclui || '')}</textarea>`)}
         ${campo('Fotos (até 5; uma por linha: endereço | legenda | crédito | link do crédito)', `<textarea data-pk="b.${i}.fotos" rows="${Math.max(2, linhas(b.fotos).length + 1)}" placeholder="https://... | Cabo da Boa Esperança | Rosino, CC BY-SA 2.0, Wikimedia Commons">${esc(b.fotos || '')}</textarea>`)}
         ${fotosPas(b.fotos).length ? `<div class="ppv-fotos">${fotosPas(b.fotos).map((f, k) => `<figure><img src="${esc(f.u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('quebrada')"><figcaption><b>${k + 1}. ${esc(f.l || 'sem legenda')}</b><small>${esc(f.c || 'sem crédito')}</small></figcaption></figure>`).join('')}</div>` : ''}
@@ -92493,7 +92511,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     }));
     box.querySelectorAll('.ppv-bloco[data-bi]').forEach(d => d.addEventListener('toggle', () => { const b = prop(cli(cid)).blocos[d.dataset.bi]; if (b) b._aberto = d.open; }));
     const on = (sel, fn) => box.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
-    on('[data-novo-pas]', () => mudar(cid, q => { const nid = ID(6); DIA[cid + ':pas'] = nid; q.blocos.push({id:nid, tipo:'passeio', data:'', titulo:'', empresa:'', nota:'', avaliacoes:'', inclui:'', cancelamento:'', fotos:'', linhas:'', pub:true, _aberto:true, opcoes:[{id:ID(5), titulo:'', linhas:'', porPessoa:0, pax:'', grupo:0, rec:true}]}); }));
+    on('[data-novo-pas]', () => mudar(cid, q => { const nid = ID(6); DIA[cid + ':pas'] = nid; q.blocos.push({id:nid, tipo:'passeio', data:'', titulo:'', descricao:'', empresa:'', nota:'', avaliacoes:'', inclui:'', cancelamento:'', fotos:'', linhas:'', pub:true, _aberto:true, opcoes:[{id:ID(5), titulo:'', linhas:'', porPessoa:0, pax:'', grupo:0, rec:true}]}); }));
     on('[data-novo-b]', () => mudar(cid, q => { const ult = q.blocos.filter(b => tipoDe(b) === 'voo').sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))[0], nid = ID(6); DIA[cid + ':aereo'] = nid; q.blocos.push({id:nid, data:ult && ult.data ? somaDiasISO(ult.data, 1) : '', titulo:'', linhas:'', pub:true, _aberto:true, opcoes:[]}); }));
     on('[data-novo-pref]', () => mudar(cid, q => { const vs = linhas(String(q.viajantes || '').replace(/,/g, '\n')).map(x => x.split(/\s+/)[0]), qs = [];
       for (let k = 0; k < vs.length; k += 2) qs.push({p:vs.slice(k, k + 2), cama:'tanto'});
@@ -92614,6 +92632,9 @@ html, body{ overflow-x:clip; }
 .pv-cmp-o b{ font:700 14px/1.3 var(--sans); overflow-wrap:anywhere; } .pv-cmp-o span{ font:800 15px/1.2 var(--sans); } .pv-cmp-o small{ opacity:.75; }
 .ps-emp{ display:flex; justify-content:space-between; align-items:center; gap:10px; margin:0 0 10px; font:700 15px/1.3 var(--sans); }
 .ps-nota{ display:inline-flex; align-items:baseline; gap:6px; white-space:nowrap; } .ps-nota b{ padding:3px 8px; border-radius:8px; background:#1f5fbf; color:#fff; font:800 13px/1.2 var(--sans); } .ps-nota small{ font:500 12px/1.2 var(--sans); opacity:.75; }
+.ps-desc{ margin:12px 0; padding:12px 14px; border-radius:12px; background:color-mix(in srgb, var(--gold) 9%, transparent); border-left:3px solid var(--gold); }
+.ps-desc > b{ display:block; font:700 11px/1.2 var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--gold); margin-bottom:6px; }
+.ps-desc p{ margin:0 0 6px; line-height:1.5; } .ps-desc p:last-child{ margin-bottom:0; }
 .ps-inc{ margin:12px 0; } .ps-inc > b{ display:block; font:700 11px/1.2 var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--gold); margin-bottom:6px; }
 .ps-inc ul{ list-style:none; margin:0; padding:0; display:grid; gap:6px; } .ps-inc li{ display:flex; gap:8px; align-items:flex-start; font:500 14px/1.45 var(--sans); } .ps-inc li svg{ width:16px; height:16px; flex:none; color:#3FB984; margin-top:2px; }
 .pb-tipo.pas svg{ fill:none; }
@@ -93422,6 +93443,7 @@ ${GPV_LUZ_JS}
     return '<details class="pb pb-pas" data-b="' + e(b.id) + '"' + (st === 'decidir' || st === 'atualizado' || st === 'preco' ? ' open' : '') + '><summary><div class="pb-c">' + calHTML(b) + '<span class="pb-cab"><span class="pb-tipo pas">' + (traslado ? SV2('<path d="M3 13l2-5a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l2 5v5h-3M3 13v5h3M3 13h18M6 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M14 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/>') + 'Traslado' : SV2('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>') + 'Passeio') + '</span><span class="pb-t">' + e(b.titulo) + '</span>'
       + '<span class="st ' + st + '">' + IC[st] + ' ' + ST_PAS[st] + (st === 'emitido' && b.loc ? ' · código ' + e(b.loc) : '') + '</span></span><span class="pb-x" aria-hidden="true">+</span></div></summary><div class="pb-in">' + car
       + (b.empresa || estrelas ? '<div class="ps-emp"><span>' + e(b.empresa || '') + '</span>' + estrelas + '</div>' : '')
+      + ((b.descricao || []).length ? '<div class="ps-desc"><b>Como é</b>' + b.descricao.map(function(x){ return '<p>' + frases(x) + '</p>'; }).join('') + '</div>' : '')
       + (o && !varias ? '<div class="pb-preco"><span><b>' + R0(o.grupo) + '</b> o grupo</span>' + (o.porPessoa ? '<small>cerca de ' + R0(o.porPessoa) + ' por pessoa</small>' : '') + '</div>' + taxaHTML(o.taxa) : '') + opsPas
       + ((b.inclui || []).length ? '<div class="ps-inc"><b>O que inclui</b><ul>' + b.inclui.map(function(x){ return '<li>' + SH.ok + '<span>' + frases(x) + '</span></li>'; }).join('') + '</ul></div>' : '')
       + (b.cancelamento ? '<div class="ht-inf">' + SH.cancela + '<span>' + frases(b.cancelamento) + '</span></div>' : '')
