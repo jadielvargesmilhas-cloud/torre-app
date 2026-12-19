@@ -92702,7 +92702,12 @@ html, body{ overflow-x:clip; }
 .ht-io b{ display:block; font:700 10.5px/1.2 var(--sans); letter-spacing:.12em; text-transform:uppercase; color:var(--gold); margin-bottom:3px; }
 .hts{ display:grid; gap:14px; grid-template-columns:1fr; }
 .pv-taxa{ margin:8px 0 0; padding:8px 12px; border-radius:12px; font:500 14px/1.35 var(--sans); background:color-mix(in srgb, currentColor 6%, transparent); }
-.pv-taxa b{ color:var(--gold); } .pv-taxa.sem{ color:#4ED19A; font-weight:600; }
+.pv-taxa b{ color:var(--gold); }
+.pv-tx-l{ display:flex; gap:12px; align-items:flex-start; margin:12px 0 4px; padding:12px 14px; border-radius:12px; border:1.5px dashed color-mix(in srgb, var(--gold) 70%, transparent); background:color-mix(in srgb, var(--gold) 10%, transparent); font-size:15px; line-height:1.4; }
+.pv-tx-ic{ flex:0 0 30px; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:var(--gold); color:#0b1430; }
+.pv-tx-ic svg{ width:16px; height:16px; }
+.pv-tx-t{ font-weight:700; } .pv-tx-l b{ color:var(--gold); font-size:17px; white-space:nowrap; }
+.pv-tx-l small{ display:block; margin-top:3px; font-size:13px; opacity:.8; } .pv-taxa.sem{ color:#4ED19A; font-weight:600; }
 .pv-plano{ margin:18px 0 0; padding:16px 18px; border-radius:20px; border:1px solid color-mix(in srgb, var(--gold) 40%, transparent); display:grid; gap:8px; }
 .pv-plano h2{ margin:0 0 4px; font:700 17px/1.3 var(--sans); }
 .pv-plano .pv-lin{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; } .pv-plano .pv-lin span:last-child{ white-space:nowrap; font-weight:600; }
@@ -93403,6 +93408,12 @@ ${GPV_LUZ_JS}
 var PS_OBS_IC = ['<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5.5"/><path d="M8.5 13.5L7 21l5-2.6L17 21l-1.5-7.5"/></svg>',
   '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="3.2"/></svg>'];
+/* 18/12/2026: a linha "Taxa de organização da VEM: R$ X, cobrada só se..." sai da lista e vira uma caixa própria, para o cliente perceber */
+function ehTaxaLin(l){ return /^\\s*taxa de organiza/i.test(String(l || '')); }
+function taxaLinHTML(l){ var m = String(l).match(/^\\s*(taxa de organiza[^:]*?)\\s*:\\s*(R\\$\\s*\\d[\\d.]*(?:,\\d{2})?)\\s*,?\\s*(.*)$/i);
+  var ic = '<span class="pv-tx-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></span>';
+  if (!m) return '<div class="pv-tx-l">' + ic + '<span>' + frases(l) + '</span></div>';
+  return '<div class="pv-tx-l">' + ic + '<span><span class="pv-tx-t">' + frases(m[1]) + '</span> <b>' + e(m[2]) + '</b>' + (m[3] ? '<small>' + frases(m[3].charAt(0).toUpperCase() + m[3].slice(1)) + '</small>' : '') + '</span></div>'; }
 var ST_PAS = {decidir:'Para você aprovar', aprovado:'Aprovado', emitido:'Reservado', atualizado:'Atualizado nesta versão', preco:'Preço mudou', ajustar:'Você pediu ajuste'};
   /* 13/12/2026 (art. 3.5): taxa de organização de cada item e etapa "Como funciona" (antes da pesquisa) */
   function taxaHTML(t){ if (t == null || !(D.plan && (D.plan.etapa === 'pago' || D.plan.etapa === 'item'))) return ''; return +t > 0 ? '<div class="pv-taxa">Taxa de organização <b>' + R(t) + '</b></div>' : '<div class="pv-taxa sem">Sem taxa de organização</div>'; }
@@ -93441,7 +93452,8 @@ var ST_PAS = {decidir:'Para você aprovar', aprovado:'Aprovado', emitido:'Reserv
         return '<article class="ht ps-op' + (x.rec ? ' rec' : '') + (x.id === escolha ? ' esc' : '') + '"><div class="ht-corpo">' + (x.rec ? '<span class="ht-selo">Recomendação do Jadiel</span>' : '')
           + '<h3 class="ht-nome">' + e(x.titulo || 'Opção') + '</h3>'
           + '<div class="ht-preco"><span><b>' + R0(x.grupo) + '</b> o grupo</span>' + (x.porPessoa ? '<small>cerca de ' + R0(x.porPessoa) + ' por pessoa</small>' : '') + '</div>' + taxaHTML(x.taxa)
-          + ((x.linhas || []).length ? '<ul class="ht-dest">' + x.linhas.map(function(l){ return '<li>' + SH.ok + '<span>' + frases(l) + '</span></li>'; }).join('') + '</ul>' : '')
+          + (function(){ var L = x.linhas || [], tx = L.filter(ehTaxaLin), ou = L.filter(function(l){ return !ehTaxaLin(l); });
+              return (ou.length ? '<ul class="ht-dest">' + ou.map(function(l){ return '<li>' + SH.ok + '<span>' + frases(l) + '</span></li>'; }).join('') + '</ul>' : '') + tx.map(taxaLinHTML).join(''); })()
           + (emit ? '' : '<button type="button" class="bt2 sim ht-esc ps-esc" data-op="' + e(x.id) + '" aria-pressed="' + (x.id === escolha) + '">' + (x.id === escolha ? '✓ Opção escolhida' : 'Escolho esta opção') + '</button>')
           + '</div></article>'; }).join('') + '</div>' : '';
     var estrelas = b.nota ? '<span class="ps-nota"><b>' + (Math.round(b.nota * 10) / 10).toFixed(1).replace('.', ',') + '</b>' + (b.avaliacoes ? '<small>' + milhar(b.avaliacoes) + ' avaliações</small>' : '') + '</span>' : '';
