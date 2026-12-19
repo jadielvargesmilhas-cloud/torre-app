@@ -53862,13 +53862,17 @@ function contaGuardar(s){ try { localStorage.setItem(CONTA_SESSAO, JSON.stringif
 const contaAtiva = () => contaLigada() && !!(contaSessao() || {}).refresh_token;
 const contaVolta = () => location.origin + location.pathname + (/[?&]mentoria\b/.test(location.search) ? '?mentoria' : /[?&]assinante\b/.test(location.search) ? '?assinante' : '');
 
-async function contaApi(caminho, {method = 'GET', corpo, token, prefer} = {}){
+async function contaApi(caminho, {method = 'GET', corpo, token, prefer, tempo} = {}){
   const h = {'apikey':CONTA.chave, 'Content-Type':'application/json'};
   if (token) h.Authorization = 'Bearer ' + token;
   if (prefer) h.Prefer = prefer;
   let r;
-  try { r = await fetch(CONTA.url.replace(/\/+$/, '') + caminho, {method, headers:h, body:corpo ? JSON.stringify(corpo) : undefined, cache:'no-store'}); }
-  catch(e){ const x = new Error('sem conexão com a internet'); x.semRede = true; throw x; }
+  /* 19/12/2026: tempo-limite opcional (ms). Passou do tempo = erro "demorou", e quem chamou confere o resultado no servidor */
+  const ab = tempo && typeof AbortController === 'function' ? new AbortController() : null, tm = ab ? setTimeout(() => ab.abort(), tempo) : 0;
+  try { r = await fetch(CONTA.url.replace(/\/+$/, '') + caminho, {method, headers:h, body:corpo ? JSON.stringify(corpo) : undefined, cache:'no-store', signal:ab ? ab.signal : undefined}); }
+  catch(e){ if (tm) clearTimeout(tm); if (ab && ab.signal.aborted){ const x = new Error('o servidor demorou para responder'); x.demorou = true; throw x; }
+    const x = new Error('sem conexão com a internet'); x.semRede = true; throw x; }
+  if (tm) clearTimeout(tm);
   const t = await r.text(); let j = null;
   try { j = t ? JSON.parse(t) : null; } catch(_){ j = {message:t}; }
   return {ok:r.ok, status:r.status, j:j};
@@ -53915,9 +53919,25 @@ function contaSessaoTerminou(){
   try { localStorage.removeItem(CONTA_SESSAO); } catch(_){}
   if (!document.getElementById('contaTela')) contaTela('entrar', 'Por segurança, entre de novo com o seu e-mail e senha.');
 }
-async function contaRest(method, caminho, corpo, prefer){
-  let r = await contaApi(caminho, {method, corpo, prefer, token:await contaToken()});
-  if (r.status === 401){ r = await contaApi(caminho, {method, corpo, prefer, token:await contaToken(true)}); }
+/* 19/12/2026 (v35 do Alexandre chegou ao link e não ficou no histórico): depois de uma publicação sem resposta clara,
+   confere o link várias vezes, com espera crescente. Se o link ainda não tem a versão, grava de novo (gravar nunca passa
+   por cima de versão maior). Devolve 'sim' (o link tem a versão), 'nao' (não tem e não deu para gravar) ou 'incerto'. */
+const PV_TEMPO_GRAVAR = 25000, PV_ESPERAS = [1500, 4000, 8000, 15000];
+async function pvConfirmarNoLink({ler, gravar, n, esperas = PV_ESPERAS, dormir = ms => new Promise(r => setTimeout(r, ms))}){
+  let nao = false;
+  for (let t = 0; t < esperas.length; t++){
+    await dormir(esperas[t]);
+    let noAr; try { noAr = await ler(); } catch(_){ continue; }   /* não conseguiu ler: tenta de novo depois */
+    if (noAr === n) return 'sim';
+    if (noAr != null && noAr > n) return 'nao';   /* outro aparelho publicou depois: não mexe */
+    nao = true;
+    if (t < esperas.length - 1){ try { await gravar(); return 'sim'; } catch(e){ if (e && e.antes) return 'nao'; } }
+  }
+  return nao ? 'nao' : 'incerto';
+}
+async function contaRest(method, caminho, corpo, prefer, tempo){
+  let r = await contaApi(caminho, {method, corpo, prefer, tempo, token:await contaToken()});
+  if (r.status === 401){ r = await contaApi(caminho, {method, corpo, prefer, tempo, token:await contaToken(true)}); }
   return r;
 }
 
@@ -91872,7 +91892,7 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     if (noAr != null && novaVersao && noAr >= pl.v) throw antes(`o link já está na versão ${noAr} e esta cópia da Torre ia publicar a ${pl.v}. Aperte F5 para trazer a versão nova e publique de novo; nada foi gravado`);
     if (noAr != null && noAr > pl.v) throw antes(`o link já está na versão ${noAr} e esta cópia da Torre só conhece até a ${pl.v}. Aperte F5 para trazer a versão nova; nada foi gravado`);
     const ach = conferir(pl); if (ach.length) throw antes('A página tem dado que não pode aparecer: ' + ach.join('; '));
-    const r = await contaRest('POST', '/rest/v1/rpc/vem_passe_gravar', {p_id:'pv' + p.id, p_dados:await passeCifrar(JSON.stringify(pl), p.k)});
+    const r = await contaRest('POST', '/rest/v1/rpc/vem_passe_gravar', {p_id:'pv' + p.id, p_dados:await passeCifrar(JSON.stringify(pl), p.k)}, undefined, PV_TEMPO_GRAVAR);
     if (!r.ok) throw new Error((r.j && (r.j.message || r.j.msg)) || ('servidor ' + r.status));
     p.stPub = chaveSit(pl);   /* o que o link mostra agora (situação de cada dia) */
     return pl;
@@ -91892,6 +91912,22 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     mudar(cid, q => { const u = q.versoes[q.versoes.length - 1];
       for (let k = u.n + 1; k <= a.noAr; k++) q.versoes.push(Object.assign(JSON.parse(JSON.stringify(u)), {n:k, em:k === a.noAr && a.em ? a.em : Date.now(), mudou:k === a.noAr ? a.mudou.join('\n') : '', recuperada:true})); }, true);
     return publicar(cid, true);
+  }
+  /* 19/12/2026: quando nem a conferência respondeu, confere o link de novo em 30 s, 90 s e 3 min; se a versão chegou, volta para o histórico */
+  function pvConferirDepois(cid, V, esperas){
+    const fila = (esperas || [30000, 60000, 90000]).slice();
+    const passo = async () => {
+      const ms = fila.shift(); if (ms == null) return;
+      await new Promise(r => setTimeout(r, ms));
+      const c = cli(cid), p = c && prop(c); if (!p || !p.id) return;
+      if ((p.versoes || []).some(x => x.n === V.n)) return;   /* já está no histórico (outra publicação ou recuperação) */
+      let noAr = null; try { noAr = await versaoNoServidor(p); } catch(_){ return passo(); }
+      if (noAr === V.n && (p.versoes || []).every(x => x.n < V.n)){
+        mudar(cid, q => { q.versoes.push(V); q.noAr = Date.now(); q.stPub = ''; }, true);
+        avisar(`A versão ${V.n} tinha chegado ao link. Guardei no histórico.`, 'ok', 9000);
+      } else if (noAr == null || noAr < V.n) return passo();
+    };
+    passo();
   }
   async function publicar(cid, jaConferiu){
     const c = cli(cid), p = prop(c);
@@ -91935,10 +91971,20 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
       avisar(`Versão ${n} publicada no mesmo link.`, 'ok', 6000);
     } catch(e){
       /* 12/12/2026: a resposta pode falhar depois de o link já ter gravado. Antes de voltar atrás, confere o link. */
-      if (!e.antes){ let foi = false; try { foi = (await versaoNoServidor(prop(cli(cid)))) === n; } catch(_){}
-        if (foi){ mudar(cid, q => { q.noAr = Date.now(); }); avisar(`Versão ${n} publicada no mesmo link (a resposta do servidor demorou; conferi no link).`, 'ok', 8000); return; } }
-      mudar(cid, q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, antes); });   /* não publicou: volta como estava */
-      avisar('Não publiquei: ' + (e.message || e), 'erro', 9000);
+      /* 19/12/2026: resposta lenta ou falha depois de enviar. Confere o link várias vezes e, se a versão não chegou, grava de novo sozinha.
+         A versão fica no histórico assim que o link confirmar. */
+      let st = 'nao';
+      if (!e.antes){
+        avisar(`O servidor demorou para responder. Estou conferindo no link se a versão ${n} chegou (até 30 segundos)…`, 'alerta', 9000);
+        st = await pvConfirmarNoLink({n, ler:() => versaoNoServidor(prop(cli(cid))), gravar:() => gravarServidor(cli(cid), prop(cli(cid)), true)});
+        if (st === 'sim'){ mudar(cid, q => { q.noAr = Date.now(); }); avisar(`Versão ${n} publicada no mesmo link. A resposta do servidor demorou; conferi no link e guardei no histórico.`, 'ok', 9000); return; }
+      }
+      const idk = {id:prop(cli(cid)).id, k:prop(cli(cid)).k};
+      mudar(cid, q => { Object.keys(q).forEach(k => delete q[k]); Object.assign(q, antes); if (!q.id && idk.id){ q.id = idk.id; q.k = idk.k; } });   /* não publicou: volta como estava (o link continua o mesmo) */
+      if (st === 'incerto'){
+        avisar(`Não consegui confirmar se a versão ${n} chegou ao link (o servidor não respondeu). Vou conferir de novo sozinha nos próximos minutos; se ela tiver chegado, eu guardo no histórico.`, 'alerta', 12000);
+        pvConferirDepois(cid, V);
+      } else avisar('Não publiquei: ' + (e.message || e), 'erro', 9000);
     }
   }
 
