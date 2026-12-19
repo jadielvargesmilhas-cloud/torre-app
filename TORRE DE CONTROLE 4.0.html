@@ -88454,14 +88454,12 @@ function plnTabela(pl){
 function plnTaxaItem(it, ambito){
   const a = PLN[ambito === 'nac' ? 'nac' : 'int'], v = Number(it && (it.valor != null ? it.valor : it.grupo)) || 0;
   if (!(v > 0)) return {taxa:null, como:'sem valor'};
-  if (it.com === 'liq') return {taxa:plnCent(v * PLN.pct), como:'10% dentro do preço (tarifa líquida)', dentro:true};
-  if (it.com === 'pct'){
-    const c = Math.max(0, Number(it.pct) || 0);
-    if (c >= PLN.comissaoLivre) return {taxa:0, como:'sem taxa (comissão de ' + c.toLocaleString('pt-BR') + '%)'};
-    return {taxa:plnCent(v * (PLN.comissaoLivre - c) / 100), como:'completa até 8% (comissão de ' + c.toLocaleString('pt-BR') + '%)'};
-  }
+  /* 19/12/2026 (Jadiel): a taxa é a MESMA com ou sem comissão do fornecedor. A comissão é ganho a mais da VEM e
+     nunca desconta a taxa; tarifa líquida mostra o preço normal de venda e a mesma taxa (sem margem em dobro). */
+  const extra = it.com === 'pct' && Number(it.pct) > 0 ? ' · comissão de ' + Number(it.pct).toLocaleString('pt-BR') + '% é ganho a mais'
+    : it.com === 'liq' ? ' · tarifa líquida: mostrar o preço normal de venda' : '';
   const t = Math.min(a.max, Math.max(a.min, v * PLN.pct));
-  return {taxa:plnCent(t), como:'10%, mínimo ' + gcReais(a.min).replace(',00', '') + ' e máximo ' + gcReais(a.max).replace(',00', '')};
+  return {taxa:plnCent(t), como:'10%, mínimo ' + gcReais(a.min).replace(',00', '') + ' e máximo ' + gcReais(a.max).replace(',00', '') + extra};
 }
 /* itens da proposta: cada hotel e cada opção de passeio/traslado; conta a opção escolhida pelo cliente (ou a recomendada) */
 function plnItens(c){
