@@ -10983,7 +10983,11 @@ setTimeout(() => document.documentElement.classList.remove('restaurando'), 3000)
                de milhas deixou de ser item próprio: virou a etapa R de cada jornada. -->
           <button class="aba on" data-aba="rt-plano">Jornadas</button>
           <button class="aba" data-aba="rt-viagens">Resultados <span class="cont" id="contViagens">0</span></button>
+          <button class="aba" data-aba="rt-rotas">Rotas</button>
         </div>
+
+        <!-- 20/12/2026: Rotas · guia de emissão por região (dados em guia-rotas.json) -->
+        <div class="painel-aba" id="p-rt-rotas"><div id="grRaiz"></div></div>
 
         <div class="painel-aba" id="p-rt-metas" hidden>
           <div class="pilha" style="gap:18px">
@@ -15416,8 +15420,8 @@ const AREAS = [
   {k:'cartoes', n:'Cartões', sub:'Crédito e faturas',    ic:'#i-cartao',   vistas:['cartoes'],
     menu:[{g:'Visão geral', itens:[['cartoes', 'cr-painel', 'Painel', '#i-grafico']]}, {g:'Meus cartões', itens:[['cartoes', 'cr-meus', 'Meus cartões', '#i-cartao'], ['cartoes', 'cr-faturas', 'Faturas', '#i-calendario']]},
       {g:'Mercado', itens:[['cartoes', 'cr-catalogo', 'Catálogo', '#i-livro']]}]},
-  {k:'viagens', n:'Viagens', sub:'Jornadas',  ic:'#i-aviao',   vistas:['rota'],
-    menu:[{g:'Planejar', itens:[['rota', 'rt-plano', 'Jornadas', '#i-rota']]}, {g:'Resultados', itens:[['rota', 'rt-viagens', 'Resultados', '#i-grafico']]}]},
+  {k:'viagens', n:'Viagens', sub:'Jornadas e rotas',  ic:'#i-aviao',   vistas:['rota'],
+    menu:[{g:'Planejar', itens:[['rota', 'rt-plano', 'Jornadas', '#i-rota']]}, {g:'Resultados', itens:[['rota', 'rt-viagens', 'Resultados', '#i-grafico']]}, {g:'Guia', itens:[['rota', 'rt-rotas', 'Rotas', '#i-aviao']]}]},
   {k:'negocio', n:'Negócio', sub:'Clientes e vendas',    ic:'#i-balcao',  vistas:['clientes', 'cotacoes', 'emitidos', 'vendas', 'imposto'],
     /* na coluna, os módulos de Negócio vêm agrupados pelo que são */
     grupos:[{n:'Cadastro', vistas:['clientes']}, {n:'Atendimento', vistas:['cotacoes']}, {n:'Resultados', vistas:['vendas']}, {n:'Controle Fiscal', vistas:['imposto']}]}   /* ordem do trabalho: cliente, cotação, emissão, venda, imposto */,
@@ -94767,5 +94771,164 @@ html.lp-sem-vendas #trilhoNav .tb[data-area="negocio"]{ display:none !important;
   try { if (typeof DB !== 'undefined' && DB){ _marcaColuna = ''; montarColunaMenu(); } } catch(_){}
 })();
 </script>
+<!-- ═══ ROTAS (20/12/2026): guia de emissão por região, em duas camadas (plano geral × programas do cliente).
+     Dados em guia-rotas.json (gerado do doc vem-guia-rotas-por-regiao). Sem estoque, taxa, lucro nem milhas da VEM. -->
+<style>
+#grRaiz{--gr-l:rgba(127,127,127,.28);--gr-f:rgba(127,127,127,.07);--gr-o:#c9a227;max-width:760px;margin:0 auto;font-size:15px;line-height:1.45}
+#grRaiz *{box-sizing:border-box}
+#grRaiz h2{font-size:20px;margin:2px 0 4px}#grRaiz h3{font-size:16px;margin:0}
+#grRaiz .gr-sub{opacity:.75;font-size:13.5px;margin:0 0 12px}
+#grRaiz .gr-progs{display:flex;flex-wrap:wrap;gap:7px;margin:6px 0 16px}
+#grRaiz .gr-chip{border:1px solid var(--gr-l);background:transparent;color:inherit;border-radius:999px;padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer;min-height:36px}
+#grRaiz .gr-chip.on{background:var(--gr-o);border-color:var(--gr-o);color:#0b1430;font-weight:600}
+#grRaiz .gr-grade{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:620px){#grRaiz .gr-grade{grid-template-columns:repeat(4,1fr)}}
+#grRaiz .gr-card{border:1px solid var(--gr-l);background:var(--gr-f);border-radius:14px;padding:14px 12px;text-align:left;color:inherit;font:inherit;cursor:pointer;width:100%}
+#grRaiz .gr-card .gr-em{font-size:26px;display:block;margin-bottom:6px}
+#grRaiz .gr-card small{display:block;opacity:.7;font-size:12.5px;margin-top:3px}
+#grRaiz .gr-volta{background:none;border:0;color:inherit;font:inherit;padding:6px 0;cursor:pointer;opacity:.8;min-height:36px}
+#grRaiz .gr-abas{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--gr-l);margin:10px 0 12px;scrollbar-width:none}
+#grRaiz .gr-abas button{flex:1 0 auto;white-space:nowrap;background:none;border:0;border-bottom:3px solid transparent;color:inherit;font:inherit;font-size:13px;padding:9px 5px;cursor:pointer;opacity:.7;min-height:40px}
+#grRaiz .gr-abas button.on{border-bottom-color:var(--gr-o);opacity:1;font-weight:600}
+#grRaiz .gr-item{border:1px solid var(--gr-l);border-radius:12px;padding:11px 12px;margin-bottom:9px;background:var(--gr-f)}
+#grRaiz .gr-item .gr-n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--gr-o);color:#0b1430;font-size:12px;font-weight:700;margin-right:6px}
+#grRaiz .gr-val{font-weight:600;margin:5px 0 3px}
+#grRaiz .gr-pq{font-size:13.5px;opacity:.85;margin:4px 0 0}
+#grRaiz .gr-fonte{font-size:12px;opacity:.7;margin-top:5px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#grRaiz .gr-selo{font-size:11.5px;border-radius:6px;padding:1px 6px;border:1px solid var(--gr-l)}
+#grRaiz .gr-selo.ok{border-color:#2e9d6a;color:#2e9d6a}#grRaiz .gr-selo.conf{border-color:#d9822b;color:#d9822b;font-weight:600}
+#grRaiz .gr-pt{font-size:11.5px;border-radius:999px;padding:1px 8px;background:rgba(201,162,39,.18);margin-right:4px}
+#grRaiz .gr-aviso{border-left:4px solid #d9822b;background:rgba(217,130,43,.1);padding:9px 11px;border-radius:8px;margin:8px 0;font-size:14px}
+#grRaiz .gr-dica{border-left:4px solid var(--gr-o);background:rgba(201,162,39,.1);padding:9px 11px;border-radius:8px;margin:8px 0;font-size:14px}
+#grRaiz details{border:1px solid var(--gr-l);border-radius:12px;margin-bottom:9px;padding:0 12px}
+#grRaiz summary{cursor:pointer;padding:11px 0;font-weight:600;min-height:40px}
+#grRaiz ol{padding-left:20px;margin:4px 0 10px}#grRaiz li{margin-bottom:5px}
+#grRaiz .gr-bt{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;padding:10px 14px;border:1px solid var(--gr-l);color:inherit;text-decoration:none;font:inherit;font-size:14px;background:transparent;cursor:pointer;min-height:42px}
+#grRaiz .gr-bt.zap{background:#1f9d55;border-color:#1f9d55;color:#fff;font-weight:600;width:100%;margin-top:14px}
+#grRaiz .gr-conta label{display:block;font-size:13.5px;margin:9px 0 3px;opacity:.85}
+#grRaiz .gr-conta input{width:100%;font:inherit;font-size:16px;padding:9px 10px;border-radius:9px;border:1px solid var(--gr-l);background:transparent;color:inherit}
+#grRaiz .gr-res{margin-top:12px;padding:12px;border-radius:12px;font-weight:600}
+#grRaiz .gr-res.bom{background:rgba(46,157,106,.14)}#grRaiz .gr-res.ruim{background:rgba(217,130,43,.14)}
+#grRaiz .gr-titsec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.7;margin:14px 0 7px}
+</style>
+<script>
+/* ROTAS · guia de emissão (20/12/2026). Camada 1 = plano geral; camada 2 = caminhos dos programas que a pessoa marcar. */
+(function(){
+  const GR_PROGS = [['smiles','Smiles'],['latam','LATAM Pass'],['azul','Azul'],['avios','Avios'],['tap','TAP'],['livelo','Livelo'],['esfera','Esfera']];
+  const GR_ZAP = '5571982758060', GR_DIAS = 90;
+  let GR = null, grErro = '', grRegiao = null, grDestino = null, grAba = 'onde';
+  let grSel = []; try { grSel = JSON.parse(localStorage.getItem('torre-rotas-progs') || '[]'); } catch(_){}
+  const e = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const dataTx = d => d ? d.slice(8,10) + '/' + d.slice(5,7) + '/' + d.slice(0,4) : 'sem data';
+  function grVelho(x){ if (x.selo === 'conferir' || !x.data) return true; return (Date.now() - new Date(x.data + 'T12:00:00').getTime()) / 864e5 > GR_DIAS; }
+  function grFonte(x){
+    const s = x.selo === 'ok' ? '<span class="gr-selo ok">✅ oficial</span>' : x.selo === 'news' ? '<span class="gr-selo">📰 blog/jornal</span>' : '';
+    return `<div class="gr-fonte">${s}<span>${e(x.fonte)} · ${e(dataTx(x.data))}</span>${grVelho(x) ? '<span class="gr-selo conf">⚠️ conferir antes</span>' : ''}</div>`;
+  }
+  function grMeus(){ const m = new Set(grSel); grSel.forEach(p => ((GR.programas[p] || {}).leva || []).forEach(q => m.add(q))); return m; }
+  function grCaminho(c, i){
+    const pts = c.progs.map(p => `<span class="gr-pt">${e((GR.programas[p] || {}).n || p)}</span>`).join('');
+    return `<div class="gr-item"><div><span class="gr-n">${i}</span><b>${e(c.t)}</b></div><div style="margin-top:4px">${pts}</div>
+      <div class="gr-val">${e(c.v)}</div><p class="gr-pq"><b>Por que este caminho:</b> ${e(c.pq)}</p>${grFonte(c)}</div>`;
+  }
+  function grOnde(d){
+    let h = '';
+    if (d.aviso) h += `<div class="gr-aviso">⚠️ ${e(d.aviso)}</div>`;
+    if (!grSel.length){
+      h += `<div class="gr-titsec">Plano geral</div><div class="gr-item"><b>Comece pelo preço em dinheiro</b><ol>${GR.dinheiro.map(x => `<li>${e(x)}</li>`).join('')}</ol>`
+        + (d.plano ? `<p class="gr-pq">${e(d.plano)}</p>` : '') + `<p class="gr-pq">As portas de entrada estão na aba <b>Portas</b>.</p></div>`
+        + `<div class="gr-dica">Tem pontos ou milhas? Marque acima os programas em que você tem saldo, e eu mostro primeiro os caminhos dos seus programas.</div>`
+        + `<details><summary>Ver todos os caminhos com milhas (${d.caminhos.length})</summary>${d.caminhos.map((c, k) => grCaminho(c, k + 1)).join('')}</details>`;
+      return h;
+    }
+    const m = grMeus(), meus = d.caminhos.filter(c => c.progs.some(p => m.has(p))), outros = d.caminhos.filter(c => !meus.includes(c));
+    const conv = []; grSel.forEach(p => ((GR.programas[p] || {}).conv || []).forEach(c => conv.push(c)));
+    h += `<div class="gr-titsec">Seus caminhos primeiro</div>`;
+    h += meus.length ? meus.map((c, k) => grCaminho(c, k + 1)).join('') : `<div class="gr-item">Nenhum caminho deste destino usa os programas marcados. Veja o plano geral: <ol>${GR.dinheiro.map(x => `<li>${e(x)}</li>`).join('')}</ol></div>`;
+    if (conv.length) h += `<div class="gr-titsec">Seus pontos de banco</div><div class="gr-dica">Eles viram Avios. Escolha o destino ANTES de transferir: transferência não volta.</div>` + conv.map((c, k) => grCaminho(c, 'T' + (k + 1))).join('');
+    if (outros.length) h += `<details><summary>Outros caminhos (${outros.length})</summary>${outros.map((c, k) => grCaminho(c, meus.length + k + 1)).join('')}</details>`;
+    h += `<div class="gr-titsec">E em dinheiro?</div><div class="gr-item"><ol>${GR.dinheiro.map(x => `<li>${e(x)}</li>`).join('')}</ol><p class="gr-pq">Compare os dois na aba <b>Faz a conta</b>.</p></div>`;
+    return h;
+  }
+  function grPassos(d){
+    const usados = new Set(); d.caminhos.forEach(c => c.progs.forEach(p => usados.add(p)));
+    const ordem = grSel.length ? [...grSel, ...[...usados].filter(p => !grSel.includes(p))] : [...usados];
+    return ordem.filter(p => GR.programas[p]).map((p, k) => { const g = GR.programas[p];
+      return `<details${k === 0 ? ' open' : ''}><summary>${e(g.n)}${grSel.includes(p) ? ' · você tem' : ''}</summary><ol>${g.passos.map(x => `<li>${e(x)}</li>`).join('')}</ol>
+        <p style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px"><a class="gr-bt" href="${e(g.site)}" target="_blank" rel="noopener">Abrir ${e(g.n)}</a>${g.whats ? `<a class="gr-bt" href="${e(g.whats)}" target="_blank" rel="noopener">WhatsApp do programa</a>` : ''}</p></details>`; }).join('')
+      + `<p class="gr-pq" style="opacity:.7">Roteiro geral: a tela de cada programa pode mudar.</p>`;
+  }
+  function grPortas(d){ return (d.aviso ? `<div class="gr-aviso">⚠️ ${e(d.aviso)}</div>` : '') + d.portas.map(p => `<div class="gr-item">${e(p.t)}${grFonte(p)}</div>`).join(''); }
+  function grConta(){
+    return `<div class="gr-conta"><p class="gr-pq">Some milhas e taxas e compare com o preço em dinheiro do mesmo voo, com a mesma mala.</p>
+      <label for="grMil">Milhas ou pontos (total)</label><input id="grMil" inputmode="numeric" placeholder="ex.: 62400">
+      <label for="grMilh">Quanto paga por mil milhas (R$)</label><input id="grMilh" inputmode="decimal" placeholder="ex.: 17,50">
+      <label for="grTx">Taxas do bilhete em milhas (R$)</label><input id="grTx" inputmode="decimal" placeholder="ex.: 350">
+      <label for="grDin">Preço em dinheiro (R$)</label><input id="grDin" inputmode="decimal" placeholder="ex.: 2890">
+      <div id="grRes"></div></div>`;
+  }
+  const num = v => { v = String(v || '').trim().replace(/\./g, '').replace(',', '.'); const n = parseFloat(v); return isFinite(n) ? n : 0; };
+  const reais = n => n.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+  function grCalcular(){
+    const r = document.getElementById('grRes'); if (!r) return;
+    const mil = num(document.getElementById('grMil').value), mh = num(document.getElementById('grMilh').value), tx = num(document.getElementById('grTx').value), din = num(document.getElementById('grDin').value);
+    if (!mil || !mh || !din){ r.innerHTML = ''; return; }
+    const custo = mil / 1000 * mh + tx, dif = din - custo;
+    r.className = 'gr-res ' + (dif > 0 ? 'bom' : 'ruim');
+    r.innerHTML = `Em milhas: ${reais(custo)} · Em dinheiro: ${reais(din)}<br>` + (dif > 0 ? `✅ Milhas valem a pena: economia de ${reais(dif)}.` : `💵 Compre em dinheiro: as milhas sairiam ${reais(-dif)} mais caras.`);
+  }
+  function grPintar(){
+    const raiz = document.getElementById('grRaiz'); if (!raiz) return;
+    if (!GR){ raiz.innerHTML = grErro ? `<div class="gr-aviso">${e(grErro)}</div>` : '<p class="gr-sub">Carregando o guia…</p>'; return; }
+    const chips = `<div class="gr-sub" style="margin-bottom:4px">Tenho saldo em:</div><div class="gr-progs">${GR_PROGS.map(([k, n]) => `<button type="button" class="gr-chip${grSel.includes(k) ? ' on' : ''}" data-gr-prog="${k}" aria-pressed="${grSel.includes(k)}">${n}</button>`).join('')}</div>`;
+    const reg = GR.regioes.find(r => r.k === grRegiao), des = reg && reg.destinos.find(d => d.k === grDestino);
+    let h = '';
+    if (!reg){
+      h = `<h2>Rotas · por onde emitir</h2><p class="gr-sub">Escolha a região. Cada número traz a fonte e a data; o que passou de ${GR_DIAS} dias aparece como "conferir antes".</p>${chips}
+        <div class="gr-grade">${GR.regioes.map(r => `<button type="button" class="gr-card" data-gr-reg="${r.k}"><span class="gr-em">${r.em}</span><b>${e(r.n)}</b><small>${r.destinos.length > 1 ? r.destinos.length + ' destinos' : e(r.destinos[0].cidades)}</small></button>`).join('')}</div>`;
+    } else if (!des){
+      h = `<button type="button" class="gr-volta" data-gr-volta="reg">‹ Regiões</button><h2>${reg.em} ${e(reg.n)}</h2>${chips}
+        <div class="gr-grade" style="grid-template-columns:1fr">${reg.destinos.map(d => `<button type="button" class="gr-card" data-gr-des="${d.k}"><b>${e(d.n)}</b><small>${e(d.cidades)}</small></button>`).join('')}</div>`;
+    } else {
+      const abas = [['portas','Portas'],['onde','Onde procurar'],['passos','Passo a passo'],['conta','Faz a conta']];
+      const corpo = grAba === 'portas' ? grPortas(des) : grAba === 'passos' ? grPassos(des) : grAba === 'conta' ? grConta() : grOnde(des);
+      const txt = `Olá! Vim pela Torre (Rotas) e travei na emissão para ${des.n}. Pode me ajudar?`;
+      h = `<button type="button" class="gr-volta" data-gr-volta="${reg.destinos.length > 1 ? 'des' : 'reg'}">‹ ${reg.destinos.length > 1 ? e(reg.n) : 'Regiões'}</button>
+        <h2>${e(des.n)}</h2><p class="gr-sub">${e(des.cidades)}</p>${chips}
+        <div class="gr-abas" role="tablist">${abas.map(([k, n]) => `<button type="button" role="tab" data-gr-aba="${k}" class="${grAba === k ? 'on' : ''}" aria-selected="${grAba === k}">${n}</button>`).join('')}</div>
+        <div id="grCorpo">${corpo}</div>
+        <a class="gr-bt zap" href="https://wa.me/${GR_ZAP}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Travou? Peça à VEM</a>
+        <p class="gr-pq" style="opacity:.6;margin-top:10px">Guia ${e(GR.versao)} de ${e(dataTx(GR.gerado))}. Preço dinâmico (Smiles, LATAM Pass, Azul) muda todo dia: serve de ordem de grandeza.</p>`;
+    }
+    raiz.innerHTML = h;
+  }
+  async function grCarregar(){
+    if (GR || grCarregar.indo) return grPintar(); grCarregar.indo = true; grPintar();
+    try { const r = await fetch('guia-rotas.json?b=' + encodeURIComponent(typeof BUILD !== 'undefined' ? BUILD : Date.now()), {cache:'no-cache'});
+      if (!r.ok) throw new Error('HTTP ' + r.status); GR = await r.json(); }
+    catch(x){ grErro = 'Não consegui carregar o guia de rotas (' + (x.message || x) + '). Confira a internet e abra de novo.'; }
+    grCarregar.indo = false; grPintar();
+  }
+  window.grAbrirRotas = grCarregar;
+  document.addEventListener('click', ev => {
+    const t = ev.target.closest('[data-aba="rt-rotas"]'); if (t){ setTimeout(grCarregar, 0); return; }
+    const raiz = ev.target.closest('#grRaiz'); if (!raiz) return;
+    const b = ev.target.closest('[data-gr-prog],[data-gr-reg],[data-gr-des],[data-gr-volta],[data-gr-aba]'); if (!b) return;
+    if (b.dataset.grProg){ const k = b.dataset.grProg; grSel = grSel.includes(k) ? grSel.filter(x => x !== k) : grSel.concat(k); try { localStorage.setItem('torre-rotas-progs', JSON.stringify(grSel)); } catch(_){} }
+    else if (b.dataset.grReg){ grRegiao = b.dataset.grReg; const r = GR.regioes.find(x => x.k === grRegiao); grDestino = r && r.destinos.length === 1 ? r.destinos[0].k : null; grAba = 'onde'; }
+    else if (b.dataset.grDes){ grDestino = b.dataset.grDes; grAba = 'onde'; }
+    else if (b.dataset.grVolta){ if (b.dataset.grVolta === 'des') grDestino = null; else { grRegiao = null; grDestino = null; } }
+    else if (b.dataset.grAba){ grAba = b.dataset.grAba; }
+    grPintar(); if (b.dataset.grReg || b.dataset.grDes || b.dataset.grVolta) raiz.scrollIntoView({block:'start'});
+  });
+  document.addEventListener('input', ev => { if (ev.target.closest && ev.target.closest('.gr-conta')) grCalcular(); });
+  /* abre quando o painel da aba Rotas fica visível (botão da aba, coluna ou barra do celular) */
+  const grVigiar = () => { const p = document.getElementById('p-rt-rotas'); if (!p || !window.MutationObserver) return; new MutationObserver(() => { if (p.classList.contains('on')) grCarregar(); }).observe(p, {attributes:true, attributeFilter:['class']}); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', grVigiar); else grVigiar();
+  /* abre junto com a vista Viagens quando a aba Rotas está ativa */
+  if (typeof RENDER === 'object' && RENDER.rota){ const o = RENDER.rota; RENDER.rota = function(){ const r = o.apply(this, arguments); const p = document.getElementById('p-rt-rotas'); if (p && p.classList.contains('on')) grCarregar(); return r; }; }
+})();
+</script>
+
 </body>
 </html>
