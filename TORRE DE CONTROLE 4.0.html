@@ -91624,6 +91624,10 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
   /* ── contas ────────────────────────────────────────────────────────────── */
   const opGrupo = o => nnum(o.grupo) > 0 ? nnum(o.grupo) : nnum(o.porPessoa) * Math.max(1, nnum(o.pax) || 1);
   /* a opção que vale no resumo: a que o cliente escolheu; senão, a recomendada; senão, a primeira */
+  /* 21/12/2026: lê o valor da linha "Taxa de organização ...: R$ 1.234,56" de uma opção */
+  function taxaDaLinha(ls){ const l = String(ls || '').split('\n').find(x => /^\s*taxa de organiza/i.test(x)); if (!l) return 0;
+    const m = l.match(/:\s*R\$\s*(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{1,2}))?/i); if (!m) return 0;
+    return Number(m[1].replace(/\./g, '')) + (m[2] ? Number(m[2].padEnd(2, '0')) / 100 : 0); }
   function opValida(p, b){
     const r = ultimaResp(p, b.id);
     const esc = r && r.o ? b.opcoes.find(o => o.id === r.o) : null;
@@ -91852,6 +91856,16 @@ dialog.ppv-hj::backdrop{ background:rgba(5,8,18,.62); backdrop-filter:blur(6px);
     if (res && taxaItem){ const pub = new Set(blocos.map(x => x.id)), k = plnConta(c);
       const tx = k.its.filter(it => it.tipo !== 'hotel' && it.reserva !== 'cli' && pub.has(it.bid) && it.t).reduce((a, it) => a + (it.t.taxa || 0), 0);
       if (tx > 0){ res.taxPas = centavos(tx); res.paga = centavos(res.paga + tx); } }
+    /* 21/12/2026 (Alexandre v41): sem planejamento, a taxa vem escrita na opção ("Taxa de organização da VEM: R$ X, cobrada só se...").
+       Soma no total e no PIX: dos passeios e traslados aprovados (opção aprovada) e dos que faltam aprovar (opção escolhida ou recomendada).
+       Só blocos publicados nesta versão; rascunho, retirado e "cliente reservou sozinho" ficam fora. */
+    if (res && !planoPago && !taxaItem){ let ap = 0, fa = 0;
+      (V.blocos || []).filter(b => b.pub !== false && tipoDe(b) === 'passeio' && (b.opcoes || []).length).forEach(b => {
+        const rd = (p.blocos || []).find(x => x.id === b.id) || b; if ((rd.reserva || b.reserva) === 'cli') return;
+        const o = opValida(p, b), v = o ? (taxaDaLinha(o.linhas) || taxaDaLinha(b.linhas)) : 0;   /* opção única: a linha fica no bloco */ if (!(v > 0)) return;
+        const r = ultimaResp(p, b.id), aprov = !!(r && r.r === 'aprovo' && (!r.o || b.opcoes.some(x => x.id === r.o)));
+        if (aprov) ap += v; else fa += v; });
+      if (ap + fa > 0){ res.taxAp = centavos(ap); res.taxFal = centavos(fa); res.taxPas = centavos(ap + fa); res.paga = centavos(res.paga + ap + fa); } }
     return {v:V.n, em:V.em, mudou:linhas(V.mudou), titulo:p.titulo || '', viajantes:linhas(String(p.viajantes || '').replace(/[,;]/g, '\n')).map(x => x.split(/\s+/)[0]), familias:familiasDe(p, V),
       primeiro:acpNome(c.nome), resumo:res && res.site ? res : (res ? Object.assign({}, res, {site:0, eco:0, pct:0}) : null),
       pag:linhas(V.pag), eco:ecoLinhas(V.eco), cmp:cmpLinhas(V.cmp), blocos, tk:p.id, fone:VEM_ZAP,
@@ -93607,7 +93621,9 @@ var ST_PAS = {decidir:'Para você aprovar', aprovado:'Aprovado', emitido:'Reserv
       + (r ? '<div class="pv-res">' + (r.site ? (r.hosp ? 'Nas passagens, com o meu serviço, você paga <b>' + R(r.aereo != null ? r.aereo : r.paga) + '</b>, contra <b>' + R(r.site) + '</b> nos sites, e economiza <b>' + R(r.eco) + ' (' + Math.round(r.pct) + '%)</b>. Com a hospedagem, o total é <b>' + R(r.paga) + '</b>.' : 'Você paga <b>' + R(r.paga) + '</b>, contra <b>' + R(r.site) + '</b> nos sites, e economiza <b>' + R(r.eco) + ' (' + Math.round(r.pct) + '%)</b>.') : 'Você paga <b>' + R(r.paga) + '</b>.')
         + '<div class="pv-lin"><span>Passagens</span><span>' + R(r.pass) + '</span></div>' + (r.hosp ? '<div class="pv-lin"><span>Hospedagem</span><span>' + R(r.hosp) + '</span></div>' : '') + (r.pas ? '<div class="pv-lin"><span>Passeios e traslados</span><span>' + R(r.pas) + '</span></div>' : '') + (r.serv ? '<div class="pv-lin"><span>Meu serviço de organização' + (r.servH ? ' (voos)' : '') + '</span><span>' + R(r.serv) + '</span></div>' : '') + (r.servH ? '<div class="pv-lin"><span>Meu serviço nos hotéis</span><span>' + R(r.servH) + '</span></div>' : '') + (r.taxPas ? '<div class="pv-lin"><span>Taxa de organização dos passeios e traslados</span><span>' + R(r.taxPas) + '</span></div>' : '') + (r.cred ? '<div class="pv-lin"><span>Seu crédito de indicação</span><span>− ' + R(r.cred) + '</span></div>' : '')
         + ((r.serv || r.servH || r.taxPas) ? (function(){ var pix = Math.round(((r.serv || 0) + (r.servH || 0) + (r.taxPas || 0) - (r.cred || 0)) * 100) / 100;
-            return '<div class="pv-pix"><span>No PIX para mim (meu serviço' + (r.cred ? ' menos o seu crédito' : '') + ')</span><b>' + R(Math.max(0, pix)) + '</b><small>' + [r.serv ? 'voos ' + R(r.serv) : '', r.servH ? 'hotéis ' + R(r.servH) : '', r.taxPas ? 'passeios ' + R(r.taxPas) : '', r.cred ? '− crédito ' + R(r.cred) : ''].filter(Boolean).join('<br>· ') + '</small></div>'; })() : '')
+            return '<div class="pv-pix"><span>No PIX para mim (meu serviço' + (r.taxPas ? ' e as taxas de organização' : '') + (r.cred ? ', menos o seu crédito' : '') + ')</span><b>' + R(Math.max(0, pix)) + '</b><small>' + [r.serv ? 'serviço dos voos ' + R(r.serv) : '', r.servH ? 'serviço dos hotéis ' + R(r.servH) : '',
+              r.taxAp != null || r.taxFal != null ? [r.taxAp ? 'taxas dos passeios e traslados já aprovados ' + R(r.taxAp) : '', r.taxFal ? 'taxas dos que faltam aprovar ' + R(r.taxFal) : ''].filter(Boolean).join('<br>· ') : (r.taxPas ? 'taxas dos passeios e traslados ' + R(r.taxPas) : ''),
+              r.cred ? '− crédito ' + R(r.cred) : ''].filter(Boolean).join('<br>· ') + '</small></div>'; })() : '')
         + ((D.pag || []).length ? '<ul class="pv-pag">' + D.pag.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul>' : '')
         + '<small>Conta feita com os blocos já com valor e as opções escolhidas (ou as recomendadas).</small></div>' : '')
       + (D.plan && D.plan.etapa === 'pago' ? planoResHTML() : '')
