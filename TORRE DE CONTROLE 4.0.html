@@ -92720,6 +92720,17 @@ html, body{ overflow-x:clip; }
 .pv-res b{ color:var(--gold); white-space:nowrap; } .pv-res small{ display:block; margin-top:10px; padding-top:10px; border-top:1px solid color-mix(in srgb, var(--gold) 30%, transparent); color:var(--ink3); font-size:13px; }   /* 07/12: linha separando a nota, igual à de cima */
 .pv-res .pv-pag{ margin:10px 0 0; padding:10px 0 0 18px; border-top:1px solid color-mix(in srgb, var(--gold) 30%, transparent); display:grid; gap:4px; font-size:14px; color:var(--ink); }
 .pv-res .pv-lin{ display:flex; justify-content:space-between; gap:10px; font-size:14px; color:var(--ink2); margin-top:4px; } .pv-res .pv-lin span:last-child{ white-space:nowrap; }
+/* 23/12/2026: "o que está incluído" em ícones (linhas curtas depois de uma linha terminada em ":") e observações separadas */
+.pv-res .pv-inc{ margin:10px 0 0; padding:10px 0 0; border-top:1px solid color-mix(in srgb, var(--gold) 30%, transparent); }
+.pv-res .pv-inc .pv-pag{ margin:0; padding:0 0 0 18px; border:0; }
+.pv-res .pv-inc-g{ list-style:none; margin:10px 0 0; padding:0; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+.pv-res .pv-inc-g li{ display:flex; align-items:center; gap:9px; padding:8px 10px; border-radius:12px; font-size:14px; line-height:1.25; font-weight:600; color:var(--ink); background:color-mix(in srgb, var(--gold) 8%, transparent); border:1px solid color-mix(in srgb, var(--gold) 25%, transparent); }
+.pv-res .pv-inc-g i{ flex:0 0 32px; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; color:var(--gold); background:color-mix(in srgb, var(--gold) 15%, transparent); }
+.pv-res .pv-inc-g i svg{ width:18px; height:18px; } .pv-res .pv-inc-g i svg:not([fill]){ fill:currentColor; } .pv-res .pv-inc-g i img{ width:26px; height:auto; display:block; }
+.pv-res .pv-obs{ margin:12px 0 0; padding:10px 0 0; border-top:1px solid color-mix(in srgb, var(--gold) 30%, transparent); font-size:14px; color:var(--ink); }
+.pv-res .pv-obs b{ display:block; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink3); margin:0 0 4px; }
+.pv-res .pv-obs ul{ margin:0; padding:0 0 0 18px; display:grid; gap:4px; }
+@media (min-width:640px){ .pv-res .pv-inc-g{ grid-template-columns:repeat(4, minmax(0, 1fr)); } }
 .pv-dias{ margin:24px 0 0; display:grid; gap:12px; }
 .pv-secs{ margin:22px 0 0; display:grid; grid-template-columns:1fr 1fr; gap:10px; position:sticky; top:8px; z-index:5; }
 .pv-sec{ position:relative; display:flex; align-items:center; gap:12px; text-align:left; padding:12px 14px; border-radius:18px; border:1px solid color-mix(in srgb, currentColor 14%, transparent); background:color-mix(in srgb, var(--bg, #0b1230) 88%, transparent); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); color:inherit; cursor:pointer; }
@@ -93627,7 +93638,20 @@ var ST_PAS = {decidir:'Para você aprovar', aprovado:'Aprovado', emitido:'Reserv
             return '<div class="pv-pix"><span>No PIX para mim (meu serviço' + (r.taxPas ? ' e as taxas de organização' : '') + (r.cred ? ', menos o seu crédito' : '') + ')</span><b>' + R(Math.max(0, pix)) + '</b><small>' + [r.serv ? 'serviço dos voos ' + R(r.serv) : '', r.servH ? 'serviço dos hotéis ' + R(r.servH) : '',
               r.taxAp != null || r.taxFal != null ? [r.taxAp ? 'taxas dos passeios e traslados já aprovados ' + R(r.taxAp) : '', r.taxFal ? 'taxas dos que faltam aprovar ' + R(r.taxFal) : ''].filter(Boolean).join('<br>· ') : (r.taxPas ? 'taxas dos passeios e traslados ' + R(r.taxPas) : ''),
               r.cred ? '− crédito ' + R(r.cred) : ''].filter(Boolean).join('<br>· ') + '</small></div>'; })() : '')
-        + ((D.pag || []).length ? '<ul class="pv-pag">' + D.pag.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul>' : '')
+        /* 23/12/2026: uma linha terminada em ":" seguida de linhas curtas sem ":" (ex.: "3 voos", "3 malas de 23 kg", "12 noites de hotel",
+           "Serviço de organização da VEM") vira o quadro do que está incluído, com um ícone por item; o resto vai para "Observações".
+           Sem esse padrão, a lista fica como sempre foi. */
+        + (function(){ var L = (D.pag || []).map(function(x){ return String(x).trim(); }).filter(Boolean), ti = -1, it = [], j, k;
+            for (k = 0; k < L.length; k++){ if (/:$/.test(L[k])){ ti = k; break; } }
+            if (ti >= 0){ for (j = ti + 1; j < L.length && L[j].length <= 48 && L[j].indexOf(':') < 0; j++) it.push(L[j].replace(/[.;]$/, '')); }
+            if (!it.length) return L.length ? '<ul class="pv-pag">' + L.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul>' : '';
+            var lg = document.querySelector('.topo img'), antes = L.slice(0, ti + 1), obs = L.slice(ti + 1 + it.length);
+            var ic = function(t){ t = t.toLowerCase(); return /voo|passage/.test(t) ? SV.aviao : /mala|bagage/.test(t) ? SV.mala : /noite|hotel|hosped/.test(t) ? SP.hotel : /caf[eé]/.test(t) ? SV.cafe
+              : /trem/.test(t) ? SV2('<rect x="5" y="3" width="14" height="13" rx="3"/><path d="M5 10h14M9 20l-2 2M15 20l2 2M8.5 13h.01M15.5 13h.01"/>')
+              : /servi[cç]o|vem/.test(t) && lg ? '<img src="' + lg.src + '" alt="">' : SV.ok; };
+            return '<div class="pv-inc"><ul class="pv-pag">' + antes.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul>'
+              + '<ul class="pv-inc-g">' + it.map(function(x){ return '<li><i aria-hidden="true">' + ic(x) + '</i><span>' + e(x) + '</span></li>'; }).join('') + '</ul></div>'
+              + (obs.length ? '<div class="pv-obs"><b>Observações</b><ul>' + obs.map(function(x){ return '<li>' + frases(x) + '</li>'; }).join('') + '</ul></div>' : ''); })()
         + '<small>Conta feita com os blocos já com valor e as opções escolhidas (ou as recomendadas).</small></div>' : '')
       + (D.plan && D.plan.etapa === 'pago' ? planoResHTML() : '')
       + '<p class="pv-dica">' + SH.ok + '<span>Cada toque em <b>Aprovo</b>' + (D.blocos.some(function(b){ return b.tipo === 'hotel'; }) ? ', <b>Escolho este hotel</b>' : '') + ' ou <b>Quero ajustar</b> já chega para mim na hora.<br>Não precisa enviar nada no final.</span></p>'
