@@ -61876,7 +61876,7 @@ function eqAplicarVisao(){
   let bq = document.getElementById('eqBloq');
   if (!pode || (nomeArea && !nomeArea.itens.some(n => eqTem(c, areaOn + '|' + n, 'v')))){
     if (!bq){ bq = document.createElement('div'); bq.id = 'eqBloq'; bq.className = 'eq-bloq'; document.body.appendChild(bq); }
-    const _h = `<div><span class="eq-selo"><svg><use href="#i-olho-fechado"/></svg></span><b>${c.__eu ? 'Esta parte não faz parte da sua mentoria' : 'Esta parte não está liberada'}</b><p>${c.__eu ? `Se quiser acesso a <b>${esc(atual || (nomeArea || {}).n || 'esta tela')}</b>, fale com o seu mentor.` : `${esc(nomeCurto(c.nome))} não vê <b>${esc(atual || (nomeArea || {}).n || 'esta tela')}</b>. Libere em <b>${typeof mtDB === 'function' && mtDB().some(x => x.id === c.id) ? 'Mentoria' : 'Equipe'}</b>, no menu ${esc((nomeArea || {}).n || '')}.`}</p></div>`;
+    const _h = `<div><span class="eq-selo"><svg><use href="#i-olho-fechado"/></svg></span><b>${c.__eu ? (mtEhAssinatura(c.row) ? 'Esta parte não faz parte do seu plano' : 'Esta parte não faz parte da sua mentoria') : 'Esta parte não está liberada'}</b><p>${c.__eu ? `Se quiser acesso a <b>${esc(atual || (nomeArea || {}).n || 'esta tela')}</b>, fale com ${mtEhAssinatura(c.row) ? 'a VEM' : 'o seu mentor'}.` : `${esc(nomeCurto(c.nome))} não vê <b>${esc(atual || (nomeArea || {}).n || 'esta tela')}</b>. Libere em <b>${typeof mtDB === 'function' && mtDB().some(x => x.id === c.id) ? 'Usuários' : 'Equipe'}</b>, no menu ${esc((nomeArea || {}).n || '')}.`}</p></div>`;
     if (bq._h !== _h){ bq.innerHTML = _h; bq._h = _h; }
   } else if (bq) bq.remove();
 }
@@ -80099,6 +80099,8 @@ html.eq-vendo:not(.mt-mentorado) .trilho-dir .tb-mt{ display:none !important; }
   sp.parentNode.insertAdjacentHTML('beforeend', '<symbol id="i-bussola" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/></symbol>');
 })();
 const MT_PERFIS = {
+  assinante:{n:'Assinante da Torre', d:'A Torre dele inteira. Vendas começa desligada.', ic:'#i-casa', cor:'#8B5CF6',
+    r:{'inicio|*':'viea', 'carteira|*':'viea', 'acumular|*':'viea', 'viagens|*':'viea', 'cartoes|*':'viea', 'negocio|*':'viea', 'promocoes|*':'v', 'promocoes|Lista de desejos':'viea', 'ajustes|Programas':'v', 'ajustes|Dados':'viea', 'ajustes|Sobre':'v'}},
   completa:{n:'Mentoria completa', d:'Cuida da própria carteira, acúmulo, cartões e viagens. Vê as suas promoções.', ic:'#i-bussola', cor:'#10A97A',
     r:{'inicio|*':'viea', 'carteira|*':'viea', 'acumular|*':'viea', 'viagens|*':'viea', 'cartoes|*':'viea', 'promocoes|*':'v', 'promocoes|Lista de desejos':'viea'}},
   carteira:{n:'Carteira e promoções', d:'Registra contas e saldos e acompanha as promoções.', ic:'#i-carteira', cor:'#F0A429',
@@ -80148,7 +80150,7 @@ function mtTurmaAplicar(){
   mtDesenharLista(document.getElementById('dlgMentoria'), true);
 }
 /* produtos que dão acesso à Torre (Hotmart): mentorias com a Torre de bônus e a assinatura */
-const MT_PRODUTOS = ['Mentoria ROTA Internacional', 'Turma ROTA Internacional', 'Assinatura da Torre'];
+const MT_PRODUTOS = ['Mentoria ROTA Internacional', 'Turma ROTA Internacional', 'Assinatura da Torre', 'Gestão Anual (Torre de bônus)'];
 const mtEhAssinatura = m => /assinatura/i.test(String((m && (m.produto || m.mentoria)) || ''));
 function mtProdutoDe(m){ return (m && m.produto) || mtCfg().nome || 'Mentoria'; }
 function mtPaginaMentoria(){ return /[?&](mentoria|assinante)\b/.test(location.search); }
@@ -80255,7 +80257,7 @@ function mtCab(tit, sub){
   const ms = mtDB(), at = ms.filter(m => mtSituacao(m) === 'ativo').length, entraram = ms.filter(m => _mtServ.acessos[m.email]).length;
   return `<div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-bussola"/></svg></span>
       <div><h2>${tit}</h2><p>${sub}</p></div></div>
-    <div class="eq-stats"><span class="eq-stat"><b>${ms.length}</b>${ms.length === 1 ? 'mentorado' : 'mentorados'}</span><span class="eq-stat"><b>${at}</b>${at === 1 ? 'com acesso' : 'com acesso'}</span>${ms.length ? `<span class="eq-stat"><b>${entraram}</b>${entraram === 1 ? 'já entrou' : 'já entraram'}</span>` : ''}</div></div>`;
+    <div class="eq-stats"><span class="eq-stat"><b>${ms.filter(mtEhAssinatura).length}</b>${ms.filter(mtEhAssinatura).length === 1 ? 'assinante' : 'assinantes'}</span><span class="eq-stat"><b>${ms.filter(m => !mtEhAssinatura(m)).length}</b>com a Torre de bônus</span><span class="eq-stat"><b>${at}</b>${at === 1 ? 'com acesso' : 'com acesso'}</span>${ms.length ? `<span class="eq-stat"><b>${entraram}</b>${entraram === 1 ? 'já entrou' : 'já entraram'}</span>` : ''}</div></div>`;
 }
 function mtNotaServidor(){
   if (!contaLigada() || !contaAtiva()) return `<div class="eq-nota"><svg><use href="#i-info"/></svg><span><b>Falta conectar a Torre à sua conta.</b> Os cadastros ficam guardados aqui, mas o mentorado só consegue entrar depois que você entrar com e-mail e senha.</span></div>`;
@@ -80274,10 +80276,10 @@ function mtDesenharLista(d, semAnimar){
     const l2 = ac ? `<span class="ok">Último acesso ${esc(mtAcessoTexto(ac))}</span>` : (_mtServ.estado === 'ok' && !m.pend ? '<span class="alerta">Ainda não entrou</span>' : '');
     return `<div class="mt-sit">${l1}${l2}</div>${m.pend ? '<span class="mt-pend"><svg style="width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2"><use href="#i-relogio"/></svg>Aguardando envio ao servidor</span>' : ''}`;
   };
-  d.innerHTML = `<div class="dr-painel">${mtCab('Mentoria', 'Seus mentorados, o que cada um vê e a página por onde eles entram.')}
+  d.innerHTML = `<div class="dr-painel">${mtCab('Usuários da Torre', 'Quem entra no app: assinantes, mentorados e quem tem a Torre de bônus.')}
     <div class="dr-corpo"><div class="${semAnimar ? '' : 'eq-vista'}">
     <div class="mt-pagina">
-      <div><b>Página de entrada dos mentorados</b><small>Mande este endereço para o mentorado. Ele entra com o e-mail cadastrado aqui.</small><span class="mt-link" id="mtLink">${esc(mtLinkPagina())}</span></div>
+      <div><b>Página de entrada da mentoria</b><small>O convite de cada pessoa já leva o endereço certo: a assinatura tem uma página própria.</small><span class="mt-link" id="mtLink">${esc(mtLinkPagina())}</span></div>
       <div class="mt-pagina-bts"><button type="button" class="bt p fantasma" id="mtCopiarLink"><svg><use href="#i-copiar"/></svg>Copiar o endereço</button></div>
       <div class="mt-ajustes">
         <div class="campo"><label>Nome da mentoria</label><input type="text" id="mtNomeMent" value="${esc(c.nome || '')}" placeholder="ex.: Mentoria ROTA"></div>
@@ -80303,13 +80305,13 @@ function mtDesenharLista(d, semAnimar){
         <div class="eq-acoes"><button type="button" class="bt p fantasma" data-mt="editar"><svg><use href="#i-lapis"/></svg>Editar</button>
           <button type="button" class="bt p fantasma" data-mt="convite"><svg><use href="#i-link"/></svg>Convite</button>
           <button type="button" class="bt p fantasma" data-mt="vercomo"><svg><use href="#i-olho"/></svg>Ver Como</button></div></div>`; }).join('')}</div>`
-    : `<div class="eq-vazio"><span class="eq-selo"><svg><use href="#i-bussola"/></svg></span><b>Sua mentoria começa aqui</b>
-        <p>Cadastre cada mentorado com o e-mail dele. Em um toque você escolhe o que ele vê; depois manda o convite pelo WhatsApp com o endereço da página de entrada.</p>
-        <button type="button" class="bt primario" data-mt="novo"><svg><use href="#i-mais"/></svg>Cadastrar o primeiro mentorado</button></div>`}
+    : `<div class="eq-vazio"><span class="eq-selo"><svg><use href="#i-bussola"/></svg></span><b>Quem usa a Torre aparece aqui</b>
+        <p>Cadastre cada pessoa com o e-mail dela. Em um toque você escolhe o que ele vê; depois manda o convite pelo WhatsApp com o endereço da página de entrada.</p>
+        <button type="button" class="bt primario" data-mt="novo"><svg><use href="#i-mais"/></svg>Cadastrar o primeiro usuário</button></div>`}
     ${mtNotaServidor()}
     </div></div>
     <footer class="dr-pe"><button type="button" class="bt perigo sair" onclick="document.getElementById('dlgMentoria').close()">Fechar</button><span class="esticar"></span>
-      ${ms.length ? `<button type="button" class="bt primario" data-mt="novo"><svg><use href="#i-mais"/></svg>Novo mentorado</button>` : ''}</footer></div>`;
+      ${ms.length ? `<button type="button" class="bt primario" data-mt="novo"><svg><use href="#i-mais"/></svg>Novo usuário</button>` : ''}</footer></div>`;
   d.querySelectorAll('[data-mt="novo"]').forEach(b => b.onclick = () => mtEditar(null));
   d.querySelectorAll('.eq-card').forEach(card => {
     const id = card.dataset.id;
@@ -80343,7 +80345,7 @@ function mtEditar(id){
   _mtEd = orig ? JSON.parse(JSON.stringify(orig)) : {id:'', nome:'', email:'', zap:'', turma:tF ? (mtCfg().turma.nome || '') : '', perfil:'', ativo:true, validade:tF || mtSomaMeses(6), perms:{}};
   const e = _mtEd; _eqEd = e;
   const chip = (k, t) => `<button type="button" data-val="${k}">${t}</button>`;
-  d.innerHTML = `<div class="dr-painel">${mtCab(orig ? 'Editar mentorado' : 'Novo mentorado', orig ? esc(orig.nome) : 'Três passos: quem é a pessoa, até quando entra e o que ela vê.')}
+  d.innerHTML = `<div class="dr-painel">${mtCab(orig ? 'Editar usuário' : 'Novo usuário', orig ? esc(orig.nome) : 'Três passos: quem é a pessoa, até quando entra e o que ela vê.')}
     <div class="dr-corpo"><div class="eq-vista">
       <div class="eq-tit">1 · Quem é</div>
       <div class="eq-campos">
@@ -80381,15 +80383,17 @@ function mtEditar(id){
     if (e.perfil !== 'livre') e.perms = mtPermsDoPerfil(e.perfil);
     eqDesenharMatriz(true);
   });
+  /* 24/12/2026: escolheu Assinatura ou Gestão Anual, já marca o perfil do assinante (dá para trocar) */
+  d.querySelector('#mtProduto').onchange = ev => { if (/assinatura|gest/i.test(ev.target.value) && (!e.perfil || e.perfil === 'completa')){ const b = d.querySelector('.eq-pf[data-pf="assinante"]'); if (b) b.click(); if (!orig){ d.querySelector('#mtTurma').value = ''; const c = d.querySelector('#mtChips [data-val="12"]'); if (c) c.click(); } } };
   const at = d.querySelector('#mtAtivo');
   if (at) at.querySelectorAll('button').forEach(b => b.onclick = () => { e.ativo = b.dataset.at === '1'; at.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
   d.querySelector('#mtVoltar').onclick = () => { _mtEd = null; mtDesenharLista(d); };
   d.querySelector('#mtSalvar').onclick = () => mtSalvar(orig);
   const ex = d.querySelector('#mtExcluir');
-  if (ex) ex.onclick = () => { d.close(); confirmar(`Excluir ${orig.nome} da mentoria?`, `${esc(orig.nome)} deixa de entrar na página da mentoria. Os dados que ele guardou continuam na conta dele.`, () => {
+  if (ex) ex.onclick = () => { d.close(); confirmar(`Excluir ${orig.nome} dos usuários?`, `${esc(orig.nome)} deixa de entrar na Torre. Os dados que ele guardou continuam na conta dele.`, () => {
     const c = mtCfg(); if (orig.emailServ && !c.apagar.includes(orig.emailServ)) c.apagar.push(orig.emailServ);
     DB.mentorados = mtDB().filter(m => m.id !== orig.id); salvar(); if (_eqVendo === orig.id) eqSairVisao();
-    avisar(`${esc(orig.nome)} saiu da mentoria.`, 'ok'); mtEnviarPendentes(); abrirMentoria(); }, 'Excluir', true); };
+    avisar(`${esc(orig.nome)} não entra mais na Torre.`, 'ok'); mtEnviarPendentes(); abrirMentoria(); }, 'Excluir', true); };
   setTimeout(() => { const n = d.querySelector('#mtNome'); if (n && !orig) n.focus(); }, 60);
 }
 function mtSalvar(orig){
@@ -80397,10 +80401,10 @@ function mtSalvar(orig){
   const nome = d.querySelector('#mtNome').value.trim().replace(/\s+/g, ' '), email = d.querySelector('#mtEmail').value.trim().toLowerCase();
   if (nome.length < 3) return erroNoCampo(d.querySelector('#mtNome'), 'Escreva o nome da pessoa.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return erroNoCampo(d.querySelector('#mtEmail'), 'Escreva um e-mail válido: é por ele que a pessoa vai entrar.');
-  if (mtDB().some(m => m.id !== (orig && orig.id) && String(m.email).toLowerCase() === email)) return erroNoCampo(d.querySelector('#mtEmail'), 'Já existe um mentorado com este e-mail.');
+  if (mtDB().some(m => m.id !== (orig && orig.id) && String(m.email).toLowerCase() === email)) return erroNoCampo(d.querySelector('#mtEmail'), 'Já existe um usuário com este e-mail.');
   const meu = contaAtiva() ? String((contaSessao().user || {}).email || '').toLowerCase() : '';
-  if (meu && email === meu) return erroNoCampo(d.querySelector('#mtEmail'), 'Este é o e-mail da sua própria conta. Use o e-mail do mentorado.');
-  if (!e.perfil){ const pf = d.querySelector('.eq-perfis'); pf.scrollIntoView({block:'center', behavior:'smooth'}); pf.animate([{transform:'translateX(0)'}, {transform:'translateX(-6px)'}, {transform:'translateX(6px)'}, {transform:'translateX(0)'}], {duration:300}); avisar('Escolha o que a pessoa vai ver: toque em um dos quatro jeitos.', 'alerta'); return; }
+  if (meu && email === meu) return erroNoCampo(d.querySelector('#mtEmail'), 'Este é o e-mail da sua própria conta. Use o e-mail da pessoa.');
+  if (!e.perfil){ const pf = d.querySelector('.eq-perfis'); pf.scrollIntoView({block:'center', behavior:'smooth'}); pf.animate([{transform:'translateX(0)'}, {transform:'translateX(-6px)'}, {transform:'translateX(6px)'}, {transform:'translateX(0)'}], {duration:300}); avisar('Escolha o que a pessoa vai ver: toque em um dos jeitos.', 'alerta'); return; }
   Object.assign(e, {nome, email, produto:d.querySelector('#mtProduto').value, zap:d.querySelector('#mtZap').value.trim(), turma:d.querySelector('#mtTurma').value.trim(), validade:d.querySelector('#mtValidade').value || '', pend:true});
   if (orig){ const i = mtDB().findIndex(m => m.id === orig.id); e.alterado = Date.now(); DB.mentorados[i] = e; }
   else { e.id = uid(); e.criado = Date.now(); e.ativo = true; mtDB().push(e); }
@@ -80419,7 +80423,7 @@ function mtConvite(id, novo){
   const txt = mtTextoConvite(m), z = mtZapDigitos(m.zap);
   d.innerHTML = `<div class="dr-painel">${mtCab('Convite', esc(m.nome))}
     <div class="dr-corpo"><div class="eq-vista">
-      ${novo ? `<div class="mt-ok"><span class="eq-selo"><svg><use href="#i-ok"/></svg></span><b>${esc(nomeCurto(m.nome))} entrou na mentoria</b><p>Agora mande o convite. Ele explica onde entrar e qual e-mail usar.</p></div>` : ''}
+      ${novo ? `<div class="mt-ok"><span class="eq-selo"><svg><use href="#i-ok"/></svg></span><b>${esc(nomeCurto(m.nome))} ${mtEhAssinatura(m) ? 'já pode usar a Torre' : 'entrou na mentoria'}</b><p>Agora mande o convite. Ele explica onde entrar e qual e-mail usar.</p></div>` : ''}
       <div class="eq-tit">A mensagem</div>
       <pre class="mt-convite" id="mtConviteTxt">${esc(txt)}</pre>
       ${z ? '' : `<div class="eq-nota"><svg><use href="#i-info"/></svg><span>Sem WhatsApp no cadastro: copie a mensagem e mande por onde preferir.</span></div>`}
@@ -80435,7 +80439,7 @@ function mtConvite(id, novo){
   function botao(){
     const nav = document.querySelector('.trilho-dir .trilho-nav'); if (!nav || nav.querySelector('.tb-mt')) return;
     const eq = nav.querySelector('.tb-eq');
-    const h = `<button type="button" class="tb tb-mt" onclick="window._mtSou ? mtAbrirMinha() : abrirMentoria()" data-dica="Mentoria: seus mentorados e a página por onde eles entram" data-dica-lado="esquerda" aria-label="Mentoria"><svg><use href="#i-bussola"/></svg><span>Mentoria</span></button>`;
+    const h = `<button type="button" class="tb tb-mt" onclick="window._mtSou ? mtAbrirMinha() : abrirMentoria()" data-dica="Usuários: assinantes, mentorados e quem tem a Torre de bônus" data-dica-lado="esquerda" aria-label="Usuários"><svg><use href="#i-bussola"/></svg><span>Usuários</span></button>`;
     if (eq) eq.insertAdjacentHTML('afterend', h); else nav.insertAdjacentHTML('afterbegin', h);
   }
   botao();
@@ -80511,7 +80515,7 @@ function mtEntrarModo(row){
   window._mtSou = {id:'__mentorado', __eu:true, nome:row.nome, email:row.email, perfil:row.perfil || 'livre', perms:row.perms || {}, row};
   try { DB.cfg = DB.cfg || {}; const p = DB.cfg.perfil || {}; if (!p.nome){ DB.cfg.perfil = Object.assign({}, p, {nome:row.nome, email:p.email || row.email}); salvar(); if (typeof pintarAvatar === 'function') pintarAvatar(); } } catch(_){}
   document.documentElement.classList.add('eq-vendo', 'mt-mentorado');
-  const tb = document.querySelector('.trilho-dir .tb-mt'); if (tb) tb.dataset.dica = 'Minha mentoria: seu acesso e o contato do seu mentor';
+  const tb = document.querySelector('.trilho-dir .tb-mt'); if (tb) tb.dataset.dica = 'Meu acesso: seu plano, até quando vale e o contato da VEM';
   if (typeof eqAplicarVisao === 'function') eqAplicarVisao();
   if (!ja){
     const p = window._eqParte, pode = !p || !p.key || eqTem(window._mtSou, p.key, 'v');
@@ -81170,7 +81174,7 @@ function mtPassosBoasVindas(){
     ['carteira', 'Contas', 'Cadastre você', 'Seu nome como titular. É nele que ficam os saldos, os clubes e os limites por CPF.'],
     ['carteira', 'Saldos', 'Lance seus saldos', 'Pontos dos bancos e milhas dos programas, como estão hoje.'],
     ['acumular', 'Meus Clubes', 'Seus clubes', 'Se assina algum clube, cadastre aqui: a Torre lança os pontos todo mês e avisa a renovação.'],
-    ['promocoes', 'Mapa das Ofertas', 'As promoções selecionadas', 'As que o seu mentor escolheu, com a conta feita para a sua carteira.']
+    ['promocoes', 'Mapa das Ofertas', 'As promoções selecionadas', 'Escolhidas por um especialista, com a conta feita para a sua carteira.']
   ];
   return P.filter(p => eqTem(c, p[0] + '|' + p[1], 'v'));
 }
@@ -81449,12 +81453,12 @@ function abrirGestaoClientes(){
   if (contaAtiva()) gcEnviarPendentes().then(gcLerServidor).then(() => { if (d.open && !_gcEd) gcDesenharLista(d, true); });
 }
 function gcCab(tit, sub){
-  const cs = gcDB(), at = cs.filter(c => c.ativo !== false && c.categoria !== 'avulsa').length;   /* 12/12/2026: viagem avulsa não é cliente de gestão */
+  const cs = gcDB(), vivos = cs.filter(c => c.ativo !== false), at = vivos.length, anual = vivos.filter(c => !gcEhAvulsa(c)).length;   /* 24/12/2026 (regra 31): conta todos os clientes; os da Gestão Anual à parte */
   const res = cs.map(c => { const l = gcLinhaServ(c); return l ? gcResumo(l.dados) : null; }).filter(Boolean);
   const mil = soma(res.map(r => r.milhas)), pen = soma(cs.filter(c => c.ativo !== false).map(c => gcPendentes(c).length));   /* gestão pausada não pede aprovação (18/11/2026) */
   return `<div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-usuarios"/></svg></span>
       <div><h2>${tit}</h2><p>${sub}</p></div></div>
-    <div class="eq-stats"><span class="eq-stat"><b>${at}</b>${at === 1 ? 'cliente ativo' : 'clientes ativos'}</span>${res.length ? `<span class="eq-stat"><b>${gcNumTxt(mil)}</b>milhas sob gestão</span>` : ''}<span class="eq-stat"><b>${pen}</b>${pen === 1 ? 'aprovação esperando' : 'aprovações esperando'}</span></div></div>`;
+    <div class="eq-stats"><span class="eq-stat"><b>${at}</b>${at === 1 ? 'cliente ativo' : 'clientes ativos'}</span><span class="eq-stat r31"><b>${anual}</b>na Gestão Anual</span>${res.length ? `<span class="eq-stat"><b>${gcNumTxt(mil)}</b>milhas sob gestão</span>` : ''}<span class="eq-stat"><b>${pen}</b>${pen === 1 ? 'aprovação esperando' : 'aprovações esperando'}</span></div></div>`;
 }
 function gcNotaServidor(){
   if (!contaAtiva()) return `<div class="eq-nota"><svg><use href="#i-info"/></svg><span><b>Falta entrar na sua conta.</b> As carteiras dos clientes ficam no servidor; entre com e-mail e senha para abrir cada uma.</span></div>`;
@@ -81474,7 +81478,7 @@ function gcSinais(c){
     r.cpf.forEach(x => out.push(`<span class="gc-sinal ${x.u >= x.lim ? 'ruim' : 'alerta'}">${esc(x.n)}: ${x.u} de ${x.lim} vagas de CPF usadas</span>`));
     if (!r.vence90 && !r.cpf.length && !pen.length) out.push(`<span class="gc-sinal">Nada pedindo atenção hoje</span>`);
   }
-  if (c.categoria === 'avulsa') out.unshift(`<span class="gc-sinal">Viagem avulsa · não é cliente de gestão</span>`);
+  if (gcEhAvulsa(c)) out.unshift(`<span class="gc-sinal">Viagem avulsa · não é cliente de gestão</span>`);
   else if (!c.termo || !c.termo.data) out.push(`<span class="gc-sinal alerta">Falta registrar o termo de gestão</span>`);
   return `<div class="gc-sinais">${out.join('')}</div>`;
 }
@@ -81505,7 +81509,7 @@ function gcDesenharLista(d, semAnimar){ return GC_LISTA.rodar(arguments); }
 function gcDesenharListaBase(d, semAnimar){
   d = d || document.getElementById('dlgGestao'); if (!d) return;
   const cs = gcDB().slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
-  d.innerHTML = `<div class="dr-painel">${gcCab('Clientes da gestão', 'A carteira de cada cliente, o objetivo dele e o que espera a sua ação.')}
+  d.innerHTML = `<div class="dr-painel">${gcCab('Clientes da VEM', 'A carteira de cada cliente, o objetivo dele e o que espera a sua ação.')}
     <div class="dr-corpo"><div class="${semAnimar ? '' : 'eq-vista'}">
     ${cs.length ? `<div class="eq-grade">${cs.map(c => `<div class="eq-card${c.ativo === false ? ' pausado' : ''}" style="--pc:${gcCor(c)}" data-id="${esc(c.id)}">
         <div class="eq-quem">${gcAvatar(Object.assign({}, c, {nome:gcNomeTela(c)}))}<div><b title="${esc(c.nome)}">${esc(gcNomeTela(c))}</b><small>${esc([c.zap, c.email].filter(Boolean).join(' · ') || 'Sem contato cadastrado')}${c.ativo === false ? ' · gestão pausada' : ''}</small></div></div>
@@ -81776,7 +81780,7 @@ function gcAbrirCarteira(id){
     if (window._mtSou || GC_CARTEIRA) return;
     const nav = document.querySelector('.trilho-dir .trilho-nav'); if (!nav || nav.querySelector('.tb-gc')) return;
     const ref = nav.querySelector('.tb-mt') || nav.querySelector('.tb-eq');
-    const h = `<button type="button" class="tb tb-gc" onclick="abrirGestaoClientes()" data-dica="Gestão: a carteira de cada cliente de gestão, as emissões, as indicações e o que espera a sua ação" data-dica-lado="esquerda" aria-label="Gestão"><svg><use href="#i-carteira"/></svg><span>Gestão</span></button>`;
+    const h = `<button type="button" class="tb tb-gc" onclick="abrirGestaoClientes()" data-dica="Clientes: a ficha, a proposta, as emissões e os contratos de cada cliente da VEM" data-dica-lado="esquerda" aria-label="Clientes"><svg><use href="#i-carteira"/></svg><span>Clientes</span></button>`;
     if (ref) ref.insertAdjacentHTML('afterend', h); else nav.insertAdjacentHTML('afterbegin', h);
   }
   botao();
@@ -82167,7 +82171,7 @@ async function mtjBuscarProgresso(){
     d = d || document.getElementById('dlgMentoria'); if (!d) return v;
     const corpo = d.querySelector('.dr-corpo'); if (!corpo) return v;
     const info = mtjInfoMentor(), hoje = mtjHojeISO(), nEnc = info.encontros.filter(x => x.data >= hoje).length;
-    corpo.insertAdjacentHTML('afterbegin', `<div class="mt-abas" role="tablist"><button type="button" data-mta="lista" class="${_mtAba === 'lista' ? 'on' : ''}">Mentorados</button><button type="button" data-mta="encontros" class="${_mtAba === 'encontros' ? 'on' : ''}">Encontros${nEnc ? `<small>${nEnc}</small>` : ''}</button><button type="button" data-mta="recados" class="${_mtAba === 'recados' ? 'on' : ''}">Recados${info.recados.length ? `<small>${info.recados.length}</small>` : ''}</button></div>`);
+    corpo.insertAdjacentHTML('afterbegin', `<div class="mt-abas" role="tablist"><button type="button" data-mta="lista" class="${_mtAba === 'lista' ? 'on' : ''}">Usuários</button><button type="button" data-mta="encontros" class="${_mtAba === 'encontros' ? 'on' : ''}">Encontros${nEnc ? `<small>${nEnc}</small>` : ''}</button><button type="button" data-mta="recados" class="${_mtAba === 'recados' ? 'on' : ''}">Recados${info.recados.length ? `<small>${info.recados.length}</small>` : ''}</button></div>`);
     corpo.querySelectorAll('[data-mta]').forEach(b => b.onclick = () => { _mtAba = b.dataset.mta; mtDesenharLista(d, true); });
     /* progresso de cada mentorado no cartão */
     d.querySelectorAll('.eq-card[data-id]').forEach(card => {
@@ -82744,7 +82748,7 @@ const GQ_TIPOS = [
   {k:'venc', cor:'#FF8A6B',     um:'com milhas vencendo em 30 dias', v:'com milhas vencendo em 30 dias', n:(c, r) => r && r.vence30 > 0 ? 1 : 0},
   {k:'cob',  cor:'var(--ouro)', um:'cobrança em aberto',        v:'cobranças em aberto',         n:c => (c.cobrancas || []).filter(x => x.status !== 'pago').length},
   {k:'cpf',  cor:'#FF8A6B',     um:'com CPF no limite', v:'com CPF no limite',  n:(c, r) => r && r.cpf.some(x => x.u >= x.lim) ? 1 : 0},
-  {k:'termo',cor:'var(--ouro)', um:'sem termo de gestão',       v:'sem termo de gestão',          n:c => c.categoria !== 'avulsa' && (!c.termo || !c.termo.data) ? 1 : 0}
+  {k:'termo',cor:'var(--ouro)', um:'sem termo de gestão',       v:'sem termo de gestão',          n:c => !gcEhAvulsa(c) && (!c.termo || !c.termo.data) ? 1 : 0}
 ];
 function gqContar(c){
   const l = gcLinhaServ(c), r = l ? gcResumo(l.dados) : null, o = {};
@@ -88145,7 +88149,7 @@ function areasTopoAbrir(){
 }
 (function(){
   const p = document.getElementById('btPerfilTopo'); if (!p || document.getElementById('btAreasTopo')) return;
-  p.insertAdjacentHTML('beforebegin', `<button type="button" class="bt fantasma icone" id="btAreasTopo" aria-haspopup="menu" aria-expanded="false" aria-label="Equipe, Mentoria e Gestão"><svg><use href="#i-usuarios"/></svg></button>`);
+  p.insertAdjacentHTML('beforebegin', `<button type="button" class="bt fantasma icone" id="btAreasTopo" aria-haspopup="menu" aria-expanded="false" aria-label="Equipe, Usuários, Clientes e Balanço"><svg><use href="#i-usuarios"/></svg></button>`);
   const bt = document.getElementById('btAreasTopo');
   bt.onclick = ev => { ev.stopPropagation(); areasTopoAbrir(); };
   document.addEventListener('click', ev => { const m = document.getElementById('areasMenu'); if (m && !m.contains(ev.target)) areasTopoFechar(); });
@@ -92912,7 +92916,7 @@ async function passeAbrir(){
 }
 </style>
 <script id="gr-js">
-let _grPer = null, _grBal = null;
+let _grPer = null;
 function grHoje(){ return hojeISO().slice(0, 7); }
 function grPer(){ if (!_grPer) _grPer = {modo:'mes', ym:grHoje(), ano:Number(hojeISO().slice(0, 4))}; return _grPer; }
 function grLinhas(){
@@ -92984,73 +92988,382 @@ function grQuadroPintar(d){
   else { if (!novo) return; const g = d.querySelector('.dr-corpo .eq-grade'); if (!g) return; g.parentElement.insertAdjacentHTML('afterbegin', novo); }
   const q = d.querySelector('#grQuadro'); if (!q) return;
   grLigarPer(q, () => grQuadroPintar(d));
-  q.querySelector('[data-gr="balanco"]').onclick = () => { _grBal = null; grBalanco(); };
-}
-/* o balanço: mês a mês do ano (ou ano a ano) e por cliente, com a planilha */
-function grBalanco(selMes){
-  const d = document.getElementById('dlgGestao'); if (!d) return;
-  const g = grPer();
-  if (!_grBal || !d.querySelector('#grF')) _grBal = {modo:g.modo === 'tudo' ? 'tudo' : 'ano', ano:g.modo === 'mes' ? Number(g.ym.slice(0, 4)) : g.ano};
-  const p = _grBal;
-  const ls = grLinhas();
-  const tudo = p.modo === 'tudo';
-  const ano = p.ano;
-  const linhaHTML = (k, rot, t, extra) => `<button type="button" class="gr-m${t.n ? '' : ' vazio'}${extra || ''}" data-grk="${k}">
-      <div><b>${rot}</b><small>${t.n ? `${t.n === 1 ? '1 emissão' : t.n + ' emissões'} · vendido ${gcReais(t.vendido)}` : 'sem emissões'}</small></div>
-      ${!t.n ? '' : `<div class="gr-v"><b class="${t.lucro < 0 ? 'neg' : ''}">${gcReais(t.lucro)}</b><small>${t.n ? `no bolso ${gcReais(t.bolso)}${t.falta > 0.004 ? ` · falta ${gcReais(t.falta)}` : ''}` : ''}</small></div>`}</button>`;
-  let grupos;
-  if (tudo){
-    const anos = [...new Set(ls.map(x => x.ym.slice(0, 4)).filter(Boolean))].sort();
-    grupos = anos.map(a => ({k:a, rot:a, ls:ls.filter(x => x.ym.slice(0, 4) === a)}));
-  } else {
-    const nomes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-    grupos = nomes.map((n, i) => { const ym = ano + '-' + String(i + 1).padStart(2, '0'); return {k:ym, rot:n, ls:ls.filter(x => x.ym === ym)}; })
-      .filter(g => g.ls.length || g.k <= grHoje());
-  }
-  const base = tudo ? ls : ls.filter(x => x.ym.slice(0, 4) === String(ano));
-  const T = grSomar(base);
-  const sel = selMes && grupos.some(g => g.k === selMes) ? selMes : '';
-  const doSel = sel ? grupos.find(g => g.k === sel).ls : base;
-  const porCli = gcDB().map(c => ({c, t:grSomar(doSel.filter(x => x.c === c))})).filter(x => x.t.n).sort((a, b) => b.t.lucro - a.t.lucro);
-  const rotSel = sel ? (tudo ? 'em ' + sel : 'em ' + gcMesTxt(sel)) : (tudo ? 'desde o início' : 'em ' + ano);
-  const semData = ls.filter(x => !x.ym).length;
-  d.innerHTML = `<div class="dr-painel">${gcCab('Balanço da gestão', tudo ? 'Ano a ano, desde a primeira emissão' : 'Mês a mês de ' + ano + ', de todos os clientes')}
-    <div class="dr-corpo"><div class="eq-vista">
-      <div class="gr-cab">${grPerHTML(p, ls, true)}</div>
-      ${grStats(T)}
-      <div class="gr-pe" style="margin-bottom:6px"><span>Lucro na milha ${gcReais(T.lucroMilha)} · na comissão ${gcReais(T.lucroTaxa)} · custo das milhas ${gcReais(T.custo)}</span></div>
-      <div class="gr-tit"><div class="eq-tit">${tudo ? 'Ano a ano' : 'Mês a mês'}</div><small class="fraco">toque num ${tudo ? 'ano' : 'mês'} para ver de quais clientes veio</small></div>
-      <div class="gr-meses">${grupos.length ? grupos.map(g => linhaHTML(g.k, g.rot, grSomar(g.ls), g.k === sel ? ' on' : '')).join('') : '<p class="fraco">Nenhuma emissão ainda.</p>'}
-        ${grupos.length > 1 ? `<div class="gr-m total"><div><b>Total ${tudo ? 'geral' : 'de ' + ano}</b><small>${T.n === 1 ? '1 emissão' : T.n + ' emissões'} · vendido ${gcReais(T.vendido)}</small></div><div class="gr-v"><b class="${T.lucro < 0 ? 'neg' : ''}">${gcReais(T.lucro)}</b><small>no bolso ${gcReais(T.bolso)}${T.falta > 0.004 ? ` · falta ${gcReais(T.falta)}` : ''}</small></div></div>` : ''}</div>
-      <div class="gr-tit"><div class="eq-tit">Por cliente ${rotSel}</div>${sel ? '<button type="button" class="bt p fantasma" data-gr="todos">Ver o período inteiro</button>' : ''}</div>
-      <div class="gr-cli">${porCli.length ? porCli.map(x => `<button type="button" class="gr-m" data-grc="${esc(x.c.id)}"><div><b>${esc(gcNomeTela(x.c))}</b><small>${x.t.n === 1 ? '1 emissão' : x.t.n + ' emissões'} · vendido ${gcReais(x.t.vendido)}</small></div><div class="gr-v"><b class="${x.t.lucro < 0 ? 'neg' : ''}">${gcReais(x.t.lucro)}</b><small>no bolso ${gcReais(x.t.bolso)}${x.t.falta > 0.004 ? ` · falta ${gcReais(x.t.falta)}` : ''}</small></div></button>`).join('') : '<p class="fraco" style="margin:0">Nenhuma emissão neste período.</p>'}</div>
-      <div class="ge-alerta info" style="margin-top:16px"><svg><use href="#i-info"/></svg><span><b>Como a conta é feita:</b> cada emissão entra no mês em que foi emitida. <b>Seu lucro</b> é o lucro na milha (o milheiro cobrado menos o seu custo) mais a comissão (Taxa VEM). <b>Já no bolso</b> é o lucro das emissões tirando o que o cliente ainda não pagou. Taxas de embarque e passagem paga pelo cliente entram e saem: não são lucro.${semData ? ` ${semData === 1 ? '1 emissão está' : semData + ' emissões estão'} sem data e só aparece${semData === 1 ? '' : 'm'} em "Tudo".` : ''}</span></div>
-    </div></div>
-    <footer class="dr-pe"><button type="button" class="bt perigo" id="grF">Fechar</button><span class="esticar"></span>
-      <button type="button" class="bt primario" id="grCsv"${base.length ? '' : ' disabled'}><svg><use href="#i-baixar"/></svg>Baixar planilha</button></footer></div>`;
-  d.querySelector('#grF').onclick = () => { _grBal = null; gcDesenharLista(d); };
-  grLigarPer(d.querySelector('.gr-cab'), () => grBalanco(), p);
-  d.querySelectorAll('.gr-meses [data-grk]').forEach(b => b.onclick = () => grBalanco(b.dataset.grk === sel ? '' : b.dataset.grk));
-  const bt = d.querySelector('[data-gr="todos"]'); if (bt) bt.onclick = () => grBalanco('');
-  d.querySelectorAll('[data-grc]').forEach(b => b.onclick = () => geAbrir(b.dataset.grc));
-  d.querySelector('#grCsv').onclick = () => grPlanilha(base, tudo ? 'desde-o-inicio' : String(ano));
-}
-function grPlanilha(ls, nome){
-  const n = v => (Number(v) || 0).toFixed(2).replace('.', ',');
-  const q = t => '"' + String(t == null ? '' : t).replace(/"/g, '""') + '"';
-  const TIPO = {A:'Só dinheiro', B:'Pontos do cliente', C:'Milhas da VEM'};
-  const cab = ['Data da emissão', 'Mês', 'Cliente', 'Trecho', 'Tipo', 'Total vendido', 'Custo das milhas', 'Lucro na milha', 'Lucro na comissão', 'Lucro total', 'Recebido', 'Falta receber', 'Lucro já no bolso'];
-  const linhas = ls.slice().sort((a, b) => a.data.localeCompare(b.data)).map(x => [x.data ? x.data.split('-').reverse().join('/') : '', x.ym ? gcMesTxt(x.ym) : 'sem data', gcNomeTela(x.c), x.e.trecho || '', TIPO[x.e.tipo] || x.e.tipo || '',
-    n(x.vendido), n(x.custo), n(x.lucroMilha), n(x.lucroTaxa), n(x.lucro), n(x.recebido), n(x.falta), n(x.lucro - x.pendente)].map(q).join(';'));
-  const T = grSomar(ls);
-  linhas.push(['', '', 'TOTAL', '', '', n(T.vendido), n(T.custo), n(T.lucroMilha), n(T.lucroTaxa), n(T.lucro), n(T.recebido), n(T.falta), n(T.bolso)].map(q).join(';'));
-  const txt = '﻿' + [cab.map(q).join(';')].concat(linhas).join('\r\n');
-  vemBaixarArquivo(new Blob([txt], {type:'text/csv;charset=utf-8'}), 'balanco-gestao-' + nome + '.csv');
-  avisar('Planilha baixada. Abre no Excel ou no Google Planilhas.', 'ok');
+  q.querySelector('[data-gr="balanco"]').onclick = () => balAbrir();
 }
 GC_LISTA.etapa('Seu resultado', {depois(d){
     try { grQuadroPintar(d); } catch(e){ console.error(e); }
   }});
+</script>
+<style id="r31-css">
+/* ══ CONTRATOS E BALANÇO DA VEM (24/12/2026, regra 31) ═════════════════════════ */
+.trilho-dir .tb-bal{ margin-top:6px; }
+.trilho-dir .tb-bal > span{ font-family:var(--f-b); font-size:calc(11px * var(--esc)); font-weight:500; letter-spacing:0; line-height:1.3; white-space:nowrap; }
+html.eq-vendo .trilho-dir .tb-bal, html.mt-mentorado .trilho-dir .tb-bal, html.gc-carteira .trilho-dir .tb-bal, html.gc-cliente .trilho-dir .tb-bal{ display:none !important; }
+.bal .bal-abas{ flex:none; margin:0 0 16px; }
+.bal .bal-abas [role=tab]{ flex:1 0 auto; white-space:nowrap; }
+.bal-filtros{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px 12px; margin-bottom:14px; }
+.bal-lista{ display:flex; flex-direction:column; gap:8px; }
+.ct31{ all:unset; box-sizing:border-box; cursor:pointer; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 14px; align-items:center; width:100%; padding:12px 14px; border-radius:14px; border:1px solid var(--fio); background:var(--sup-1); color:var(--giz); }
+.ct31:hover, .ct31:focus-visible{ border-color:color-mix(in srgb, var(--ouro) 55%, var(--fio)); }
+.ct31 b{ font-size:calc(14px * var(--esc)); }
+.ct31 small{ display:block; margin-top:2px; color:var(--grafite); font-size:calc(12.5px * var(--esc)); line-height:1.45; }
+.ct31 .ct31-v{ text-align:right; font-variant-numeric:tabular-nums; }
+.ct31 .ct31-v b{ color:var(--jade); white-space:nowrap; } .ct31 .ct31-v b.neg{ color:var(--brasa); }
+.ct31-selo{ display:inline-block; margin-right:6px; padding:2px 8px; border-radius:99px; font-size:calc(11.5px * var(--esc)); font-weight:600; color:var(--cc); border:1px solid color-mix(in srgb, var(--cc) 45%, transparent); background:color-mix(in srgb, var(--cc) 12%, transparent); }
+.bal-pe{ display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 4px; }
+.bal-est{ border:1px solid var(--fio); border-radius:14px; background:var(--sup-1); margin-bottom:8px; }
+.bal-est > summary{ list-style:none; cursor:pointer; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; padding:12px 14px; }
+.bal-est > summary::-webkit-details-marker{ display:none; }
+.bal-est input[type=checkbox]{ width:19px; height:19px; accent-color:var(--ouro); margin:0; }
+.bal-est.fora > summary b, .bal-est.fora > summary .ct31-v{ opacity:.5; }
+.bal-est small{ color:var(--grafite); font-size:calc(12.5px * var(--esc)); display:block; margin-top:2px; }
+.bal-est .ct31-v{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.bal-tab{ width:100%; border-collapse:collapse; font-size:calc(13px * var(--esc)); font-variant-numeric:tabular-nums; }
+.bal-tab th, .bal-tab td{ padding:8px 14px; border-top:1px solid var(--fio-suave); text-align:right; white-space:nowrap; }
+.bal-tab th{ color:var(--grafite); font-weight:600; } .bal-tab th:first-child, .bal-tab td:first-child{ text-align:left; white-space:normal; }
+.bal-rol{ overflow-x:auto; }
+.ct31-rec{ display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:4px 12px; align-items:center; padding:10px 14px; border:1px solid var(--fio); border-radius:12px; background:var(--sup-1); }
+.ct31-rec small{ display:block; color:var(--grafite); font-size:calc(12.5px * var(--esc)); margin-top:2px; }
+.ct31-rec > b{ font-variant-numeric:tabular-nums; white-space:nowrap; }
+.ct31-chk{ display:flex; gap:10px; align-items:center; font-size:calc(13.5px * var(--esc)); padding:6px 0; }
+.ct31-chk input{ width:18px; height:18px; accent-color:var(--jade); flex:none; }
+.ct31-vazio{ margin:0; color:var(--grafite); font-size:calc(13px * var(--esc)); line-height:1.5; }
+@media (max-width:640px){
+  .bal .bal-abas{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); } .bal .bal-abas [role=tab]{ min-width:0; padding-left:2px; padding-right:2px; font-size:calc(11.5px * var(--esc)); }
+  .bal-tab th, .bal-tab td{ padding:8px 7px; font-size:calc(12px * var(--esc)); } .bal-tab th{ white-space:normal; }
+  .ct31{ grid-template-columns:minmax(0,1fr); } .ct31 .ct31-v{ text-align:left; }
+  .ct31-rec{ grid-template-columns:minmax(0,1fr) auto; } .ct31-rec .bt{ grid-column:1 / -1; }
+  .bal-filtros{ gap:8px; }
+}
+</style>
+<script id="r31-js">
+/* ══ CONTRATOS E BALANÇO DA VEM (24/12/2026, regra 31 e 31-A) ═══════════════════
+   Um cadastro por cliente, com vários CONTRATOS. Cada contrato tem UMA categoria
+   (Viagem avulsa, Gestão Anual, Educação, Torre) e cada dinheiro tem UMA fonte
+   (serviço, comissão de fornecedor, milhas da VEM, Hotmart).
+   Os contratos moram em DB.contratos e os recebimentos em DB.receitas: listas
+   próprias, fora da ficha do cliente. A proposta e o link dele não são tocados.
+   Cliente sem contrato gravado vale como "Viagem avulsa" (só na tela, nada é
+   gravado até alguém salvar). As emissões entram sozinhas, pela conta de sempre. */
+const CT_CATS = {
+  avulsa:{n:'Viagem avulsa', cor:'#3D7BF0'},
+  gestao:{n:'Gestão Anual', cor:'#C9A227'},
+  educacao:{n:'Educação', cor:'#10A97A'},
+  torre:{n:'Torre (assinatura)', cor:'#8B5CF6'}
+};
+const CT_FONTES = {servico:'Serviço da VEM', comissao:'Comissão de fornecedor', milhas:'Milhas da VEM', hotmart:'Vendas da Hotmart'};
+const CT_SITS = {ativo:'Ativo', encerrado:'Encerrado', cancelado:'Cancelado'};
+function ctDB(){ return Array.isArray(DB.contratos) ? DB.contratos : []; }
+function ctReceitas(){ return Array.isArray(DB.receitas) ? DB.receitas : []; }
+function ctGravar(ct){ if (!Array.isArray(DB.contratos)) DB.contratos = []; const i = DB.contratos.findIndex(x => x.id === ct.id), y = Object.assign({}, ct, {alterado:Date.now()}); delete y.virtual; if (i < 0) DB.contratos.push(y); else DB.contratos[i] = y; return y; }
+/* o contrato que todo cliente tem antes de alguém gravar um */
+function ctPadrao(c){
+  const o = c.objetivo || {}, tit = String((c.proposta || {}).titulo || '').trim() || [o.destino, o.mes ? gcMesTxt(o.mes) : ''].filter(Boolean).join(' · ');
+  return {id:'ct-' + c.id, virtual:true, clienteId:c.id, cat:c.plano === 'anual' ? 'gestao' : 'avulsa', titulo:tit || 'Viagem', inicio:c.desde || '', fim:'', sit:'ativo'};
+}
+function ctDoCliente(c){ const l = ctDB().filter(x => x.clienteId === c.id); return l.length ? l.slice().sort((a, b) => String(a.inicio || '').localeCompare(String(b.inicio || ''))) : [ctPadrao(c)]; }
+function ctTodos(){ const cs = gcDB(); return cs.flatMap(ctDoCliente).concat(ctDB().filter(x => !x.clienteId || !cs.some(c => c.id === x.clienteId))); }
+function ctAchar(id){ return ctTodos().find(x => x.id === id) || null; }
+function gcEhAvulsa(c){ return !ctDoCliente(c).some(x => x.cat === 'gestao' && x.sit !== 'cancelado' && x.sit !== 'encerrado'); }
+function ctQuem(ct){
+  const c = ct.clienteId && gcDB().find(x => x.id === ct.clienteId); if (c) return gcNomeTela(c);
+  const p = ct.pessoaId && (DB.pessoas || []).find(x => x.id === ct.pessoaId); return p ? nomeCurto(p.nome) : ct.nome || 'Sem nome';
+}
+/* de qual contrato é a emissão: o escolhido; senão, o último que já tinha começado */
+function ctDaEmissao(c, e){
+  const l = ctDoCliente(c), m = l.find(x => (x.emis || []).includes(e.id)); if (m) return m;
+  const v = l.filter(x => x.cat !== 'torre' && x.cat !== 'educacao'); const b = v.length ? v : l;
+  return b.filter(x => !x.inicio || !e.data || x.inicio <= e.data).pop() || b[0];
+}
+/* cada dinheiro numa linha: a emissão vira milhas + serviço; o recebimento entra na fonte dele */
+function balLinhas(){
+  const out = [], poe = (ct, fonte, data, desc, v) => out.push(Object.assign({ct, cat:ct.cat, fonte, data:String(data || ''), ym:String(data || '').slice(0, 7), desc}, v, {bolso:centavos(v.lucro - v.pendente)}));
+  gcDB().forEach(c => geDoCliente(c).forEach(e => {
+    const r = geCalc(e, c), ct = ctDaEmissao(c, e), falta = Math.max(0, r.aReceber), pend = Math.min(Math.max(0, r.lucro), falta), nome = e.trecho || 'Emissão';
+    const duas = r.lucroMilha && r.lucroTaxa, pS = duas ? centavos(Math.min(pend, Math.max(0, r.lucroTaxa))) : pend;
+    if (duas){
+      poe(ct, 'servico', e.data, nome, {vendido:r.lucroTaxa, custo:0, lucro:r.lucroTaxa, falta:pS, pendente:pS, emis:1, ref:e.id});
+      poe(ct, 'milhas', e.data, nome, {vendido:centavos(r.precoTotal - r.lucroTaxa), custo:r.custo, lucro:r.lucroMilha, falta:centavos(falta - pS), pendente:centavos(pend - pS), emis:1, ref:e.id, semMil:r.faltaMargem});
+    } else poe(ct, r.lucroMilha || (e.tipo || 'C') === 'C' ? 'milhas' : 'servico', e.data, nome, {vendido:r.precoTotal, custo:r.custo, lucro:r.lucro, falta, pendente:pend, emis:1, ref:e.id, semMil:r.faltaMargem});
+  }));
+  const porId = {}; ctTodos().forEach(x => { porId[x.id] = x; });
+  ctReceitas().forEach(x => {
+    if (x.sit === 'estornada') return; const ct = porId[x.contratoId]; if (!ct) return;
+    const v = centavos(Number(x.valor) || 0), cu = centavos(Number(x.custo) || 0), l = centavos(v - cu), falta = x.recebido ? 0 : v;
+    poe(ct, x.fonte, x.data, x.desc || CT_FONTES[x.fonte], {vendido:v, custo:cu, lucro:l, falta, pendente:x.recebido ? 0 : Math.max(0, l), ref:x.id});
+  });
+  ctDB().forEach(ct => (ct.emitidos || []).forEach(id => {
+    const r = (DB.reservas || []).find(y => y.id === id); if (!r || r.status === 'cancelada') return;
+    const v = centavos(Number(r.cobrado) || 0), cu = centavos(custoVenda(r)), l = centavos(v - cu), ok = vendaRecebida(r);
+    poe(ct, 'milhas', String(r.criada || r.data || '').slice(0, 10), r.desc || r.trajeto || 'Passagem', {vendido:v, custo:cu, lucro:l, falta:ok ? 0 : v, pendente:ok ? 0 : Math.max(0, l), emis:1, ref:r.id});
+  }));
+  return out;
+}
+function balSomar(ls){ const s = k => centavos(soma(ls.map(x => x[k]))); return {n:new Set(ls.map(x => x.ref)).size, vendido:s('vendido'), custo:s('custo'), lucro:s('lucro'), bolso:s('bolso'), falta:s('falta')}; }
+const ctSelo = cat => `<span class="ct31-selo" style="--cc:${CT_CATS[cat].cor}">${CT_CATS[cat].n}</span>`;
+const balFalta = ls => { const n = new Set(ls.filter(x => x.semMil).map(x => x.ref)).size; return n ? ` · <span style="color:var(--ouro)">${n === 1 ? '1 emissão sem o milheiro' : n + ' emissões sem o milheiro'}</span>` : ''; };
+const balNum = n => n === 1 ? '1 lançamento' : n + ' lançamentos';
+
+/* ── a janela do Balanço: Resultado · Contratos · Estoque VEM · Hotmart ── */
+let _bal = null;
+function balAbrir(aba){
+  const h = hojeISO(); _bal = {aba:aba || 'resultado', modo:'ano', ano:Number(h.slice(0, 4)), ym:h.slice(0, 7), cat:'', fonte:'', sel:'', hm:null};
+  const d = _janela('dlgBalanco', 'eq gc bal'); balDesenhar();
+  if (!d.open){ d.showModal(); travarFundo(true); }
+}
+function balDesenhar(){
+  const d = document.getElementById('dlgBalanco'); if (!d || !_bal) return;
+  const topo = (d.querySelector('.dr-corpo') || {}).scrollTop || 0, igual = d.dataset.aba === _bal.aba; d.dataset.aba = _bal.aba;
+  const A = {resultado:['Resultado', 'i-grafico', balResultado], contratos:['Contratos', 'i-documento', balContratos], estoque:['Estoque VEM', 'i-caixa', balEstoque], hotmart:['Hotmart', 'i-carrinho', balHotmart]};
+  d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-grafico"/></svg></span><div><h2>Balanço da VEM</h2><p>O que a empresa ganhou, por categoria e por fonte.</p></div></div></div>
+    <div class="dr-corpo"><div class="eq-vista">
+      <div class="dr-abas gfi-abas bal-abas" role="tablist" aria-label="Partes do balanço">${Object.entries(A).map(([k, [n, ic]]) => `<button type="button" role="tab" data-bal="${k}" aria-selected="${k === _bal.aba}"><svg aria-hidden="true"><use href="#${ic}"/></svg>${n}</button>`).join('')}</div>
+      <div id="balCorpo"></div></div></div>
+    <footer class="dr-pe"><button type="button" class="bt perigo" id="balF">Fechar</button><span class="esticar"></span><span id="balPe" class="bal-pe" style="margin:0"></span></footer></div>`;
+  d.querySelector('#balF').onclick = () => d.close();
+  d.querySelectorAll('[data-bal]').forEach(b => b.onclick = () => { _bal.aba = b.dataset.bal; balDesenhar(); });
+  A[_bal.aba][2](d.querySelector('#balCorpo'), d.querySelector('#balPe'));
+  if (igual) d.querySelector('.dr-corpo').scrollTop = topo;
+}
+function balResultado(el, pe){
+  const p = _bal, todas = balLinhas(), f = todas.filter(x => (!p.cat || x.cat === p.cat) && (!p.fonte || x.fonte === p.fonte));
+  const base = p.modo === 'tudo' ? f : f.filter(x => x.ym.slice(0, 4) === String(p.ano)), T = balSomar(base);
+  const nomes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  const grupos = p.modo === 'tudo' ? [...new Set(f.map(x => x.ym.slice(0, 4)).filter(Boolean))].sort().map(a => [a, a]) : [...new Set(base.map(x => x.ym))].sort().map(k => [k, nomes[Number(k.slice(5)) - 1]]);
+  if (p.sel && !grupos.some(g => g[0] === p.sel)) p.sel = '';
+  const alvo = p.sel ? base.filter(x => x.ym.startsWith(p.sel)) : base;
+  const lin = (rot, ls, at) => { const t = balSomar(ls); return `<button type="button" class="gr-m" ${at || ''}><div><b>${rot}</b><small>${balNum(t.n)} · vendido ${gcReais(t.vendido)}${balFalta(ls)}</small></div><div class="gr-v"><b class="${t.lucro < 0 ? 'neg' : ''}">${gcReais(t.lucro)}</b><small>no bolso ${gcReais(t.bolso)}${t.falta > 0.004 ? ` · falta ${gcReais(t.falta)}` : ''}</small></div></button>`; };
+  const porCt = [...new Set(alvo.map(x => x.ct.id))].map(id => [id, alvo.filter(x => x.ct.id === id)]).sort((a, b) => balSomar(b[1]).lucro - balSomar(a[1]).lucro);
+  const tor = ctTodos().filter(x => x.cat === 'torre' && x.sit !== 'cancelado' && x.sit !== 'encerrado'), bon = tor.filter(x => x.ligadoA).length;
+  const semData = f.filter(x => !x.ym).length;
+  el.innerHTML = `<div class="gr-cab">${grPerHTML(p, todas, true)}</div>
+    <div class="bal-filtros"><div class="campo"><label>Categoria</label><select id="balCat" data-ordem="natural"><option value="">Todas</option>${Object.entries(CT_CATS).map(([k, c]) => `<option value="${k}"${p.cat === k ? ' selected' : ''}>${c.n}</option>`).join('')}</select></div>
+      <div class="campo"><label>De onde veio</label><select id="balFonte" data-ordem="natural"><option value="">Todas as fontes</option>${Object.entries(CT_FONTES).map(([k, n]) => `<option value="${k}"${p.fonte === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div></div>
+    ${grStats(T)}
+    ${p.cat === 'torre' ? `<p class="ct31-vazio">Usuários com contrato ativo: <b>${tor.length - bon}</b> pagando · <b>${bon}</b> de bônus.</p>` : ''}
+    ${!T.n ? `<div class="ge-alerta info"><svg><use href="#i-info"/></svg><span>Nada lançado com esses filtros.</span></div>` : `
+    ${!p.cat ? `<div class="gr-tit"><div class="eq-tit">Por categoria</div></div><div class="gr-cli">${Object.keys(CT_CATS).filter(k => base.some(x => x.cat === k)).map(k => lin(CT_CATS[k].n, base.filter(x => x.cat === k), `data-bcat="${k}"`)).join('')}</div>` : ''}
+    ${!p.fonte ? `<div class="gr-tit"><div class="eq-tit">Por fonte</div></div><div class="gr-cli">${Object.keys(CT_FONTES).filter(k => base.some(x => x.fonte === k)).map(k => lin(CT_FONTES[k], base.filter(x => x.fonte === k), `data-bfonte="${k}"`)).join('')}</div>` : ''}
+    <div class="gr-tit"><div class="eq-tit">${p.modo === 'tudo' ? 'Ano a ano' : 'Mês a mês'}</div><small class="fraco">toque para ver de quem veio</small></div>
+    <div class="gr-meses">${grupos.map(([k, n]) => lin(n, base.filter(x => x.ym.startsWith(k)), `data-bmes="${k}"${k === p.sel ? ' style="border-color:var(--ouro)"' : ''}`)).join('')}</div>
+    <div class="gr-tit"><div class="eq-tit">Por contrato${p.sel ? ' · ' + (grupos.find(g => g[0] === p.sel) || ['', ''])[1] : ''}</div></div>
+    <div class="gr-cli">${porCt.map(([id, ls]) => lin(`${esc(ctQuem(ls[0].ct))} · ${esc(ls[0].ct.titulo || CT_CATS[ls[0].cat].n)}`, ls, `data-bct="${esc(id)}"`)).join('')}</div>`}
+    ${semData ? `<div class="ge-alerta info" style="margin-top:12px"><svg><use href="#i-info"/></svg><span>${balNum(semData)} sem data: só aparece em "Tudo".</span></div>` : ''}
+    <details class="r31-como" style="margin-top:14px"><summary class="fraco" style="cursor:pointer">Como a conta é feita</summary><p class="ct31-vazio" style="margin-top:8px">As emissões entram sozinhas, no mês da emissão: a margem das milhas vai para <b>Milhas da VEM</b> e a Taxa VEM para <b>Serviço</b>. Comissão, serviço de hotel e outros recebimentos entram pelo contrato. As vendas da Hotmart entram pela planilha, com a taxa dela já descontada do lucro. <b>Já no bolso</b> é o lucro tirando o que ainda falta receber.</p></details>`;
+  grLigarPer(el, () => { p.sel = ''; balDesenhar(); }, p);
+  el.querySelector('#balCat').onchange = ev => { p.cat = ev.target.value; balDesenhar(); };
+  el.querySelector('#balFonte').onchange = ev => { p.fonte = ev.target.value; balDesenhar(); };
+  el.querySelectorAll('[data-bcat]').forEach(b => b.onclick = () => { p.cat = b.dataset.bcat; balDesenhar(); });
+  el.querySelectorAll('[data-bfonte]').forEach(b => b.onclick = () => { p.fonte = b.dataset.bfonte; balDesenhar(); });
+  el.querySelectorAll('[data-bmes]').forEach(b => b.onclick = () => { p.sel = p.sel === b.dataset.bmes ? '' : b.dataset.bmes; balDesenhar(); });
+  el.querySelectorAll('[data-bct]').forEach(b => b.onclick = () => ctEditar(b.dataset.bct));
+  pe.innerHTML = `<button type="button" class="bt primario" id="balCsv"${base.length ? '' : ' disabled'}><svg><use href="#i-baixar"/></svg>Baixar planilha</button>`;
+  pe.querySelector('#balCsv').onclick = () => balPlanilha(base, p.modo === 'tudo' ? 'desde-o-inicio' : String(p.ano));
+}
+function balPlanilha(ls, nome){
+  const n = v => (Number(v) || 0).toFixed(2).replace('.', ','), q = t => { t = String(t == null ? '' : t); if (/^[=+@-]/.test(t) && !/^-?[\d.,]+$/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+  const T = balSomar(ls), cab = ['Data', 'Quem', 'Contrato', 'Categoria', 'Fonte', 'Descrição', 'Vendido', 'Custo', 'Lucro', 'Já no bolso', 'Falta receber'];
+  const li = ls.slice().sort((a, b) => a.data.localeCompare(b.data)).map(x => [x.data ? x.data.split('-').reverse().join('/') : '', ctQuem(x.ct), x.ct.titulo || '', CT_CATS[x.cat].n, CT_FONTES[x.fonte], x.desc, n(x.vendido), n(x.custo), n(x.lucro), n(x.bolso), n(x.falta)]);
+  li.push(['', 'TOTAL', '', '', '', '', n(T.vendido), n(T.custo), n(T.lucro), n(T.bolso), n(T.falta)]);
+  vemBaixarArquivo(new Blob(['\uFEFF' + [cab].concat(li).map(l => l.map(q).join(';')).join('\r\n')], {type:'text/csv;charset=utf-8'}), 'balanco-vem-' + nome + '.csv');
+  avisar('Planilha baixada. Abre no Excel ou no Google Planilhas.', 'ok');
+}
+/* o cartão de um contrato (no Balanço e na ficha) */
+function ctCartao(ct, ls, comNome){
+  const meus = ls.filter(x => x.ct.id === ct.id), t = balSomar(meus), per = [ct.inicio ? 'desde ' + gcDataTxt(ct.inicio) : '', ct.fim ? 'até ' + gcDataTxt(ct.fim) : ''].filter(Boolean).join(' '), pai = ct.ligadoA && ctAchar(ct.ligadoA);
+  return `<button type="button" class="ct31" data-ct="${esc(ct.id)}"><div><b>${comNome ? esc(ctQuem(ct)) + ' · ' : ''}${esc(ct.titulo || CT_CATS[ct.cat].n)}</b><small>${ctSelo(ct.cat)}${[ct.sit && ct.sit !== 'ativo' ? CT_SITS[ct.sit] : '', per, ct.ligadoA ? 'bônus' + (pai ? ' de ' + esc(pai.titulo || CT_CATS[pai.cat].n) : '') : ''].filter(Boolean).join(' · ')}</small></div>
+    <div class="ct31-v"><b class="${t.lucro < 0 ? 'neg' : ''}">${gcReais(t.lucro)}</b><small>${t.falta > 0.004 ? 'falta receber ' + gcReais(t.falta) : balNum(t.n) + balFalta(meus)}</small></div></button>`;
+}
+function balContratos(el, pe){
+  const ls = balLinhas(), l = ctTodos().filter(x => !_bal.cat || x.cat === _bal.cat).sort((a, b) => ctQuem(a).localeCompare(ctQuem(b), 'pt-BR'));
+  el.innerHTML = `<div class="bal-filtros"><div class="campo"><label>Categoria</label><select id="balCat" data-ordem="natural"><option value="">Todas</option>${Object.entries(CT_CATS).map(([k, c]) => `<option value="${k}"${_bal.cat === k ? ' selected' : ''}>${c.n}</option>`).join('')}</select></div></div>
+    <div class="bal-lista">${l.map(x => ctCartao(x, ls, true)).join('') || '<p class="ct31-vazio">Nenhum contrato nesta categoria.</p>'}</div>`;
+  el.querySelector('#balCat').onchange = ev => { _bal.cat = ev.target.value; balDesenhar(); };
+  el.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => ctEditar(b.dataset.ct));
+  pe.innerHTML = '<button type="button" class="bt primario" id="ctNovo"><svg><use href="#i-mais"/></svg>Novo contrato</button>'; pe.querySelector('#ctNovo').onclick = () => ctEditar(null);
+}
+/* ── estoque: as contas da Carteira que são da empresa ── */
+function balEstoqueCalc(){
+  const fora = new Set((DB.cfg || {}).estoqueFora || []), porConta = {};
+  (DB.lancamentos || []).forEach(l => { if (l.contaId) (porConta[l.contaId] = porConta[l.contaId] || []).push(l); });
+  return (DB.contas || []).map(c => { const e = estoqueMedio(porConta[c.id] || []); const pr = Object.keys(e).filter(p => Math.round(e[p].qtd) > 0).map(p => ({p, n:(prog(p) || {}).n || p, qtd:Math.round(e[p].qtd), custo:centavos(e[p].custo)})).sort((a, b) => b.custo - a.custo || b.qtd - a.qtd);
+    return {id:c.id, nome:c.nome, vem:!fora.has(c.id), pr, qtd:soma(pr.map(x => x.qtd)), custo:centavos(soma(pr.map(x => x.custo)))}; });
+}
+function balEstoque(el){
+  const cs = balEstoqueCalc(), v = cs.filter(c => c.vem), P = {};
+  v.forEach(c => c.pr.forEach(x => { const t = P[x.p] = P[x.p] || {n:x.n, qtd:0, custo:0}; t.qtd += x.qtd; t.custo = centavos(t.custo + x.custo); }));
+  const tab = l => `<div class="bal-rol"><table class="bal-tab"><thead><tr><th>Programa</th><th>Milhas</th><th>Custo do milheiro</th><th>Dinheiro parado</th></tr></thead><tbody>${l.map(x => `<tr><td>${esc(x.n)}</td><td>${gcNumTxt(x.qtd)}</td><td>${x.custo ? gcReais(x.custo / x.qtd * 1000) : 'sem custo'}</td><td>${gcReais(x.custo)}</td></tr>`).join('')}</tbody></table></div>`;
+  el.innerHTML = `<div class="ge-stats"><div class="ge-stat"><small>Milhas da VEM</small><b>${gcNumTxt(soma(v.map(c => c.qtd)))}</b></div><div class="ge-stat bolso"><small>Dinheiro parado</small><b>${gcReais(soma(v.map(c => c.custo)))}</b></div><div class="ge-stat"><small>Contas</small><b>${v.length} de ${cs.length}</b></div></div>
+    <p class="ct31-vazio" style="margin-bottom:12px">Marque as contas que são da empresa e desmarque as pessoais. Nada muda na Carteira.</p>
+    ${cs.map(c => `<details class="bal-est${c.vem ? '' : ' fora'}"><summary><input type="checkbox" data-est="${esc(c.id)}"${c.vem ? ' checked' : ''} aria-label="A conta de ${esc(c.nome)} é da VEM"><div><b>${esc(nomeCurto(c.nome))}</b><small>${c.pr.length ? c.pr.length + (c.pr.length === 1 ? ' programa' : ' programas') + ' · toque para abrir' : 'sem saldo'}</small></div><div class="ct31-v"><b>${gcNumTxt(c.qtd)}</b><small>${gcReais(c.custo)}</small></div></summary>${c.pr.length ? tab(c.pr) : ''}</details>`).join('')}
+    ${Object.keys(P).length ? `<div class="gr-tit"><div class="eq-tit">Total por programa</div></div><div class="bal-est">${tab(Object.values(P).sort((a, b) => b.custo - a.custo))}</div>` : ''}`;
+  el.querySelectorAll('[data-est]').forEach(i => { i.onclick = ev => ev.stopPropagation(); i.onchange = () => { const s = new Set((DB.cfg || {}).estoqueFora || []); if (i.checked) s.delete(i.dataset.est); else s.add(i.dataset.est); DB.cfg.estoqueFora = [...s]; salvar(); balDesenhar(); }; });
+}
+/* ── Hotmart: a planilha de vendas, uma vez por mês ── */
+function hmTabela(txt){
+  txt = String(txt || '').replace(/^\uFEFF/, ''); const l1 = txt.split(/\r?\n/)[0], sep = [';', ',', '\t'].sort((a, b) => l1.split(b).length - l1.split(a).length)[0];
+  const out = []; let li = [], cp = '', asp = false;
+  for (let i = 0; i < txt.length; i++){ const ch = txt[i];
+    if (asp){ if (ch === '"'){ if (txt[i + 1] === '"'){ cp += '"'; i++; } else asp = false; } else cp += ch; }
+    else if (ch === '"') asp = true; else if (ch === sep){ li.push(cp); cp = ''; } else if (ch === '\n'){ li.push(cp.replace(/\r$/, '')); out.push(li); li = []; cp = ''; } else cp += ch; }
+  if (cp || li.length){ li.push(cp); out.push(li); }
+  return out.filter(l => l.some(x => x.trim()));
+}
+function hmValor(t){ t = String(t || '').trim().replace(/[^\d.,-]/g, ''); if (/\.\d{1,2}$/.test(t) && t.lastIndexOf(',') < t.lastIndexOf('.')) t = t.replace(/,/g, ''); else t = t.replace(/\./g, '').replace(',', '.'); const n = parseFloat(t); return isFinite(n) ? n : 0; }
+function hmData(t){ let m = String(t || '').match(/(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0]; m = String(t || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; }
+function hmCategoria(prod){ const p = semAcento(String(prod || '').toLowerCase()); return /planejamento|gestao/.test(p) ? 'gestao' : /torre/.test(p) && !/mentoria|turma/.test(p) ? 'torre' : 'educacao'; }
+function hmLer(txt){
+  const T = hmTabela(txt), nm = x => semAcento(String(x || '').toLowerCase()).replace(/\s+/g, ' ').trim();
+  const ih = T.findIndex(l => l.some(x => /transacao/.test(nm(x))) && l.some(x => /status/.test(nm(x)))); if (ih < 0) throw new Error('Não achei as colunas "Transação" e "Status". Exporte o relatório de vendas da Hotmart em CSV.');
+  const H = T[ih].map(nm), acha = (...rs) => { for (const r of rs){ const i = H.findIndex(x => r.test(x)); if (i >= 0) return i; } return -1; };
+  const C = {tr:acha(/^(codigo da )?transacao$/, /transacao/), st:acha(/^status$/, /^status da (transacao|venda)$/, /status/), prod:acha(/^(nome do )?produto$/, /nome do produto/, /^produto/), nome:acha(/^nome$/, /^(nome do )?comprador/, /comprador/), mail:acha(/^e-?mail( do comprador)?$/, /e-?mail/), data:acha(/^data d[ea] venda$/, /^data da transacao$/, /^data d[eoa]/), bruto:acha(/^preco do produto$/, /^preco da oferta$/, /valor (da compra|bruto)/, /faturamento bruto/, /^preco/), liq:acha(/^faturamento liquido$/, /faturamento liquido/, /valor (que voce recebeu|liquido)/, /comissao.*produtor/, /liquido/), moeda:acha(/^moeda( de recebimento)?$/)};
+  const falta = [['prod', 'Produto'], ['data', 'Data de venda'], ['liq', 'Faturamento líquido']].filter(([k]) => C[k] < 0).map(x => x[1]); if (falta.length) throw new Error('Falta na planilha: ' + falta.join(', ') + '.');
+  return T.slice(ih + 1).map(l => { const g = k => C[k] < 0 ? '' : String(l[C[k]] || '').trim(), s = nm(g('st')), liq = hmValor(g('liq')), br = hmValor(g('bruto')) || liq;
+    return {tr:g('tr'), status:g('st'), ok:/^(aprovad|complet|approved|complete)/.test(s), volta:/reembols|charge|estorn|refund/.test(s), prod:g('prod'), nome:g('nome') || 'Comprador da Hotmart', mail:g('mail').toLowerCase(), data:hmData(g('data')), bruto:Math.max(br, liq), liq, moeda:g('moeda'), cat:hmCategoria(g('prod'))}; }).filter(x => x.tr);
+}
+/* contrato de quem comprou: um por comprador e produto; Mentoria e Gestão Anual ganham a Torre de bônus */
+function hmId(t){ let h = 0; t = String(t); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+function ctBonus(pai){
+  if (pai.cat !== 'gestao' && !(pai.cat === 'educacao' && /mentoria|turma/i.test(pai.titulo || ''))) return null;
+  const id = 'tb-' + pai.id; if (ctDB().some(x => x.id === id)) return null;
+  return ctGravar({id, clienteId:pai.clienteId || '', pessoaId:pai.pessoaId || '', nome:pai.nome || '', email:pai.email || '', cat:'torre', titulo:'Torre de bônus', inicio:pai.inicio || '', fim:pai.fim || '', sit:pai.sit || 'ativo', ligadoA:pai.id, criado:Date.now()});
+}
+function hmImportar(ls){
+  if (!Array.isArray(DB.receitas)) DB.receitas = []; let novas = 0, mud = 0;
+  ls.forEach(x => {
+    const id = 'hm-' + x.tr, v = DB.receitas.find(y => y.id === id);
+    if (!x.ok){ if (v && x.volta && v.sit !== 'estornada'){ v.sit = 'estornada'; v.status = x.status; mud++;
+        if (!DB.receitas.some(y => y.contratoId === v.contratoId && y.sit !== 'estornada')) [v.contratoId, 'tb-' + v.contratoId].forEach(k => { const c = ctDB().find(z => z.id === k); if (c) ctGravar(Object.assign({}, c, {sit:'cancelado'})); }); } return; }
+    const cli = x.mail && gcDB().find(c => String(c.email || '').toLowerCase() === x.mail), cid = 'hc-' + hmId((x.mail || x.nome.toLowerCase()) + '|' + x.prod.toLowerCase());
+    let ct = ctDB().find(c => c.id === cid);
+    if (!ct){ if (cli && !ctDB().some(c => c.clienteId === cli.id)) ctGravar(Object.assign(ctPadrao(cli), {criado:Date.now()}));   /* o contrato da viagem dele não some */
+      ct = ctGravar({id:cid, clienteId:cli ? cli.id : '', nome:x.nome, email:x.mail, cat:x.cat, titulo:x.prod, inicio:x.data, fim:'', sit:'ativo', origem:'hotmart', criado:Date.now()}); ctBonus(ct); }
+    const r = {id, contratoId:ct.id, fonte:'hotmart', valor:centavos(x.bruto), custo:centavos(x.bruto - x.liq), data:x.data, desc:x.prod, recebido:true, status:x.status, origem:'hotmart'};
+    if (!v){ DB.receitas.push(Object.assign(r, {criado:Date.now()})); novas++; } else if (v.sit === 'estornada' || v.valor !== r.valor || v.custo !== r.custo){ delete v.sit; Object.assign(v, r); mud++; }
+  });
+  salvar(); return {novas, mud};
+}
+function balHotmart(el, pe){
+  const ja = ctReceitas().filter(x => x.origem === 'hotmart' && x.sit !== 'estornada'), ult = ja.map(x => x.data).sort().pop(), P = _bal.hm;
+  el.innerHTML = `<p class="ct31-vazio" style="margin-bottom:12px">${ja.length ? `${ja.length === 1 ? '1 venda importada' : ja.length + ' vendas importadas'}, a última de ${gcDataTxt(ult)}.` : 'Nenhuma venda importada ainda.'} Uma vez por mês: na Hotmart, abra <b>Vendas</b>, toque em <b>Exportar</b>, escolha <b>CSV</b> e traga o arquivo aqui. Venda repetida não entra em dobro.</p>
+    <input type="file" id="hmArq" accept=".csv,text/csv,text/plain" hidden><button type="button" class="bt primario" id="hmEsc"><svg><use href="#i-subir"/></svg>Escolher a planilha</button>
+    ${P && P.erro ? `<div class="ge-alerta" style="margin-top:12px"><svg><use href="#i-alerta"/></svg><span>${esc(P.erro)}</span></div>` : ''}
+    ${P && P.ls ? (() => { const ok = P.ls.filter(x => x.ok), nv = ok.filter(x => !ctReceitas().some(r => r.id === 'hm-' + x.tr)), es = P.ls.filter(x => x.volta), mo = ok.filter(x => x.moeda && !/BRL|R\$|real/i.test(x.moeda)); return `<div class="gr-tit"><div class="eq-tit">Confira antes de gravar</div></div>
+      <div class="ge-stats"><div class="ge-stat lucro"><small>Você recebe</small><b>${gcReais(soma(nv.map(x => x.liq)))}</b></div><div class="ge-stat"><small>Vendas novas</small><b>${nv.length}</b></div><div class="ge-stat"><small>Já estavam</small><b>${ok.length - nv.length}</b></div><div class="ge-stat"><small>Devolvidas</small><b>${es.length}</b></div></div>
+      ${mo.length ? `<div class="ge-alerta"><svg><use href="#i-alerta"/></svg><span>${mo.length} em outra moeda: confira o valor em reais antes de gravar.</span></div>` : ''}
+      <div class="bal-lista">${[...new Set(nv.map(x => x.prod))].map(p => { const l = nv.filter(x => x.prod === p); return `<div class="ct31-rec"><div><b>${esc(p)}</b><small>${l.length === 1 ? '1 venda' : l.length + ' vendas'} · ${gcReais(soma(l.map(x => x.liq)))}</small></div><select data-hmp="${esc(p)}" data-ordem="natural" aria-label="Categoria de ${esc(p)}" style="grid-column:2 / -1">${['educacao', 'gestao', 'torre'].map(k => `<option value="${k}"${l[0].cat === k ? ' selected' : ''}>${CT_CATS[k].n}</option>`).join('')}</select></div>`; }).join('')}</div>`; })() : ''}`;
+  const arq = el.querySelector('#hmArq'); el.querySelector('#hmEsc').onclick = () => arq.click();
+  arq.onchange = async () => { const f = arq.files[0]; if (!f) return; try { const b = await f.arrayBuffer(); if (new Uint8Array(b)[0] === 0x50 || new Uint8Array(b)[0] === 0xD0) throw new Error('Este arquivo é do Excel. Na Hotmart, exporte de novo escolhendo CSV.'); let t = new TextDecoder('utf-8').decode(b); if (t.includes('\uFFFD')) t = new TextDecoder('windows-1252').decode(b); _bal.hm = {ls:hmLer(t)}; } catch(e){ _bal.hm = {erro:e.message}; } balDesenhar(); };
+  el.querySelectorAll('[data-hmp]').forEach(s => s.onchange = () => { P.ls.forEach(x => { if (x.prod === s.dataset.hmp) x.cat = s.value; }); });
+  if (P && P.ls && P.ls.length){ pe.innerHTML = '<button type="button" class="bt primario" id="hmOk"><svg><use href="#i-ok"/></svg>Gravar as vendas</button>'; pe.querySelector('#hmOk').onclick = () => { const r = hmImportar(P.ls); _bal.hm = null; balDesenhar(); avisar(`${r.novas === 1 ? '1 venda nova' : r.novas + ' vendas novas'}${r.mud ? ` e ${r.mud} atualizada${r.mud > 1 ? 's' : ''}` : ''}.`, 'ok'); }; }
+}
+/* ── o contrato, em janela própria ── */
+let _ctEd = null;
+function ctEditar(id, clienteId){
+  const ja = id && ctAchar(id); _ctEd = ja ? JSON.parse(JSON.stringify(ja)) : {id:'c' + uid(), novo:true, clienteId:clienteId || '', cat:'avulsa', titulo:'', inicio:hojeISO(), fim:'', sit:'ativo'};
+  const d = _janela('dlgContrato', 'eq gc bal'); ctDesenhar(); if (!d.open){ d.showModal(); travarFundo(true); }
+}
+function ctColher(){
+  const d = document.getElementById('dlgContrato'), e = _ctEd, v = s => { const x = d.querySelector(s); return x ? x.value.trim() : ''; }; if (!d.querySelector('#ctCat')) return;
+  if (d.querySelector('#ctQuemSel')){ const q = d.querySelector('#ctQuemSel').value; e.clienteId = q.startsWith('g:') ? q.slice(2) : ''; e.pessoaId = q.startsWith('p:') ? q.slice(2) : ''; e.nome = q === 'novo' ? v('#ctNomeNovo') : ''; e.quemNovo = q === 'novo'; }
+  e.cat = v('#ctCat'); e.titulo = v('#ctTit'); e.inicio = v('#ctIni'); e.fim = v('#ctFim'); e.sit = v('#ctSit'); e.obs = v('#ctObs');
+  if (d.querySelector('[data-emi]')) e.emitidos = [...d.querySelectorAll('[data-emi]')].filter(x => x.checked).map(x => x.dataset.emi);
+}
+function ctDesenhar(){
+  const d = document.getElementById('dlgContrato'), e = _ctEd, c = e.clienteId && gcDB().find(x => x.id === e.clienteId), grav = ctDB().some(x => x.id === e.id);
+  const ls = balLinhas().filter(x => x.ct.id === e.id), em = ls.filter(x => x.emis), t = balSomar(ls), rec = ctReceitas().filter(x => x.contratoId === e.id).sort((a, b) => String(a.data).localeCompare(String(b.data)));
+  const res = e.pessoaId ? (DB.reservas || []).filter(r => r.quem === 'terceiro' && r.clienteId === e.pessoaId && r.status !== 'cancelada') : [], hotel = c ? Number((c.proposta || {}).servicoHotel) || 0 : 0;
+  const outros = c && !e.novo ? ctDoCliente(c).filter(x => x.id !== e.id) : [], op = (o, s) => Object.entries(o).map(([k, n]) => `<option value="${k}"${s === k ? ' selected' : ''}>${n.n || n}</option>`).join('');
+  const pes = (DB.pessoas || []).filter(p => !(p.papeis && p.papeis.cliente === false)).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+  d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-documento"/></svg></span><div><h2>${e.novo ? 'Novo contrato' : 'Contrato'}</h2><p>${e.novo ? 'Quem contratou, o quê e quando.' : esc(ctQuem(e))}</p></div></div></div>
+    <div class="dr-corpo"><div class="eq-vista">
+      <div class="eq-campos">
+        ${e.novo && !clienteFixo() ? `<div class="campo"><label>Quem</label><select id="ctQuemSel" data-ordem="natural"><option value="">escolha</option><optgroup label="Clientes da VEM">${gcDB().map(x => `<option value="g:${esc(x.id)}"${e.clienteId === x.id ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</optgroup><optgroup label="Outras pessoas da Torre">${pes.map(x => `<option value="p:${esc(x.id)}"${e.pessoaId === x.id ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</optgroup><option value="novo"${e.quemNovo ? ' selected' : ''}>+ Outra pessoa</option></select></div>
+        <div class="campo"${e.quemNovo ? '' : ' hidden'}><label>Nome</label><input type="text" id="ctNomeNovo" value="${esc(e.nome || '')}"></div>` : ''}
+        <div class="campo"><label>Categoria</label><select id="ctCat" data-ordem="natural">${op(CT_CATS, e.cat)}</select></div>
+        <div class="campo"><label>Nome do contrato</label><input type="text" id="ctTit" value="${esc(e.titulo || '')}" placeholder="África 2027"></div>
+        <div class="campo"><label>Começou em</label><input type="date" id="ctIni" value="${esc(e.inicio || '')}"></div>
+        <div class="campo"><label>Termina em <span class="fraco">opcional</span></label><input type="date" id="ctFim" value="${esc(e.fim || '')}"></div>
+        <div class="campo"><label>Situação</label><select id="ctSit" data-ordem="natural">${op(CT_SITS, e.sit || 'ativo')}</select></div>
+        <div class="campo"><label>Observação <span class="fraco">opcional</span></label><input type="text" id="ctObs" value="${esc(e.obs || '')}"></div>
+      </div>
+      ${e.novo ? '' : `<div class="gr-tit"><div class="eq-tit">Dinheiro deste contrato</div><small class="fraco">lucro ${gcReais(t.lucro)} · no bolso ${gcReais(t.bolso)}</small></div>
+      <div class="bal-lista">
+        ${em.length ? `<details class="bal-est"><summary><svg style="width:19px;height:19px;fill:none;stroke:var(--grafite);stroke-width:1.9"><use href="#i-aviao"/></svg><div><b>${balSomar(em).n === 1 ? '1 emissão' : balSomar(em).n + ' emissões'}</b><small>entram sozinhas · toque para ver</small></div><div class="ct31-v"><b>${gcReais(balSomar(em).lucro)}</b></div></summary><div class="bal-rol"><table class="bal-tab"><thead><tr><th>Trecho</th><th>Fonte</th><th>Lucro</th>${outros.length ? '<th>Contrato</th>' : ''}</tr></thead><tbody>${em.map(x => `<tr><td>${esc(x.desc)}</td><td>${CT_FONTES[x.fonte]}</td><td>${gcReais(x.lucro)}</td>${outros.length ? `<td><select data-mv="${esc(x.ref)}" data-ordem="natural" aria-label="Contrato desta emissão"><option value="">este</option>${outros.map(o => `<option value="${esc(o.id)}">${esc(o.titulo || CT_CATS[o.cat].n)}</option>`).join('')}</select></td>` : ''}</tr>`).join('')}</tbody></table></div></details>` : ''}
+        ${rec.map(x => `<div class="ct31-rec"><div><b>${esc(x.desc || CT_FONTES[x.fonte])}</b><small>${[CT_FONTES[x.fonte], gcDataTxt(x.data), x.sit === 'estornada' ? 'devolvida' : x.recebido ? 'recebido' : 'falta receber'].filter(Boolean).join(' · ')}</small></div><b>${gcReais(x.valor)}</b>${x.origem === 'hotmart' ? '<span></span>' : `<button type="button" class="bt p fantasma" data-rec="${esc(x.id)}"><svg><use href="#i-lapis"/></svg>Editar</button>`}</div>`).join('')}
+        ${!em.length && !rec.length ? '<p class="ct31-vazio">Nada lançado ainda.</p>' : ''}
+      </div>
+      ${hotel && !rec.some(x => x.auto === 'hotel') ? `<div class="ge-alerta info" style="margin-top:10px"><svg><use href="#i-info"/></svg><span>A proposta dele tem <b>${gcReais(hotel)}</b> de serviço nos hotéis, fora do balanço. Quando for certo, toque em <button type="button" class="acx-liga" style="all:unset;cursor:pointer;text-decoration:underline;font-weight:600" id="ctHotel">lançar</button>.</span></div>` : ''}
+      <div class="bal-pe"><button type="button" class="bt p fantasma" id="ctRec"><svg><use href="#i-mais"/></svg>Lançar recebimento</button></div>`}
+      ${res.length ? `<div class="gr-tit"><div class="eq-tit">Passagens dele em Emitidos</div></div>${res.map(r => `<label class="ct31-chk"><input type="checkbox" data-emi="${esc(r.id)}"${(e.emitidos || []).includes(r.id) ? ' checked' : ''}><span>${esc(r.desc || r.trajeto || 'Passagem')} · ${gcReais(r.cobrado)}${r.data ? ' · ' + gcDataTxt(r.data) : ''}</span></label>`).join('')}<p class="ct31-vazio">Marque as que são deste contrato, para entrarem no Balanço.</p>` : ''}
+    </div></div>
+    <footer class="dr-pe"><button type="button" class="bt perigo" id="ctF">Fechar</button><span class="esticar"></span>
+      ${grav ? '<button type="button" class="bt vermelho-solido" id="ctX"><svg><use href="#i-lixo"/></svg>Excluir</button>' : ''}<button type="button" class="bt primario" id="ctOk"><svg><use href="#i-ok"/></svg>Salvar</button></footer></div>`;
+  function clienteFixo(){ return !!e.fixo; }
+  const S = s => d.querySelector(s);
+  S('#ctF').onclick = () => d.close();
+  if (S('#ctQuemSel')) S('#ctQuemSel').onchange = () => { ctColher(); ctDesenhar(); };
+  S('#ctOk').onclick = () => {
+    ctColher(); if (e.novo && !e.clienteId && !e.pessoaId && !e.nome) return avisar('Diga de quem é o contrato.', 'alerta');
+    if (!e.titulo) return erroNoCampo(S('#ctTit'), 'Dê um nome ao contrato.');
+    if (e.fim && e.inicio && e.fim < e.inicio) return erroNoCampo(S('#ctFim'), 'O fim está antes do começo.');
+    const novo = e.novo; ctFirmar(e); ctBonus(ctDB().find(x => x.id === e.id)); salvar(); d.close(); ctDepois(); avisar(novo ? 'Contrato criado.' : 'Contrato salvo.', 'ok');
+  };
+  if (S('#ctX')) S('#ctX').onclick = ev => { const b = ev.currentTarget; if (!b.dataset.ok){ b.dataset.ok = '1'; b.lastChild.textContent = rec.length ? `Excluir com ${rec.length === 1 ? 'o recebimento' : 'os ' + rec.length + ' recebimentos'}?` : 'Excluir mesmo?'; return; }
+    DB.contratos = ctDB().filter(x => x.id !== e.id && x.ligadoA !== e.id); DB.receitas = ctReceitas().filter(x => x.contratoId !== e.id); salvar(); d.close(); ctDepois(); avisar('Contrato excluído.', 'ok'); };
+  if (S('#ctRec')) S('#ctRec').onclick = () => { ctColher(); ctRecebimento(null); };
+  if (S('#ctHotel')) S('#ctHotel').onclick = () => { ctColher(); ctRecebimento({id:'r' + uid(), fonte:'servico', valor:hotel, data:hojeISO(), desc:'Serviço nos hotéis', recebido:false, auto:'hotel', novo:true}); };
+  d.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => { ctColher(); ctRecebimento(Object.assign({}, rec.find(x => x.id === b.dataset.rec))); });
+  d.querySelectorAll('[data-mv]').forEach(s => s.onchange = () => { if (!s.value) return; ctColher(); ctFirmar(e); const para = Object.assign({}, ctAchar(s.value)); ctDB().filter(x => x.clienteId === e.clienteId && (x.emis || []).includes(s.dataset.mv)).forEach(x => { x.emis = x.emis.filter(y => y !== s.dataset.mv); }); ctGravar(Object.assign(para, {emis:(para.emis || []).filter(y => y !== s.dataset.mv).concat(s.dataset.mv)})); _ctEd = JSON.parse(JSON.stringify(ctAchar(e.id))); salvar(); ctDesenhar(); ctDepois(); });
+}
+/* grava o contrato; o "de fábrica" do cliente vira gravado junto, para não sumir quando entra um segundo */
+function ctFirmar(e){
+  const c = e.clienteId && gcDB().find(x => x.id === e.clienteId), y = Object.assign({}, e); ['novo', 'quemNovo', 'fixo'].forEach(k => delete y[k]);
+  if (c && e.novo && !ctDB().some(x => x.clienteId === c.id) && (geDoCliente(c).length || (c.proposta || {}).id)) ctGravar(Object.assign(ctPadrao(c), {criado:Date.now()}));
+  if (!y.criado) y.criado = Date.now(); ctGravar(y); delete e.novo; delete e.virtual;
+}
+function ctDepois(){ const b = document.getElementById('dlgBalanco'); if (b && b.open) balDesenhar(); const g = document.getElementById('dlgGestao'); if (g && g.open){ if (typeof _gcEd !== 'undefined' && _gcEd) ctPintarFicha(); else gcDesenharLista(g, true); } }
+function ctRecebimento(r){
+  const d = document.getElementById('dlgContrato'), e = _ctEd, novo = !r || r.novo; r = r || {id:'r' + uid(), fonte:'servico', valor:'', data:hojeISO(), desc:'', recebido:true};
+  d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-dinheiro"/></svg></span><div><h2>${novo ? 'Lançar recebimento' : 'Recebimento'}</h2><p>${esc(ctQuem(e))} · ${esc(e.titulo || CT_CATS[e.cat].n)}</p></div></div></div>
+    <div class="dr-corpo"><div class="eq-vista"><div class="eq-campos">
+      <div class="campo"><label>De onde veio</label><select id="rcFonte" data-ordem="natural">${Object.entries(CT_FONTES).filter(([k]) => k !== 'hotmart').map(([k, n]) => `<option value="${k}"${r.fonte === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="campo"><label>O que é</label><input type="text" id="rcDesc" value="${esc(r.desc || '')}" placeholder="Comissão do Expedia TAAP"></div>
+      <div class="campo"><label>Valor (R$)</label><input type="text" inputmode="decimal" data-moeda data-vazio="sim" id="rcValor" value="${r.valor ? moedaTxt(r.valor) : ''}" placeholder="0,00"></div>
+      <div class="campo"><label>Custo (R$) <span class="fraco">opcional</span></label><input type="text" inputmode="decimal" data-moeda data-vazio="sim" id="rcCusto" value="${r.custo ? moedaTxt(r.custo) : ''}" placeholder="0,00"></div>
+      <div class="campo"><label>Data</label><input type="date" id="rcData" value="${esc(r.data || '')}"></div></div>
+      <label class="ct31-chk"><input type="checkbox" id="rcOk"${r.recebido ? ' checked' : ''}><span>Já recebi este dinheiro</span></label>
+      <div class="ge-alerta info"><svg><use href="#i-info"/></svg><span>Passagem emitida não se lança aqui: ela já entra sozinha.</span></div>
+    </div></div>
+    <footer class="dr-pe"><button type="button" class="bt perigo" id="rcF">Fechar</button><span class="esticar"></span>${novo ? '' : '<button type="button" class="bt vermelho-solido" id="rcX"><svg><use href="#i-lixo"/></svg>Excluir</button>'}<button type="button" class="bt primario" id="rcS"><svg><use href="#i-ok"/></svg>Salvar</button></footer></div>`;
+  const S = s => d.querySelector(s); S('#rcF').onclick = () => ctDesenhar();
+  S('#rcS').onclick = () => { const v = moedaNum(S('#rcValor').value); if (!(v > 0)) return erroNoCampo(S('#rcValor'), 'Escreva o valor.'); if (!S('#rcData').value) return erroNoCampo(S('#rcData'), 'Escolha a data.');
+    ctFirmar(e); const y = Object.assign({}, r, {contratoId:e.id, fonte:S('#rcFonte').value, desc:S('#rcDesc').value.trim(), valor:centavos(v), custo:centavos(moedaNum(S('#rcCusto').value)), data:S('#rcData').value, recebido:S('#rcOk').checked, alterado:Date.now()}); delete y.novo; if (!y.criado) y.criado = Date.now();
+    if (!Array.isArray(DB.receitas)) DB.receitas = []; const i = DB.receitas.findIndex(x => x.id === y.id); if (i < 0) DB.receitas.push(y); else DB.receitas[i] = y; salvar(); ctDesenhar(); ctDepois(); avisar('Recebimento salvo.', 'ok'); };
+  if (S('#rcX')) S('#rcX').onclick = ev => { const b = ev.currentTarget; if (!b.dataset.ok){ b.dataset.ok = '1'; b.lastChild.textContent = 'Excluir mesmo?'; return; } DB.receitas = ctReceitas().filter(x => x.id !== r.id); salvar(); ctDesenhar(); ctDepois(); };
+}
+/* ── a aba Contratos da ficha ── */
+function ctPintarFicha(){
+  const el = document.getElementById('ctBox'), c = _gcEd && gcDB().find(x => x.id === _gcEd.id); if (!el || !c) return; const ls = balLinhas();
+  el.innerHTML = `<div class="bal-lista">${ctDoCliente(c).map(x => ctCartao(x, ls)).join('')}</div><div class="bal-pe"><button type="button" class="bt p fantasma" id="ctNovoF"><svg><use href="#i-mais"/></svg>Novo contrato</button></div>`;
+  el.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => ctEditar(b.dataset.ct));
+  el.querySelector('#ctNovoF').onclick = () => { ctEditar(null, c.id); _ctEd.fixo = true; ctDesenhar(); };
+}
+GC_FICHA.etapa('Contratos', {depois(){
+  try {
+    const d = document.getElementById('dlgGestao'); if (!d || !_gcEd || !_gcEd.id || !gcDB().some(x => x.id === _gcEd.id)) return;
+    const vista = d.querySelector('.dr-corpo .eq-vista'), bar = vista && vista.querySelector('.gfi-abas'), pilha = vista && vista.querySelector('.gfi-pilha'); if (!bar || !pilha || vista.querySelector('#ctBox')) return;
+    const n = String(bar.querySelectorAll('[role=tab]').length), pn = document.createElement('div'); pn.className = 'gfi-painel r31'; pn.setAttribute('role', 'tabpanel'); pn.hidden = true; pn.inert = true; pn.dataset.i = n; pn.innerHTML = '<div class="eq-tit">Contratos</div><div id="ctBox"></div>'; pilha.appendChild(pn);
+    const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'r31'; bt.setAttribute('role', 'tab'); bt.setAttribute('aria-selected', 'false'); bt.dataset.i = n; bt.innerHTML = '<svg aria-hidden="true"><use href="#i-documento"/></svg>Contratos';
+    bt.onclick = () => { gfiIrAba._ir(n); ctPintarFicha(); }; bar.appendChild(bt);
+  } catch(e){ console.error(e); }
+}});
+/* o botão Balanço na barra da direita, logo depois de Clientes */
+(function(){
+  const botao = () => { const g = document.querySelector('.trilho-dir .trilho-nav .tb-gc'); if (!g || g.parentElement.querySelector('.tb-bal')) return;
+    g.insertAdjacentHTML('afterend', '<button type="button" class="tb tb-bal r31" onclick="balAbrir()" data-dica="Balanço: o que a VEM ganhou, por categoria e por fonte, os contratos e o estoque de milhas" data-dica-lado="esquerda" aria-label="Balanço"><svg><use href="#i-grafico"/></svg><span>Balanço</span></button>'); };
+  botao(); document.addEventListener('torre:pronta', botao); new MutationObserver(botao).observe(document.querySelector('.trilho-dir .trilho-nav') || document.body, {childList:true});
+})();
 </script>
 <style id="mc-css">
 /* ══ MARCO ZERO DO CUSTO (04/12/2026) ═══════════════════════════════════════ */
@@ -93530,7 +93843,7 @@ function gicAjustar(){
   /* 3 · ficha em 4 grupos */
   const GR = [['Cadastro', ['Quem é', 'Preferências', 'Termo', 'Cofre', 'Página do cliente', 'Situação']],
               ['Viagem', ['Proposta', 'Acompanhamento', 'Planejamento', 'Pontos e origem']],
-              ['Dinheiro', ['Cobrança', 'Regras']],
+              ['Dinheiro', ['Contratos', 'Cobrança', 'Regras']],
               ['Método ROTA', ['Rota', 'Jornadas', 'Diagnóstico', 'Provas', 'Diário do plano']]];
   const grupoDe = t => { t = String(t).replace(/\s+/g, ' ').trim(); const g = GR.findIndex(([, ts]) => ts.some(x => t === x || t.indexOf(x) === 0)); return g < 0 ? 0 : g; };
   function fichaGrupos(){
@@ -93730,21 +94043,23 @@ html.lp-sem-vendas #trilhoNav .tb[data-area="negocio"]{ display:none !important;
   };
   const PAI = {acumular:'promocoes', cartoes:'carteira'};
   const NOME = {opo:['Oportunidades', 'Onde a milha está barata e como juntar mais'], cart:['Carteira', 'O que você tem: contas, saldos e cartões'], vend:['Vendas', 'Para terceiros: clientes, cotações, emitidos, vendas e imposto']};
-  const juntos = f => {
+  const cel = () => matchMedia('(max-width:860px)').matches;
+  const juntos = (f, k) => {
+    if (f === 'opo' && k) return {menu:A(k).menu};   /* 24/12/2026: no celular, Promoções | Acumular no alto e só os itens do lado escolhido na barra */
     if (f === 'opo') return {menu:[{g:'Promoções', itens:A('promocoes').menu.flatMap(g => g.itens)}, {g:'Acumular', itens:A('acumular').menu.flatMap(g => g.itens)}]};
     if (f === 'cart') return {menu:A('carteira').menu.concat([{g:'Cartões', itens:A('cartoes').menu.flatMap(g => g.itens)}])};
     if (f === 'vend') return {menu:A('negocio').menu, grupos:A('negocio').grupos};
   };
   /* monta a coluna / a barra do celular com o menu da família inteira, e devolve tudo como era */
-  const comFamilia = (fn, vistaDe) => function(){
+  const comFamilia = (fn, vistaDe, barra) => function(){
     let ar, f; try { ar = areaDe(vistaDe.apply(this, arguments)); f = FAM[ar.k]; } catch(_){}
     if (!f) return fn.apply(this, arguments);
-    const guarda = {menu:ar.menu, grupos:ar.grupos, n:ar.n, sub:ar.sub}, j = juntos(f);
+    const guarda = {menu:ar.menu, grupos:ar.grupos, n:ar.n, sub:ar.sub}, j = juntos(f, barra && cel() ? ar.k : '');
     try { ar.menu = j.menu; ar.grupos = j.grupos; ar.n = NOME[f][0]; ar.sub = NOME[f][1]; return fn.apply(this, arguments); }
     finally { ar.menu = guarda.menu; ar.grupos = guarda.grupos; ar.n = guarda.n; ar.sub = guarda.sub; }
   };
   montarColunaMenu = comFamilia(montarColunaMenu, (raiz, vm) => vm || vistaAtual);
-  if (typeof pintarBarraModulos === 'function') pintarBarraModulos = comFamilia(pintarBarraModulos, v => v || vistaAtual);
+  if (typeof pintarBarraModulos === 'function') pintarBarraModulos = comFamilia(pintarBarraModulos, v => v || vistaAtual, true);
   /* nomes da barra */
   const rotulo = (k, longo, curto) => { const b = document.querySelector(`#trilhoNav .tb[data-area="${k}"] .sg`); if (b && !b.dataset.lp){ b.dataset.lp = '1'; b.innerHTML = `<span class="sg-longo">${longo}</span><span class="sg-curto">${curto}</span>`; } };
   const nomes = () => {
@@ -93772,7 +94087,7 @@ html.lp-sem-vendas #trilhoNav .tb[data-area="negocio"]{ display:none !important;
     }
   };
   function vendas(){
-    const off = !!((DB.cfg || {}).vendasOff);
+    const off = typeof r31VendasOff === 'function' ? r31VendasOff() : !!((DB.cfg || {}).vendasOff), ck = document.getElementById('lpVendasCk'); if (ck && ck.checked === off) ck.checked = !off;
     document.documentElement.classList.toggle('lp-sem-vendas', off);
     try { if (off && areaDe(vistaAtual).k === 'negocio') irPara('mesa'); } catch(_){}
   }
@@ -93948,6 +94263,52 @@ html.lp-sem-vendas #trilhoNav .tb[data-area="negocio"]{ display:none !important;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', grVigiar); else grVigiar();
   /* abre junto com a vista Viagens quando a aba Rotas está ativa */
   if (typeof RENDER === 'object' && RENDER.rota){ const o = RENDER.rota; RENDER.rota = function(){ const r = o.apply(this, arguments); const p = document.getElementById('p-rt-rotas'); if (p && p.classList.contains('on')) grCarregar(); return r; }; }
+})();
+</script>
+
+<style id="r31b-css">
+/* ══ TORRE DO ASSINANTE (24/12/2026, regra 31-A) ═══════════════════════════════ */
+html.eq-vendo .trilho-dir .tb-gc{ display:none !important; }   /* quem não é da VEM (e o Ver Como) nunca vê Clientes */
+.mt .eq-perfis{ grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); }
+#opoPil{ display:none; }
+@media (max-width:860px){
+  html #trilhoNav .tb[data-area].eq-oculto{ display:none !important; }   /* menu que a pessoa não tem não aparece no celular */
+  html.r31-sem-aj .trilho-dir .tb-aj{ display:none !important; }
+  #opoPil.on{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:4px; margin:0 0 14px; padding:4px; border-radius:14px; border:1px solid var(--fio); background:var(--sup-2); }
+  #opoPil button{ all:unset; box-sizing:border-box; cursor:pointer; text-align:center; padding:10px 6px; min-height:42px; border-radius:11px; font-size:calc(14px * var(--esc)); font-weight:600; color:var(--grafite); }
+  #opoPil button[aria-pressed=true]{ background:var(--sup-0); color:var(--giz); box-shadow:0 1px 4px rgba(0,0,0,.2); }
+  #opoPil button:focus-visible{ outline:2px solid var(--ouro); }
+  #opoPil button[hidden]{ display:none; }
+}
+</style>
+<script id="r31b-js">
+/* A Torre é uma só; quem entra define o que aparece. O assinante vê as milhas dele
+   (barra da esquerda), com Vendas desligada até ele ligar em Ajustes › Dados, e
+   "Meu acesso" no lugar de Clientes, Balanço, Usuários e Equipe. */
+function r31Pessoa(){ return window._mtSou || (typeof _eqVendo !== 'undefined' && _eqVendo && eqPessoa(_eqVendo)) || null; }
+/* Vendas: vale a escolha da pessoa; sem escolha, o assinante começa sem ela */
+function r31VendasOff(){ const o = (DB.cfg || {}).vendasOff; if (o !== undefined && o !== null && !(_eqVendo && !window._mtSou)) return !!o; const p = r31Pessoa(); return !!(p && p.perfil === 'assinante'); }
+(function(){
+  /* o botão da direita: Usuários (VEM) ou Meu acesso (quem entrou por assinatura, mentoria ou bônus) */
+  const rot = () => { const b = document.querySelector('.trilho-dir .tb-mt'); if (!b) return; const eu = !!window._mtSou, n = eu ? 'Meu acesso' : 'Usuários', s = b.querySelector('span'); if (s.textContent === n) return;
+    s.textContent = n; b.setAttribute('aria-label', n); b.dataset.dica = eu ? 'Meu acesso: seu plano, até quando vale e o contato da VEM' : 'Usuários: assinantes, mentorados e quem tem a Torre de bônus'; };
+  rot(); new MutationObserver(rot).observe(document.documentElement, {attributes:true, attributeFilter:['class']});
+  document.addEventListener('torre:pronta', rot); const nv = document.querySelector('.trilho-dir .trilho-nav'); if (nv) new MutationObserver(rot).observe(nv, {childList:true});
+  /* celular: Promoções | Acumular no alto de Oportunidades */
+  const pil = () => {
+    const pal = document.querySelector('main.palco'); if (!pal) return; let p = document.getElementById('opoPil');
+    if (!p){ const v = pal.querySelector('.vista'); if (!v) return; p = document.createElement('div'); p.id = 'opoPil'; p.setAttribute('role', 'group'); p.setAttribute('aria-label', 'Partes de Oportunidades');
+      p.innerHTML = '<button type="button" data-k="promocoes">Promoções</button><button type="button" data-k="acumular">Acumular</button>'; v.parentElement.insertBefore(p, v);
+      p.querySelectorAll('button').forEach(b => b.onclick = () => { const t = document.querySelector(`#trilhoNav .tb[data-area="${b.dataset.k}"]`); if (t) t.click(); }); }
+    const k = areaDe(vistaAtual).k, tem = x => { const t = document.querySelector(`#trilhoNav .tb[data-area="${x}"]`); return !!t && !t.classList.contains('eq-oculto'); };
+    p.classList.toggle('on', (k === 'promocoes' || k === 'acumular') && tem('promocoes') && tem('acumular'));
+    p.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
+  };
+  const _a = atualizarArea; atualizarArea = function(){ const v = _a.apply(this, arguments); try { pil(); } catch(e){ console.error(e); } return v; };
+  const extra = () => { const h = document.documentElement, p = r31Pessoa(), a = document.querySelector('#trilhoNav .tb[data-area="ajustes"]'); h.classList.toggle('lp-sem-vendas', r31VendasOff()); h.classList.toggle('r31-sem-aj', !!p && !!a && a.classList.contains('eq-oculto')); pil(); };
+  const _v = eqAplicarVisao; eqAplicarVisao = function(){ const v = _v.apply(this, arguments); try { extra(); } catch(_){} return v; };
+  const _s = eqSairVisao; eqSairVisao = function(){ const v = _s.apply(this, arguments); try { extra(); } catch(_){} return v; };
+  document.addEventListener('torre:pronta', () => { try { pil(); } catch(_){} });
 })();
 </script>
 
