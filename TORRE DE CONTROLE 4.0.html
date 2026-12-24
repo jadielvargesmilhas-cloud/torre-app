@@ -14060,8 +14060,31 @@ function bancoAvisarCheio(){
   _bancoAvisoCheio = Date.now();
   avisar('O navegador deste aparelho está sem espaço para a cópia local da Torre. O que você faz continua indo para a sua conta na nuvem enquanto a Torre estiver aberta. Para liberar espaço: Ajustes › Dados › Espaço deste aparelho.', 'erro', 12000);
 }
+/* ── ETAPAS (23/12/2026, fase 3 da leveza; 24/12: também salvar, acpPintar e aplicarTudo) ──
+   Estas funções eram trocadas por cima várias vezes, uma versão chamando a outra. Agora cada uma
+   é UMA função, e cada parte da Torre registra a sua etapa, com nome, no lugar onde antes trocava:
+     GC_FICHA.etapa('Nome', {antes(id){...}, depois(id){...}})
+   "antes" roda da última etapa para a primeira; depois vem a base; "depois" roda da primeira para
+   a última. "antes" que devolve false para tudo (ex.: campo errado no Salvar): a base não roda, e
+   só as etapas registradas depois dela ainda rodam o "depois", como sempre foi. "sempre" roda logo
+   após a parte de dentro, mesmo se ela der erro. O "this" é um objeto só daquela chamada, para
+   passar algo do antes para o depois; this.refazer() roda de novo a base e as etapas anteriores. */
+function vemEtapas(base){
+  const lista = [];
+  const nivel = (k, args) => {
+    if (k < 0) return base.apply(null, args);
+    const e = lista[k], ctx = {refazer:() => nivel(k - 1, args)}; let r;
+    if (e.antes && e.antes.apply(ctx, args) === false) return;
+    try { r = nivel(k - 1, args); } finally { if (e.sempre) e.sempre.apply(ctx, args); }
+    if (e.depois) e.depois.apply(ctx, args);
+    return r;
+  };
+  return {lista, etapa(nome, {antes, depois, sempre}){ lista.push({nome, antes, depois, sempre}); }, rodar(args){ return nivel(lista.length - 1, args); }};
+}
 let salvarPendente = null;
-function salvar(){
+var SALVAR = vemEtapas(salvarBase);
+function salvar(){ return SALVAR.rodar(arguments); }
+function salvarBase(){
   if (typeof nuvemMarcarPendente === 'function') nuvemMarcarPendente();
   clearTimeout(salvarPendente);
   salvarPendente = setTimeout(() => {
@@ -42200,12 +42223,23 @@ function alternarTema(){
    quem está operando. Sobrescrever calado é rápido e um dia apaga um dia inteiro
    de trabalho.
    ══════════════════════════════════════════════════════════════════════════════ */
+/* 24/12/2026 (leveza): a marca era o banco inteiro por extenso, guardado junto do próprio banco (2,8 milhões de
+   letras a mais). Não cabia no navegador, e cada gravação travava a tela uns 2 segundos compactando tudo. Ela só
+   serve para responder "é igual ou não é?", então agora é um resumo de 64 bits mais o tamanho do texto. */
+function resumoMarca(txt){
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < txt.length; i++){ const c = txt.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return 'r1:' + (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36) + '.' + txt.length;
+}
 const NUVEM_PADRAO = {repo:'', caminho:'torre.json', token:'', ligado:false,
                       sha:null, marca:null, ultima:null, auto:true};
 
 function nuvemCfg(){
   DB.cfg = DB.cfg || {};
   DB.cfg.nuvem = {...NUVEM_PADRAO, ...(DB.cfg.nuvem || {})};
+  if (DB.cfg.nuvem.marca && DB.cfg.nuvem.marca.length > 60) DB.cfg.nuvem.marca = resumoMarca(DB.cfg.nuvem.marca);   /* marca antiga, por extenso */
   return DB.cfg.nuvem;
 }
 
@@ -42780,7 +42814,9 @@ function desenharConferenciaDatas(){
   $$('[data-cd-ok]', alvo).forEach(b => b.onclick = () => { corrigirDataSuspeita(b.dataset.cdOk, false); depoisDeConferirDatas('Data mantida.'); });
 }
 
-function aplicarTudo(){
+var APLICAR_TUDO = vemEtapas(aplicarTudoBase);
+function aplicarTudo(){ return APLICAR_TUDO.rodar(arguments); }
+function aplicarTudoBase(){
   /* o perfil também vem de outro aparelho (nuvem, importação): repinta a foto */
   if (typeof pintarAvatar === 'function') setTimeout(pintarAvatar, 0);
   migrarDadosOutubro();
@@ -52592,14 +52628,14 @@ function cofreGravarAgora(){
 }
 /* gravar: com o cofre ligado, cifra; trancado, não grava nada */
 (function(){
-  const _salvar = salvar;
-  salvar = function(){
-    if (COFRE.trancado) return;
-    if (!COFRE.dek) return _salvar.apply(this, arguments);
+  SALVAR.etapa('Cofre', {antes(){
+    if (COFRE.trancado) return false;
+    if (!COFRE.dek) return;
     if (typeof nuvemMarcarPendente === 'function') nuvemMarcarPendente();
     clearTimeout(salvarPendente);
     salvarPendente = setTimeout(cofreGravarAgora, 120);
-  };
+    return false;
+  }});
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && COFRE.dek){ clearTimeout(salvarPendente); cofreGravarAgora(); } });
 })();
 /* cópia da nuvem: cifrada quando o cofre está ligado; ao ler, decifra */
@@ -53651,7 +53687,7 @@ async function contaSair(){
 /* os botões "Sair" que já existiam (barra lateral, menu do celular, perfil) passam a sair da conta */
 (function(){ const _o = sairDaConta; sairDaConta = function(){ return contaAtiva() ? contaSair() : _o.apply(this, arguments); }; })();
 /* salvar não grava nada enquanto sai (senão os dados voltariam ao aparelho) */
-(function(){ const _s = salvar; salvar = function(){ if (window.__contaSaindo) return; return _s.apply(this, arguments); }; })();
+SALVAR.etapa('Saindo da conta', {antes(){ if (window.__contaSaindo) return false; }});
 
 function contaTrocarSenha(){
   abrirFolha({titulo:'Trocar a senha', corpo:`<p class="fraco" style="margin:0 0 12px">A senha nova passa a valer em todos os seus aparelhos.</p>
@@ -63202,10 +63238,7 @@ function rlPromocoes(a){
     const sinal = (DB.assinaturas || []).filter(rlAtivo).map(a => a.id + ':' + rlPromocoes(a).map(c => c.id).join(',')).join('|');
     if (sinal !== _rlAssin){ _rlAssin = sinal; try { mostrarAvisosRenovacao(); } catch(e){ console.error(e); } }
   };
-  if (typeof salvar === 'function'){
-    const s = salvar;
-    salvar = function(){ const r = s.apply(this, arguments); if (rlConferirTroca()){ s.apply(this, arguments); try { mostrarAvisosRenovacao(); } catch(e){ console.error(e); } } clearTimeout(_rlT); _rlT = setTimeout(conferir, 400); return r; };
-  }
+  SALVAR.etapa('Promoção de clube', {depois(){ if (rlConferirTroca()){ this.refazer(); try { mostrarAvisosRenovacao(); } catch(e){ console.error(e); } } clearTimeout(_rlT); _rlT = setTimeout(conferir, 400); }});
   setInterval(conferir, 60000);
 })();
 </script>
@@ -64108,15 +64141,14 @@ html.eq-vendo.eq-sem-e .pv-meta:has(.pv-meta-in){ cursor:not-allowed; }
   let calando = false;
   if (typeof avisar === 'function'){ const av0 = avisar; avisar = function(m, tipo){ if (calando && (tipo === undefined || tipo === 'ok')) return; return av0.apply(this, arguments); }; }
   const VERBO = {i:'incluir', e:'editar', a:'apagar'};
-  const s0 = salvar;
-  salvar = function(){
-    if (!_eqVendo) return s0.apply(this, arguments);
+  SALVAR.etapa('Permissões da equipe', {antes(){
+    if (!_eqVendo) return;
     const c = eqDB().find(x => x.id === _eqVendo);
-    if (!c || foto == null) return s0.apply(this, arguments);
+    if (!c || foto == null) return;
     const antes = JSON.parse(foto), pede = oQuePede(antes, DB);
     const P = window._eqParte || {key:'', nome:'esta tela'};
     const falta = [...pede].filter(x => !eqTem(c, P.key, x));
-    if (!falta.length){ const r = s0.apply(this, arguments); tirarFoto(); return r; }
+    if (!falta.length){ this.guardar = true; return; }
     /* desfaz: volta aos dados de antes, mantendo só as preferências da tela */
     try { const A = semLivres(antes), B = semLivres(DB); window._eqUltimaTrava = {falta, parte:P.key, chaves:Object.keys(B).filter(k => JSON.stringify(A[k]) !== JSON.stringify(B[k])), cfg:Object.keys(B.cfg||{}).filter(k => JSON.stringify((A.cfg||{})[k]) !== JSON.stringify(B.cfg[k]))}; } catch(_){}
     const livres = {}; LIVRES_CFG.forEach(k => { if (DB.cfg && k in DB.cfg) livres[k] = DB.cfg[k]; });
@@ -64129,7 +64161,8 @@ html.eq-vendo.eq-sem-e .pv-meta:has(.pv-meta-in){ cursor:not-allowed; }
       try { eqAplicarVisao(); } catch(_){}
       if (Date.now() - avisoEm > 1200){ avisoEm = Date.now(); avisar(msg, 'alerta', 6000); }
     }, 0);
-  };
+    return false;
+  }, depois(){ if (this.guardar) tirarFoto(); }});
   /* foto dos dados ao entrar no Ver Como; ao sair, a trava desliga */
   const vc = eqVerComo; eqVerComo = function(){ tirarFoto(); return vc.apply(this, arguments); };
   function destravar(el){ el.readOnly = false; el.removeAttribute('data-eq-trava'); const cx = el.closest('[data-eq-dica]'); if (cx){ cx.dataset.dica = cx.getAttribute('data-eq-dica'); cx.removeAttribute('data-eq-dica'); } }
@@ -65458,7 +65491,7 @@ const ddLista = ns => ns.length > 1 ? ns.slice(0, -1).join(', ') + ' e ' + ns[ns
 const ddOrigens = cs => ddLista([...new Set(cs.map(x => x.de).filter(Boolean))].map(k => prog(k).n));
 const ddGrupoOculto = c => ddIrmas(c).some(x => avisoEscondido('camp:' + x.id));
 (function(){
-  if (typeof salvar === 'function'){ const sv = salvar; salvar = function(){ _ddIdx = null; return sv.apply(this, arguments); }; }
+  SALVAR.etapa('Campanha repetida', {antes(){ _ddIdx = null; }});
   if (typeof avisos === 'function'){
     const o = avisos;
     avisos = function(){
@@ -65759,7 +65792,7 @@ function aplicarTemporadaAnivSmiles(){
   try { if (typeof TEMPORADAS !== 'undefined' && !TEMPORADAS.some(t => t.k === 'aniv-smiles'))
     TEMPORADAS.push({k:'aniv-smiles', nome:'Aniversário da Smiles', artigo:'o aniversário da Smiles', ini:AS_SMILES.ini, fim:AS_SMILES.fim, progs:['smiles']}); } catch(_){}
   /* toda campanha salva da Smiles em outubro ganha a marca do aniversário */
-  if (typeof salvar === 'function'){ const s = salvar; salvar = function(){ try { asMarcar(); } catch(_){} return s.apply(this, arguments); }; }
+  SALVAR.etapa('Aniversário Smiles', {antes(){ try { asMarcar(); } catch(_){} }});
   /* selo no cartão da campanha */
   if (typeof cartaoCampanha === 'function'){
     const o = cartaoCampanha;
@@ -66151,7 +66184,7 @@ function dpQualificados(){
     let s = ''; try { s = dpQualificados().map(x => x.d.id + ':' + dpChave(x)).join('|'); } catch(_){ return; }
     if (s !== _sinal){ _sinal = s; try { mostrarAvisosRenovacao(); } catch(e){ console.error(e); } }
   };
-  if (typeof salvar === 'function'){ const sv = salvar; salvar = function(){ const r = sv.apply(this, arguments); clearTimeout(_t); _t = setTimeout(conferir, 500); return r; }; }
+  SALVAR.etapa('Item de prioridade alta', {depois(){ clearTimeout(_t); _t = setTimeout(conferir, 500); }});
   setTimeout(conferir, 2500);
   setInterval(conferir, 60000);
 })();
@@ -66609,7 +66642,7 @@ function ckMarcar(id, k, feito){
   let _sinal = null, _t = 0;
   const conferir = () => { let s = ''; try { s = ckAbertos().map(x => x.r.id + ':' + x.t.k).join('|'); } catch(_){ return; }
     if (s !== _sinal){ _sinal = s; try { mostrarAvisosRenovacao(); } catch(e){ console.error(e); } } };
-  if (typeof salvar === 'function'){ const sv = salvar; salvar = function(){ const r = sv.apply(this, arguments); clearTimeout(_t); _t = setTimeout(conferir, 600); return r; }; }
+  SALVAR.etapa('Check-in aberto', {depois(){ clearTimeout(_t); _t = setTimeout(conferir, 600); }});
   setTimeout(conferir, 2600);
   setInterval(conferir, 60000);
 })();
@@ -71399,7 +71432,7 @@ function abrirHistItem(id){
     return v;
   };
   window._velLimpar = () => { c = null; };
-  if (typeof salvar === 'function'){ const s = salvar; salvar = function(){ c = null; return s.apply(this, arguments); }; }
+  SALVAR.etapa('Aniversário Smiles: menu', {antes(){ c = null; }});
 })();
 </script>
 <style id="mex-css">
@@ -76050,7 +76083,7 @@ function abrirMudarPlano(id){
   window.prvNuvem = {enviar:enviarPendentes, baixar:nuvemBaixa, ok:nuvemOk};
   setTimeout(() => agendarEnvio(1500), 0);
   addEventListener('online', () => agendarEnvio(1000));
-  if (typeof aplicarTudo === 'function'){ const _ap = aplicarTudo; aplicarTudo = function(){ const r = _ap.apply(this, arguments); agendarEnvio(3000); return r; }; }
+  APLICAR_TUDO.etapa('Enviar provas', {depois(){ agendarEnvio(3000); }});
   window.prvArq = arqPor;
 
   /* ── lista: nos dados da Torre ── */
@@ -76242,10 +76275,7 @@ function abrirMudarPlano(id){
     if (its.length){ const l = lista(e.chave + novo.id); its.forEach(x => l.push(x)); delete TMP[e.tmp]; salvar(); }
     setTimeout(atualizarFora, 0);
   }
-  if (typeof salvar === 'function'){
-    const oS = salvar;
-    salvar = function(){ const r = oS.apply(this, arguments); if (espera) try{ adotar(); }catch(e){} return r; };
-  }
+  SALVAR.etapa('Provas que esperam o registro', {depois(){ if (espera) try{ adotar(); }catch(e){} }});
   function esperar(col, chave, filtro){
     const tmp = 'tmp:' + uid();
     espera = {tmp, col, chave, antes:new Set((DB[col] || []).map(x => x && x.id)), filtro:filtro || (() => true)};
@@ -77367,10 +77397,8 @@ catch(e){ld.textContent='Este link está incompleto. Peça o link completo a que
   window.psvOferecer = oferecer;
 
   /* trecho novo: os prints esperam o trecho ser salvo */
-  if (typeof salvar === 'function'){
-    const oS = salvar;
-    salvar = function(){
-      const r = oS.apply(this, arguments);
+  {
+    SALVAR.etapa('Prints do trecho novo', {depois(){
       if (pendNovo){
         const p = (DB.planos || []).find(x => x.id === pendNovo.pid);
         const novo = p && trechosDe(p).find(t => !pendNovo.antes.has(t.id));
@@ -77378,8 +77406,7 @@ catch(e){ld.textContent='Este link está incompleto. Peça o link completo a que
           setTimeout(async () => { const por = {}; pend.files.forEach(x => (por[x.et] = por[x.et] || []).push(x.f));
             for (const et of Object.keys(por)) await prvGuardar('prova:' + p.id + ':' + novo.id + ':' + et, por[et]); }, 0); }
       }
-      return r;
-    };
+    }});
   }
   if (typeof fecharFolha === 'function'){ const o = fecharFolha; fecharFolha = function(){ const r = o.apply(this, arguments); setTimeout(() => { if (pendNovo && !document.getElementById('veu').classList.contains('aberto')) pendNovo = null; }, 0); return r; }; }
 
@@ -77683,8 +77710,9 @@ catch(e){ld.textContent='Este link está incompleto. Peça o link completo a que
   if (typeof renderCompras === 'function'){
     const o = renderCompras;
     let bak = null;
-    const oS = salvar;
-    salvar = function(){ if (!bak) return oS.apply(this, arguments); const cur = DB.compras; DB.compras = bak.concat((cur || []).filter(c => !bak.includes(c))); try { return oS.apply(this, arguments); } finally { DB.compras = cur; } };
+    SALVAR.etapa('Compras com bônus de cadastro', {
+      antes(){ if (!bak) return; this.trocou = true; this.cur = DB.compras; DB.compras = bak.concat((this.cur || []).filter(c => !bak.includes(c))); },
+      sempre(){ if (this.trocou) DB.compras = this.cur; }});
     renderCompras = function(){
       if (bak) return o.apply(this, arguments);
       bak = DB.compras || []; DB.compras = bak.filter(c => c.origem !== 'cadastro');
@@ -78720,10 +78748,7 @@ window.bfxCorrigir = function(){
 bfxCorrigir();
 /* os dados que chegam da nuvem (outro aparelho) também passam pela correção:
    antes ela rodava só ao abrir, e a cópia da nuvem trazia o "!" de volta (05/11/2026) */
-if (typeof aplicarTudo === 'function'){
-  const _apT = aplicarTudo;
-  aplicarTudo = function(){ const r = _apT.apply(this, arguments); try { if (bfxCorrigir()) _apT.apply(this, arguments); } catch(e){ console.error(e); } return r; };
-}
+APLICAR_TUDO.etapa('Compra bonificada: degraus', {depois(){ try { if (bfxCorrigir()) this.refazer(); } catch(e){ console.error(e); } }});
 </script>
 
 <style id="cent-css">
@@ -79451,10 +79476,7 @@ div.sec-cab.st-cab{ display:block !important; }
   }
   window.bumMigrar = migrar;
   if (typeof window.cpxTipo === 'function'){ const _t = window.cpxTipo; window.cpxTipo = function(c){ return c && c.tipo === 'transferencia' && Number(c.volta) > 0 ? 'Transferência bumerangue' : _t.apply(this, arguments); }; }
-  if (typeof aplicarTudo === 'function'){
-    const _a = aplicarTudo;
-    aplicarTudo = function(){ const r = _a.apply(this, arguments); try { if (migrar()) _a.apply(this, arguments); } catch(e){} return r; };
-  }
+  APLICAR_TUDO.etapa('Transferência bumerangue', {depois(){ try { if (migrar()) this.refazer(); } catch(e){} }});
   setTimeout(() => { try { migrar(); } catch(e){} }, 1300);
 })();
 </script>
@@ -79772,10 +79794,7 @@ div.sec-cab.st-cab{ display:block !important; }
     return n;
   }
   window.cpfMigrar = migrar;
-  if (typeof aplicarTudo === 'function'){
-    const _a = aplicarTudo;
-    aplicarTudo = function(){ const r = _a.apply(this, arguments); try { if (migrar()) _a.apply(this, arguments); } catch(e){} return r; };
-  }
+  APLICAR_TUDO.etapa('Compra de pontos por faixa', {depois(){ try { if (migrar()) this.refazer(); } catch(e){} }});
   setTimeout(() => { try { migrar(); } catch(e){} }, 1400);
 })();
 </script>
@@ -80215,16 +80234,13 @@ async function mtVitrineEnviar(forcar){
   return false;
 }
 (function(){
-  const _s = salvar;
-  salvar = function(){
-    const v = _s.apply(this, arguments);
+  SALVAR.etapa('Vitrine dos mentorados', {depois(){
     try {
       if (!window._mtSou && contaAtiva() && Array.isArray(DB.mentorados) && DB.mentorados.length){
         if (!_mtVitT) _mtVitT = setTimeout(() => { _mtVitT = null; mtEnviarPendentes(); mtVitrineEnviar(); }, 5000);
       }
     } catch(_){}
-    return v;
-  };
+  }});
 })();
 
 /* ── a janela do mentor ───────────────────────────────────────────────────────── */
@@ -80693,7 +80709,7 @@ async function mtSairJa(){
   assinaturaDados = function(db){
     if (!db) return '';
     const m = mapasDe(db, db).map(k => k + ':' + J(valor(db, k))).join('|');
-    return _ass(db) + (m ? '|#|' + m : '');
+    return resumoMarca(_ass(db) + (m ? '|#|' + m : ''));
   };
   const _dif = diferencasEntre;
   diferencasEntre = function(a, b){
@@ -81484,26 +81500,6 @@ function gcObjetivo(c){
   const sep = '<span class="gco-sep" aria-hidden="true">·</span>';
   return `<div class="gc-obj tem dz-ok gco"><div class="gco-l">${l1.join(sep)}</div>${l2.length ? `<div class="gco-l">${l2.join(sep)}</div>` : ''}</div>`;
 }
-/* ── ETAPAS (23/12/2026, fase 3 da leveza) ──────────────────────────────────────
-   A lista de clientes, a ficha e o Salvar eram trocados por cima 11, 18 e 7 vezes.
-   Agora cada um é UMA função, e cada parte da Gestão registra a sua etapa:
-     GC_FICHA.etapa('Nome', {antes(id){...}, depois(id){...}})
-   "antes" roda da última etapa para a primeira; depois vem a base; "depois" roda da
-   primeira para a última. "antes" que devolve false para tudo (ex.: campo errado no
-   Salvar) e só as etapas de fora dela ainda rodam o "depois", como sempre foi.
-   O "this" é um objeto só daquela chamada, para passar algo do antes para o depois. */
-function vemEtapas(base){
-  const lista = [];
-  return {lista,
-    etapa(nome, {antes, depois}){ lista.push({nome, antes, depois}); },
-    rodar(args){
-      const ctx = lista.map(() => ({})); let i = lista.length - 1, r;
-      for (; i >= 0; i--) if (lista[i].antes && lista[i].antes.apply(ctx[i], args) === false) break;
-      if (i < 0) r = base.apply(null, args);
-      for (i++; i < lista.length; i++) if (lista[i].depois) lista[i].depois.apply(ctx[i], args);
-      return r;
-    }};
-}
 const GC_LISTA = vemEtapas(gcDesenharListaBase), GC_FICHA = vemEtapas(gcEditarBase), GC_SALVAR = vemEtapas(gcSalvarBase);
 function gcDesenharLista(d, semAnimar){ return GC_LISTA.rodar(arguments); }
 function gcDesenharListaBase(d, semAnimar){
@@ -82148,8 +82144,7 @@ function mtjPublicar(){
 (function(){
   const _rm = renderMesa;
   renderMesa = function(){ const v = _rm.apply(this, arguments); try { mtjPintar(); } catch(e){ console.error(e); } return v; };
-  const _s = salvar;
-  salvar = function(){ const v = _s.apply(this, arguments); if (window._mtSou) setTimeout(() => { try { mtjPintar(); } catch(_){} }, 0); return v; };
+  SALVAR.etapa('Jornada do mentorado', {depois(){ if (window._mtSou) setTimeout(() => { try { mtjPintar(); } catch(_){} }, 0); }});
 })();
 /* o que o mentor publica para os mentorados vai junto com as promoções (vitrine) */
 if (!MT_COMUNS_MAPAS.includes('mentoriaInfo')) MT_COMUNS_MAPAS.push('mentoriaInfo');
@@ -86155,7 +86150,9 @@ function acpDataTxt(iso, hoje){
   if (iso === acpDia(h, -1)) return 'Ontem';
   return gcDataTxt(iso).slice(0, 5);
 }
-function acpPintar(box, cid){
+const ACP_PINTAR = vemEtapas(acpPintarBase);
+function acpPintar(box, cid){ return ACP_PINTAR.rodar(arguments); }
+function acpPintarBase(box, cid){
   const c = gcDB().find(x => x.id === cid);
   if (!c){ box.innerHTML = `<div class="ge-alerta info"><svg><use href="#i-info"/></svg><span>Salve a ficha primeiro: o acompanhamento começa depois que o cliente existe.</span></div>`; return; }
   const h = hojeISO(), vs = acpViagens(c), z = gdiZap(c), ind = acpIndicadores([c], h);
@@ -86785,10 +86782,8 @@ function avalGravar(cid, id, r, bruto){
   return criouLigar;
 }
 (function(){
-  const _p = acpPintar;
-  acpPintar = function(box, cid){
-    const v = _p.apply(this, arguments);
-    const c = gcDB().find(x => x.id === cid); if (!c || !box) return v;
+  ACP_PINTAR.etapa('Notas e PIX', {depois(box, cid){
+    const c = gcDB().find(x => x.id === cid); if (!c || !box) return;
     const L = acpItens(c), z = gdiZap(c), nm = acpNome(c.nome);
     /* topo: notas separadas e depoimentos */
     const ind = acpIndicadores([c]);
@@ -86891,8 +86886,7 @@ function avalGravar(cid, id, r, bruto){
       const pos = L.find(x => x.etapa === 'posviagem' && x.viagem === it.viagem && x.resp && x.resp.proxima);
       if (pos){ const d = li.querySelector('.acp-desc'); if (d) d.insertAdjacentHTML('beforeend', `<div class="av-escada" style="margin-top:4px">Próxima viagem que o cliente marcou na avaliação: <b>${esc(pos.resp.proxima)}</b>.</div>`); }
     });
-    return v;
-  };
+  }});
 })();
 /* ── Provas do cliente ─────────────────────────────────────────────────────── */
 function provLista(c){ return Array.isArray(c && c.provas) ? c.provas : []; }
@@ -87107,17 +87101,15 @@ function provPintar(box, cid, novo){
 <script id="acx-js">
 (function(){
   const ESTADO = window._acx = window._acx || {};
-  const _p = acpPintar;
-  acpPintar = function(box, cid){
-    const v = _p.apply(this, arguments);
-    if (!box) return v;
-    const c = gcDB().find(x => x.id === cid); if (!c) return v;
+  ACP_PINTAR.etapa('Uma etapa por vez', {depois(box, cid){
+    if (!box) return;
+    const c = gcDB().find(x => x.id === cid); if (!c) return;
     const S = ESTADO[cid] = ESTADO[cid] || {};
     const h = hojeISO(), lim = acpDia(h, 7), L = acpItens(c);
     /* a escolha guarda a chave da etapa (o id muda quando a etapa calculada é gravada pela primeira vez) */
     const ch = id => { const it = L.find(x => x.id === id || x.chave === id); return it ? it.chave : id; };
     if (S.sel) S.sel = ch(S.sel);
-    const vgs = [...box.querySelectorAll('.acp-viagem')]; if (!vgs.length) return v;
+    const vgs = [...box.querySelectorAll('.acp-viagem')]; if (!vgs.length) return;
     /* viagens: uma por vez */
     if (vgs.length > 1){
       if (!vgs.some(x => x.dataset.viagem === S.viagem)){
@@ -87208,8 +87200,7 @@ function provPintar(box, cid, novo){
       });
       acx.querySelector('.acx-fil').addEventListener('click', ev => { const b = ev.target.closest('[data-f]'); if (!b) return; S[chave] = b.dataset.f; acpPintar(box, cid); });
     });
-    return v;
-  };
+  }});
 })();
 </script>
 <script id="acx2-js">
@@ -89788,13 +89779,11 @@ async function gpvAutoRodar(){
     }
   } catch(e){ console.error(e); } finally { _gpvAutoIndo = false; }
 }
-(function(){ const _s = salvar; salvar = function(){ const r = _s.apply(this, arguments); try { gpvAutoAgendar(); } catch(_){} return r; }; })();
+SALVAR.etapa('Página da Viagem sozinha', {depois(){ try { gpvAutoAgendar(); } catch(_){} }});
 setTimeout(() => gpvAutoAgendar(0), 20000);
 (function(){
-  const _p = acpPintar;
-  acpPintar = function(box, cid){
-    const r = _p.apply(this, arguments);
-    const c = gcDB().find(x => x.id === cid); if (!c || !box) return r;
+  ACP_PINTAR.etapa('Página da Viagem', {depois(box, cid){
+    const c = gcDB().find(x => x.id === cid); if (!c || !box) return;
     const z = gdiZap(c), repintar = () => { const b = document.getElementById('acpBox'); if (b) acpPintar(b, cid); };
     box.querySelectorAll('.acp-viagem').forEach(vb => {
       const v = acpViagens(c).find(x => x.chave === vb.dataset.viagem), cab = vb.querySelector('.acp-vcab'); if (!v || !cab || cab.querySelector('.gpv')) return;
@@ -89818,8 +89807,7 @@ setTimeout(() => gpvAutoAgendar(0), 20000);
       const cp = bx.querySelector('[data-gpv-copiar]'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(msg); avisar('Mensagem copiada, com o link. É só colar no WhatsApp.', 'ok'); } catch(_){ avisar('Não deu para copiar. Toque em "Ver a página" e copie o endereço.', 'alerta'); } };
       const zp = bx.querySelector('[data-gpv-zap]'); if (zp) zp.addEventListener('click', () => gpvGuardar(cid, v.chave, {enviada:new Date().toISOString()}));
     });
-    return r;
-  };
+  }});
 })();
 </script>
 <style id="gpvc-css">
@@ -90033,10 +90021,8 @@ function gpvCompletar(cid, chave){
 }
 (function(){
   /* o aviso do que falta vira o botão que abre a janela */
-  const _p = acpPintar;
-  acpPintar = function(box, cid){
-    const r = _p.apply(this, arguments);
-    if (!box) return r;
+  ACP_PINTAR.etapa('Completar os voos', {depois(box, cid){
+    if (!box) return;
     box.querySelectorAll('.gpv .acp-bts').forEach(bts => { if (bts.querySelector('[data-gpv-editar]')) return;
       const ch = bts.closest('.gpv').dataset.gpv, b = document.createElement('button'); b.type = 'button'; b.className = 'bt p fantasma'; b.dataset.gpvEditar = '1';
       b.innerHTML = '<svg><use href="#i-lapis"/></svg>Voos e nomes'; b.onclick = () => gpvCompletar(cid, ch); bts.appendChild(b); });
@@ -90047,8 +90033,7 @@ function gpvCompletar(cid, chave){
       b.onclick = () => gpvCompletar(cid, ch);
       sp.replaceWith(b);
     });
-    return r;
-  };
+  }});
 })();
 </script>
 <script id="aval2-js">
@@ -90076,16 +90061,13 @@ async function avalPublicar(aoMudar){
   } catch(e){ avalEstado = 'erro:' + (e.message || e); muda(); }
 }
 (function(){
-  const _p = acpPintar;
-  acpPintar = function(box, cid){
-    const r = _p.apply(this, arguments);
-    const u = box && box.querySelector('[data-av="url"]'); if (!u || box.querySelector('[data-av="pub"]')) return r;
+  ACP_PINTAR.etapa('Publicar a avaliação', {depois(box, cid){
+    const u = box && box.querySelector('[data-av="url"]'); if (!u || box.querySelector('[data-av="pub"]')) return;
     const fixo = /\/avaliacao\.html$/.test(avalUrl().replace(/#.*$/, ''));
     const st = avalEstado === 'indo' ? 'Subindo...' : avalEstado === 'esperando' ? 'Entrando no ar (até 2 minutos)...' : avalEstado.startsWith('erro:') ? 'Não subiu: ' + avalEstado.slice(5) : fixo ? 'Publicada no site da VEM (link fixo).' : 'Hoje o link é a página do Claude, que precisa estar compartilhada como pública.';
     u.closest('.campo').insertAdjacentHTML('afterend', `<div class="acp-bts" style="margin-top:8px"><button type="button" class="bt p ${fixo ? 'fantasma' : 'primario'}" data-av="pub"${avalEstado === 'indo' || avalEstado === 'esperando' ? ' disabled' : ''}><svg><use href="#i-subir"/></svg>${fixo ? 'Publicar de novo no site da VEM' : 'Publicar no site da VEM (link fixo)'}</button><span class="fraco">${esc(st)}</span></div>`);
     box.querySelector('[data-av="pub"]').onclick = () => avalPublicar(() => { const b = document.getElementById('acpBox'); if (b) acpPintar(b, cid); });
-    return r;
-  };
+  }});
 })();
 </script>
 <script id="aval3-js">
@@ -90233,7 +90215,7 @@ function avalNovasPintar(){
   });
 }
 setTimeout(() => { try { avalNovasPintar(); } catch(_){} }, 2500);
-try { const _ap = aplicarTudo; aplicarTudo = function(){ const r = _ap.apply(this, arguments); setTimeout(() => { try { avalNovasPintar(); } catch(_){} }, 50); return r; }; } catch(_){}
+APLICAR_TUDO.etapa('Avaliações novas', {depois(){ setTimeout(() => { try { avalNovasPintar(); } catch(_){} }, 50); }});
 setInterval(() => { try { avalNovasPintar(); } catch(_){} }, 5000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') try { avalNovasPintar(); } catch(_){} });
 /* a Torre puxa as respostas e grava na etapa certa (sem colar nada) */
@@ -90431,11 +90413,9 @@ function prepAbrir(){
 (function(){
   if (typeof acpPintar !== 'function') return;
   const st = document.createElement('style'); st.textContent = '.prep-bts{ display:flex; flex-wrap:wrap; gap:8px; } .prep-bts > *{ white-space:nowrap; }'; document.head.appendChild(st);
-  const _p = acpPintar;
-  acpPintar = function(box, cid){
-    const r = _p.apply(this, arguments);
+  ACP_PINTAR.etapa('Prepare a sua viagem', {depois(box, cid){
     try {
-      const c = gcDB().find(x => x.id === cid); if (!c || !box) return r;
+      const c = gcDB().find(x => x.id === cid); if (!c || !box) return;
       box.querySelectorAll('.acp-et[data-etapa="preparo"]').forEach(li => {
         if (li.querySelector('[data-prep-link]')) return;
         const it = acpItens(c).find(x => x.id === li.dataset.id || x.chave === li.dataset.chave) || acpItens(c).find(x => x.etapa === 'preparo'); if (!it) return;
@@ -90451,8 +90431,7 @@ function prepAbrir(){
         };
       });
     } catch(_){}
-    return r;
-  };
+  }});
 })();
 </script>
 <style id="ppv-css">
