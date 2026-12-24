@@ -15162,9 +15162,7 @@ function irPara(v){
     renderHeroiDaVista(v);
     agendarPadronizar();
   };
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-    document.startViewTransition(trocar);
-  } else trocar();
+  trocar();   /* 24/12/2026: sem a dissolvida da página inteira (era o pisca-pisca ao trocar de área); o aviãozinho no alto continua */
 }
 /* O corpo da calculadora é um só e viaja entre os dois painéis de operação. O
    tipo vem da aba, e não mais de um alternador dentro dela: escolher a aba já é
@@ -93010,6 +93008,13 @@ html.eq-vendo .trilho-dir .tb-bal, html.mt-mentorado .trilho-dir .tb-bal, html.g
 .ct31 .ct31-v{ text-align:right; font-variant-numeric:tabular-nums; }
 .ct31 .ct31-v b{ color:var(--jade); white-space:nowrap; } .ct31 .ct31-v b.neg{ color:var(--brasa); }
 .ct31-selo{ display:inline-block; margin-right:6px; padding:2px 8px; border-radius:99px; font-size:calc(11.5px * var(--esc)); font-weight:600; color:var(--cc); border:1px solid color-mix(in srgb, var(--cc) 45%, transparent); background:color-mix(in srgb, var(--cc) 12%, transparent); }
+.bal-cats{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; }
+.bal-cat{ all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; gap:3px; padding:12px 14px; border-radius:14px; border:1px solid var(--fio); border-top:3px solid var(--cc); background:var(--sup-1); color:var(--giz); min-width:0; }
+.bal-cat:hover, .bal-cat:focus-visible{ border-color:var(--cc); } .bal-cat[aria-pressed=true]{ border-color:var(--cc); background:color-mix(in srgb, var(--cc) 12%, var(--sup-1)); }
+.bal-cat small{ font-size:calc(13px * var(--esc)); font-weight:600; } .bal-cat b{ font-size:calc(26px * var(--esc)); line-height:1.15; font-variant-numeric:tabular-nums; }
+.bal-cat span{ color:var(--grafite); font-size:calc(12px * var(--esc)); line-height:1.4; }
+.bal-uso{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin:10px 0 18px; padding:8px 8px 8px 14px; border:1px solid var(--fio); border-radius:12px; font-size:calc(13.5px * var(--esc)); }
+@media (max-width:640px){ .bal-cats{ grid-template-columns:repeat(2, minmax(0,1fr)); } }
 .bal-pe{ display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 4px; }
 .bal-est{ border:1px solid var(--fio); border-radius:14px; background:var(--sup-1); margin-bottom:8px; }
 .bal-est > summary{ list-style:none; cursor:pointer; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; padding:12px 14px; }
@@ -93029,7 +93034,7 @@ html.eq-vendo .trilho-dir .tb-bal, html.mt-mentorado .trilho-dir .tb-bal, html.g
 .ct31-chk input{ width:18px; height:18px; accent-color:var(--jade); flex:none; }
 .ct31-vazio{ margin:0; color:var(--grafite); font-size:calc(13px * var(--esc)); line-height:1.5; }
 @media (max-width:640px){
-  .bal .bal-abas{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); } .bal .bal-abas [role=tab]{ min-width:0; padding-left:2px; padding-right:2px; font-size:calc(11.5px * var(--esc)); }
+  .bal .bal-abas{ display:grid; grid-template-columns:1fr 1fr 1.35fr 1fr; } .bal .bal-abas [role=tab]{ min-width:0; padding-left:2px; padding-right:2px; font-size:calc(11.5px * var(--esc)); }
   .bal-tab th, .bal-tab td{ padding:8px 7px; font-size:calc(12px * var(--esc)); } .bal-tab th{ white-space:normal; }
   .ct31{ grid-template-columns:minmax(0,1fr); } .ct31 .ct31-v{ text-align:left; }
   .ct31-rec{ grid-template-columns:minmax(0,1fr) auto; } .ct31-rec .bt{ grid-column:1 / -1; }
@@ -93039,7 +93044,7 @@ html.eq-vendo .trilho-dir .tb-bal, html.mt-mentorado .trilho-dir .tb-bal, html.g
 <script id="r31-js">
 /* ══ CONTRATOS E BALANÇO DA VEM (24/12/2026, regra 31 e 31-A) ═══════════════════
    Um cadastro por cliente, com vários CONTRATOS. Cada contrato tem UMA categoria
-   (Viagem avulsa, Gestão Anual, Educação, Torre) e cada dinheiro tem UMA fonte
+   (Viagem avulsa, Gestão Anual, Educação, Assinatura) e cada dinheiro tem UMA fonte
    (serviço, comissão de fornecedor, milhas da VEM, Hotmart).
    Os contratos moram em DB.contratos e os recebimentos em DB.receitas: listas
    próprias, fora da ficha do cliente. A proposta e o link dele não são tocados.
@@ -93049,7 +93054,7 @@ const CT_CATS = {
   avulsa:{n:'Viagem avulsa', cor:'#3D7BF0'},
   gestao:{n:'Gestão Anual', cor:'#C9A227'},
   educacao:{n:'Educação', cor:'#10A97A'},
-  torre:{n:'Torre (assinatura)', cor:'#8B5CF6'}
+  torre:{n:'Assinatura', cor:'#8B5CF6'}
 };
 const CT_FONTES = {servico:'Serviço da VEM', comissao:'Comissão de fornecedor', milhas:'Milhas da VEM', hotmart:'Vendas da Hotmart'};
 const CT_SITS = {ativo:'Ativo', encerrado:'Encerrado', cancelado:'Cancelado'};
@@ -93113,17 +93118,18 @@ function balAbrir(aba){
 }
 function balDesenhar(){
   const d = document.getElementById('dlgBalanco'); if (!d || !_bal) return;
-  const topo = (d.querySelector('.dr-corpo') || {}).scrollTop || 0, igual = d.dataset.aba === _bal.aba; d.dataset.aba = _bal.aba;
+  const igual = d.dataset.aba === _bal.aba; d.dataset.aba = _bal.aba;
   const A = {resultado:['Resultado', 'i-grafico', balResultado], contratos:['Contratos', 'i-documento', balContratos], estoque:['Estoque VEM', 'i-caixa', balEstoque], hotmart:['Hotmart', 'i-carrinho', balHotmart]};
-  d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-grafico"/></svg></span><div><h2>Balanço da VEM</h2><p>O que a empresa ganhou, por categoria e por fonte.</p></div></div></div>
+  if (!d.querySelector('#balCorpo')) d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-grafico"/></svg></span><div><h2>Balanço da VEM</h2><p>O que a empresa ganhou, por categoria e por fonte.</p></div></div></div>
     <div class="dr-corpo"><div class="eq-vista">
       <div class="dr-abas gfi-abas bal-abas" role="tablist" aria-label="Partes do balanço">${Object.entries(A).map(([k, [n, ic]]) => `<button type="button" role="tab" data-bal="${k}" aria-selected="${k === _bal.aba}"><svg aria-hidden="true"><use href="#${ic}"/></svg>${n}</button>`).join('')}</div>
       <div id="balCorpo"></div></div></div>
     <footer class="dr-pe"><button type="button" class="bt perigo" id="balF">Fechar</button><span class="esticar"></span><span id="balPe" class="bal-pe" style="margin:0"></span></footer></div>`;
   d.querySelector('#balF').onclick = () => d.close();
   d.querySelectorAll('[data-bal]').forEach(b => b.onclick = () => { _bal.aba = b.dataset.bal; balDesenhar(); });
-  A[_bal.aba][2](d.querySelector('#balCorpo'), d.querySelector('#balPe'));
-  if (igual) d.querySelector('.dr-corpo').scrollTop = topo;
+  d.querySelectorAll('[data-bal]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.bal === _bal.aba)));
+  const cp = d.querySelector('.dr-corpo'), topo = cp.scrollTop; d.querySelector('#balPe').innerHTML = '';
+  A[_bal.aba][2](d.querySelector('#balCorpo'), d.querySelector('#balPe')); cp.scrollTop = igual ? topo : 0;
 }
 function balResultado(el, pe){
   const p = _bal, todas = balLinhas(), f = todas.filter(x => (!p.cat || x.cat === p.cat) && (!p.fonte || x.fonte === p.fonte));
@@ -93176,9 +93182,19 @@ function ctCartao(ct, ls, comNome){
 }
 function balContratos(el, pe){
   const ls = balLinhas(), l = ctTodos().filter(x => !_bal.cat || x.cat === _bal.cat).sort((a, b) => ctQuem(a).localeCompare(ctQuem(b), 'pt-BR'));
-  el.innerHTML = `<div class="bal-filtros"><div class="campo"><label>Categoria</label><select id="balCat" data-ordem="natural"><option value="">Todas</option>${Object.entries(CT_CATS).map(([k, c]) => `<option value="${k}"${_bal.cat === k ? ' selected' : ''}>${c.n}</option>`).join('')}</select></div></div>
+  /* 24/12/2026 (Jadiel): o resumo de quantas pessoas há em cada categoria; tocar no quadro filtra a lista. Conta pessoa, não contrato, e só contrato ativo */
+  const vivos = ctTodos().filter(x => !x.sit || x.sit === 'ativo'), quem = ls2 => new Set(ls2.map(x => x.clienteId || x.pessoaId || x.email || x.nome)).size, n = (q, um, mais) => q + ' ' + (q === 1 ? um : mais);
+  const hoje = hojeISO(), us = (DB.mentorados || []).filter(m => m.ativo !== false && (!m.validade || m.validade >= hoje)), da = k => vivos.filter(x => x.cat === k), ment = da('educacao').filter(x => /mentoria|turma/i.test(x.titulo || ''));
+  const bonus = da('torre').filter(x => x.ligadoA);   /* a Torre é o produto; Assinatura é quem PAGA por ela. Bônus aparece à parte */
+  const sub = {avulsa:'a VEM faz a viagem', gestao:'a VEM cuida o ano todo', educacao:da('educacao').length ? `${quem(ment)} de mentoria ou turma` : 'aprende e faz sozinho', torre:bonus.length ? `mais ${quem(bonus)} com a Torre de bônus` : 'paga só o app da Torre'};
+  el.innerHTML = `<div class="gr-tit" style="margin-top:0"><div class="eq-tit">Pessoas por categoria</div><small class="fraco">${n(quem(vivos), 'cliente', 'clientes')} no total</small></div>
+    <div class="bal-cats">${Object.entries(CT_CATS).map(([k, c]) => `<button type="button" class="bal-cat" data-pcat="${k}" style="--cc:${c.cor}" aria-pressed="${_bal.cat === k}"><small>${c.n}</small><b>${quem(da(k).filter(x => !x.ligadoA))}</b><span>${sub[k]}</span></button>`).join('')}</div>
+    <div class="bal-uso"><span><b>${n(us.length, 'pessoa', 'pessoas')}</b> com acesso ao app da Torre</span><button type="button" class="bt p fantasma" id="balUs">Ver usuários</button></div>
+    <div class="gr-tit"><div class="eq-tit">${_bal.cat ? CT_CATS[_bal.cat].n : 'Todos os contratos'}</div>${_bal.cat ? '<button type="button" class="bt p fantasma" id="balTodas">Ver todos</button>' : '<small class="fraco">toque numa categoria para filtrar</small>'}</div>
     <div class="bal-lista">${l.map(x => ctCartao(x, ls, true)).join('') || '<p class="ct31-vazio">Nenhum contrato nesta categoria.</p>'}</div>`;
-  el.querySelector('#balCat').onchange = ev => { _bal.cat = ev.target.value; balDesenhar(); };
+  el.querySelectorAll('[data-pcat]').forEach(b => b.onclick = () => { _bal.cat = _bal.cat === b.dataset.pcat ? '' : b.dataset.pcat; balDesenhar(); });
+  if (_bal.cat) el.querySelector('#balTodas').onclick = () => { _bal.cat = ''; balDesenhar(); };
+  el.querySelector('#balUs').onclick = () => { document.getElementById('dlgBalanco').close(); abrirMentoria(); };
   el.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => ctEditar(b.dataset.ct));
   pe.innerHTML = '<button type="button" class="bt primario" id="ctNovo"><svg><use href="#i-mais"/></svg>Novo contrato</button>'; pe.querySelector('#ctNovo').onclick = () => ctEditar(null);
 }
@@ -94309,6 +94325,29 @@ function r31VendasOff(){ const o = (DB.cfg || {}).vendasOff; if (o !== undefined
   const _v = eqAplicarVisao; eqAplicarVisao = function(){ const v = _v.apply(this, arguments); try { extra(); } catch(_){} return v; };
   const _s = eqSairVisao; eqSairVisao = function(){ const v = _s.apply(this, arguments); try { extra(); } catch(_){} return v; };
   document.addEventListener('torre:pronta', () => { try { pil(); } catch(_){} });
+})();
+</script>
+
+<style id="calma-css">
+/* ══ SEM PISCA-PISCA (24/12/2026, pedido do Jadiel) ═════════════════════════════
+   Trocar de aba, filtrar, salvar ou sincronizar redesenha o conteúdo, e a animação
+   de entrada (que começa transparente) rodava de novo. Regra: a janela se anima UMA
+   vez, ao abrir (abaixo, no calma-js); conteúdo que troca não se anima. */
+dialog.dr .dr-painel, #dlgRegras[open] .dr-painel, .eq-grade .eq-card.dz-anim, .vt-fila > *, .eq-vista, .vista.on, .rg-modo.on, .pn-parte.on, .cq-passo, .rv-item, .vi-ev, .rg-sec, .vd-moldura, .accz-painel, .mp-bloco{ animation:none !important; }
+/* janelas com abas: tamanho fixo, tenha ou não registro */
+#dlgBalanco .dr-painel, #dlgMentoria .dr-painel, #dlgEquipe .dr-painel{ height:min(860px, calc(100dvh - 28px)); max-height:none; }
+#dlgBalanco .dr-corpo, #dlgMentoria .dr-corpo, #dlgEquipe .dr-corpo{ flex:1 1 auto; min-height:0; }
+#dlgBalanco .dr-corpo{ scrollbar-gutter:stable; }
+@media (max-width:640px){ #dlgBalanco .dr-painel, #dlgMentoria .dr-painel, #dlgEquipe .dr-painel{ height:calc(100dvh - 20px); } }
+</style>
+<script id="calma-js">
+(function(){
+  const _s = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function(){
+    const ja = this.open, r = _s.apply(this, arguments);
+    try { const p = !ja && this.classList.contains('dr') && this.querySelector('.dr-painel');
+      if (p && !matchMedia('(prefers-reduced-motion: reduce)').matches) p.animate([{opacity:0, transform:'translateY(10px) scale(.98)'}, {opacity:1, transform:'none'}], {duration:220, easing:'cubic-bezier(.2,.8,.2,1)'}); } catch(_){}
+    return r; };
 })();
 </script>
 
