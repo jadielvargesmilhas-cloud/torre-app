@@ -10,7 +10,10 @@ const achar = d => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDir
 for (const arq of achar(raiz)){
   const src = fs.readFileSync(arq, 'utf8');
   try {
-    const out = await minify(src, {
+    // 23/12/2026 (fase 3): as 4 capas do WhatsApp (og-...-capa) só servem para o robô criar os capa.jpg, o que ele já fez
+    // antes deste passo. Nenhuma página lê esses textos, então eles não vão para o ar (355 KB a menos em cada página).
+    const enxuto = src.replace(/<script type="text\/plain" id="og-[a-z]+-capa">[A-Za-z0-9+/=\s]*<\/script>\s*/g, '');
+    const out = await minify(enxuto, {
       removeComments: true, collapseWhitespace: true, conservativeCollapse: true,
       minifyCSS: {level: 1},
       minifyJS: {mangle: false, compress: false, format: {comments: false}}
