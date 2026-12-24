@@ -1816,6 +1816,7 @@ html.restaurando .palco, html.restaurando .coluna-menu .cm-nav, html.restaurando
 @keyframes entrar{ from{ opacity:0; transform:translateY(9px); } to{ opacity:1; transform:none; } }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{ animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+  .fxs, .fxs-cab, .sec-cab, [data-espaco]{ transition:none !important; }   /* 24/12/2026: com "reduzir movimento" ligado, a medida do espaço lia a margem antiga e abria um vão que crescia sozinho */
 }
 
 /* ── abas internas ────────────────────────────────────────────────────────── */
@@ -16129,12 +16130,7 @@ function renderFita(){
   </div>`).join('') + `<button class="fita-mais" onclick="$('#fita').classList.toggle('aberta');this.textContent=$('#fita').classList.contains('aberta')?'mostrar menos':'+${Math.max(0, cels.length - 4)} indicadores'">+${Math.max(0, cels.length - 4)} indicadores</button>`;
 
   const selo = $('.tb[data-vista="mesa"] .selo');
-  if (urg && !selo){
-    const b = $('.tb[data-vista="mesa"]');
-    b.insertAdjacentHTML('beforeend', `<span class="selo">${urg}</span>`);
-  } else if (selo){
-    if (urg) selo.textContent = urg; else selo.remove();
-  }
+  if (selo) selo.remove();   /* 24/12/2026: o número dos avisos fica só no sino */
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -17439,7 +17435,7 @@ function renderMesa(){
   const urg = av.filter(a => a.grau >= 2 && !fixos.includes(a)).sort((x, y) => peso(x) - peso(y)).slice(0, Math.max(3, 6 - fixos.length))
     .concat(fixos).sort((x, y) => peso(x) - peso(y) || ((x.dias ?? 99) - (y.dias ?? 99)));
   const hoje = av.filter(a => a.grau === 3);
-  $('#contHoje').textContent = av.filter(a => a.grau >= 2).length;
+  $('#contHoje').textContent = 0;   /* 24/12/2026: os avisos (e o número deles) ficam só no sino */
   /* faixa própria quando algo fecha hoje: é a informação que não pode passar
      despercebida no meio de uma lista de seis itens parecidos */
   /* separa o que fecha HOJE do que já passou: as duas coisas são urgentes, mas
@@ -93887,33 +93883,55 @@ function gicAjustar(){
   GC_FICHA.etapa('Grupos da ficha', {depois(){ fichaGrupos(); setTimeout(fichaGrupos, 0); }});
 })();
 </script>
-<style id="limpa2-css">
-/* ══ LIMPEZA, ETAPA 2 (09/12/2026): o "Hoje" no topo do Painel e a abertura limpa ══ */
-#lpHoje{ border:1px solid color-mix(in oklab, var(--ouro) 35%, var(--linha)); border-radius:18px; padding:16px 18px; background:linear-gradient(180deg, color-mix(in oklab, var(--ouro) 7%, var(--sup-1, transparent)), var(--sup-1, transparent)); }
-#lpHoje .lph-cab{ display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin:0 0 10px; }
-#lpHoje .lph-cab h3{ margin:0; font-size:calc(17px * var(--esc)); }
-#lpHoje .lph-cab span{ color:var(--grafite); font-size:calc(13px * var(--esc)); }
-#lpHoje .lph-lista{ display:grid; gap:6px; }
-#lpHoje .lph-i{ all:unset; box-sizing:border-box; cursor:pointer; display:grid; grid-template-columns:10px minmax(0, 1fr) auto; gap:4px 12px; align-items:center; padding:10px 14px; border-radius:12px; border:1px solid var(--linha); background:var(--sup-2); }
-#lpHoje .lph-i:hover, #lpHoje .lph-i:focus-visible{ background:color-mix(in oklab, var(--ouro) 9%, var(--sup-2)); box-shadow:inset 3px 0 0 var(--ouro); }
-#lpHoje .lph-pt{ width:10px; height:10px; border-radius:50%; background:var(--ouro); }
-#lpHoje .lph-i.n0 .lph-pt{ background:var(--rubi, #d9534f); }
-#lpHoje .lph-i.n2 .lph-pt{ background:var(--anil, #6fb1f0); }
-#lpHoje .lph-t{ min-width:0; display:grid; gap:2px; }
-#lpHoje .lph-t b{ font-size:calc(14px * var(--esc)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#lpHoje .lph-t small{ color:var(--grafite); font-size:calc(12.5px * var(--esc)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#lpHoje .lph-ir{ color:var(--ouro); font-weight:600; font-size:calc(13px * var(--esc)); white-space:nowrap; }
-#lpHoje .lph-vazio{ color:var(--grafite); margin:0; }
-#lpHoje details{ margin-top:10px; }
-#lpHoje details > summary{ cursor:pointer; color:var(--anil); font-size:calc(13px * var(--esc)); }
-#lpHoje details > .lph-lista{ margin-top:8px; }
-#p-ms-hoje #acpHoje{ display:none !important; }
-#p-ms-hoje #btHoje, #p-ms-hoje #btResumo{ display:none !important; }   /* os avisos e o resumo agora moram no "Hoje" */
-#lpHoje .lph-lk{ all:unset; cursor:pointer; color:var(--anil); font-size:calc(13px * var(--esc)); font-weight:600; }
-#lpHoje .lph-lk:hover, #lpHoje .lph-lk:focus-visible{ text-decoration:underline; }   /* os contatos da gestão agora moram no "Hoje" */
-@media (max-width:640px){ #lpHoje .lph-i{ grid-template-columns:10px minmax(0, 1fr); } #lpHoje .lph-ir{ grid-column:2; } }
+<style id="avc-css">
+/* ══ CENTRAL DE AVISOS NO SINO (24/12/2026, pedido do Jadiel) ═══════════════════
+   O Início abre com as informações da Torre. Tudo o que pede atenção (clientes,
+   viagens, contas, ofertas e cadastro a completar) mora num painel lateral que
+   abre no sino, separado por categoria. Nada mais aparece sozinho na frente. */
+#p-ms-hoje.mpn-on .fxs-secao, #p-ms-hoje.mpn-on .mesa-alta,
+#p-ms-hoje #acpHoje, #p-ms-hoje #btHoje, #p-ms-hoje #btResumo{ display:none !important; }
+#mpn > .mpn-faixa{ order:2; }   /* o painel é sempre a primeira coisa da página; a próxima ação vem logo abaixo dele */
+#rnPilha{ display:none !important; }   /* os avisos que saltavam no canto viram linhas da central */
+.topo #btAlertas{ position:relative; overflow:visible; }
+#btAlertas .avc-n{ position:absolute; top:-5px; right:-6px; min-width:19px; height:19px; padding:0 5px; box-sizing:border-box; border-radius:10px; display:grid; place-items:center; background:#C0392B; color:#fff; font:700 11px/1 var(--f-b, inherit); box-shadow:0 0 0 2px var(--sup-0); }
+#avcFundo{ position:fixed; inset:0; z-index:1150; background:rgba(6,14,26,.34); display:none; }
+#avc{ position:fixed; z-index:1151; top:0; right:0; bottom:0; width:min(500px, 100vw); display:none; flex-direction:column; background:var(--sup-0); color:var(--giz); border-left:1px solid var(--fio); box-shadow:-24px 0 60px rgba(0,0,0,.28); outline:none; }
+html.avc-on #avcFundo{ display:block; }
+html.avc-on #avc{ display:flex; animation:avcVem .2s ease-out; }
+@keyframes avcVem{ from{ transform:translateX(28px); } to{ transform:none; } }
+@media (prefers-reduced-motion:reduce){ html.avc-on #avc{ animation:none; } }
+.avc-cab{ display:flex; align-items:center; gap:12px; padding:18px 20px 14px; }
+.avc-cab h2{ margin:0; font:700 calc(20px * var(--esc, 1))/1.2 var(--f-d); }
+.avc-cab p{ margin:3px 0 0; color:var(--grafite); font-size:calc(13px * var(--esc, 1)); }
+.avc-cab > div{ flex:1; min-width:0; }
+.avc-abas{ display:flex; gap:6px; padding:0 20px 14px; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid var(--fio); flex:none; }
+.avc-abas::-webkit-scrollbar{ display:none; }
+.avc-abas button{ all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:5px; padding:8px 11px; border-radius:999px; border:1px solid var(--fio); color:var(--grafite); font-size:calc(12.5px * var(--esc, 1)); font-weight:600; white-space:nowrap; }
+.avc-abas button i{ font-style:normal; font-weight:700; opacity:.75; }
+.avc-abas button[aria-selected="true"]{ background:var(--ouro); border-color:var(--ouro); color:#1a1405; }
+.avc-abas button:focus-visible, .avc-lin:focus-visible, .avc-pe button:focus-visible{ outline:2px solid var(--ouro); outline-offset:2px; }
+.avc-corpo{ flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding:6px 14px 20px 20px; }
+.avc-sec{ margin:14px 0 6px; font-size:calc(12.5px * var(--esc, 1)); font-weight:700; color:var(--grafite); display:flex; gap:8px; align-items:center; }
+.avc-corpo details > summary{ cursor:pointer; list-style:none; }
+.avc-corpo details > summary::-webkit-details-marker{ display:none; }
+.avc-corpo details > summary::after{ content:'›'; margin-left:auto; padding-right:6px; font-size:18px; line-height:1; }
+.avc-corpo details[open] > summary::after{ transform:rotate(90deg); padding:0; }
+.avc-item{ position:relative; display:flex; align-items:center; gap:6px; border-bottom:1px solid var(--fio-suave, var(--fio)); }
+.avc-item.av-item{ background:none; }
+.avc-lin{ all:unset; box-sizing:border-box; cursor:pointer; flex:1; min-width:0; display:grid; grid-template-columns:34px minmax(0,1fr); gap:12px; align-items:center; padding:12px 4px; border-radius:10px; }
+.avc-lin:hover{ background:color-mix(in oklab, var(--ouro) 8%, transparent); }
+.avc-ic{ width:34px; height:34px; border-radius:10px; display:grid; place-items:center; color:var(--c); background:color-mix(in oklab, var(--c) 14%, transparent); }
+.avc-ic svg{ width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; }
+.avc-lin b{ display:block; font-size:calc(14px * var(--esc, 1)); line-height:1.35; font-weight:650; overflow-wrap:anywhere; }
+.avc-lin small{ display:block; margin-top:2px; color:var(--grafite); font-size:calc(12.5px * var(--esc, 1)); line-height:1.4; }
+.avc-lin small.q{ color:var(--brasa); font-weight:600; }
+.avc-item .av-acoes{ flex:none; }
+.avc-vazio{ text-align:center; color:var(--grafite); padding:56px 20px; font-size:calc(14px * var(--esc, 1)); line-height:1.5; }
+.avc-vazio b{ display:block; color:var(--giz); font-size:calc(16px * var(--esc, 1)); margin-bottom:4px; }
+.avc-pe{ display:flex; gap:8px; align-items:center; padding:12px 20px calc(12px + env(safe-area-inset-bottom, 0px)); border-top:1px solid var(--fio); }
+@media (max-width:560px){ .avc-cab{ padding:16px 16px 12px; } .avc-abas{ padding:0 16px 12px; } .avc-corpo{ padding:4px 10px 20px 16px; } .avc-pe{ padding-left:16px; padding-right:16px; } }
 </style>
-<script id="limpa2-js">
+<script id="avc-js">
 (function(){
   if (typeof gcDB !== 'function') return;
   /* 1 · abertura limpa: o Resumo do dia só abre sozinho se você ligar; o aviso da varredura vira item do "Hoje" */
@@ -93923,69 +93941,119 @@ function gicAjustar(){
     varrerPromocoes = function(silencioso){
       if (!silencioso) return _vp.apply(this, arguments);
       const _av = window.avisar; let r;
-      window.avisar = function(msg){ if (/varredura de promo/i.test(String(msg))){ window.__lpVarrer = true; setTimeout(lpHojePintar, 0); return; } return _av.apply(this, arguments); };
+      window.avisar = function(msg){ if (/varredura de promo/i.test(String(msg))){ window.__lpVarrer = true; setTimeout(avcPintar, 0); return; } return _av.apply(this, arguments); };
       try { r = _vp.apply(this, arguments); } finally { window.avisar = _av; }
       return r;
     };
   }
   const R = v => 'R$ ' + (Math.round((+v || 0) * 100) / 100).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
-  function itens(){
-    const h = hojeISO(), out = [], prox = [];
-    const cs = gcDB().filter(c => c.ativo !== false);
-    cs.forEach(c => {
-      const nome = gcNomeTela(c);
-      try { const p = gcPendentes(c); if (p.length) out.push({n:0, t:nome + ': ' + (p.length === 1 ? '1 aprovação esperando' : p.length + ' aprovações esperando'), s:'Cliente precisa responder ou você precisa registrar', ir:'Ver', f:() => gcAprovacoes(c.id)}); } catch(_){}
-      try { if (typeof geTotais === 'function' && geDoCliente(c).length){ const T = geTotais(c); if (T && T.aReceber > 0.004) out.push({n:1, t:nome + ': falta receber ' + R(T.aReceber), s:'Das emissões já feitas', ir:'Emissões', f:() => geAbrir(c.id)}); } } catch(_){}
-      try { const pend = (c.cobrancas || []).filter(x => x.status !== 'pago'); if (pend.length) out.push({n:1, t:nome + ': ' + (pend.length === 1 ? 'cobrança esperando o pagamento' : pend.length + ' cobranças esperando o pagamento'), s:'Gestão mensal', ir:'Cobrança', f:() => cobAbrir(c.id)}); } catch(_){}
-      try {
-        if (typeof acpItens === 'function') acpItens(c).forEach(it => {
-          const st = acpStatus(it, h), et = (ACP_ETAPAS[it.etapa] || {});
-          if (st === 'atrasado' || (st === 'pendente' && it.data === h)) out.push({n:st === 'atrasado' ? 0 : 1, t:nome + ': ' + (et.n || 'contato'), s:(st === 'atrasado' ? 'Atrasado desde ' : 'Hoje · ') + gcDataTxt(it.data), ir:'Abrir', f:() => acpAbrirCliente(c.id)});
-          else if (st === 'pendente' && it.data > h && it.data <= acpDia(h, 7)) prox.push({n:2, t:nome + ': ' + (et.n || 'contato'), s:acpDataTxt(it.data, h) + ' · ' + gcDataTxt(it.data), ir:'Abrir', f:() => acpAbrirCliente(c.id)});
-        });
-      } catch(_){}
+  const CAT = {cli:['Clientes', '#i-usuarios'], via:['Viagens', '#i-mapa'], con:['Contas', '#i-relogio'], ofe:['Ofertas', '#i-fogo'], cad:['Completar', '#i-info']};
+  const TIPO = {cliente:'cli', mensagens:'cli', viagem:'via', reserva:'via', checkin:'via', j24:'via', meta:'via',
+    campanha:'ofe', janela:'ofe', loja:'ofe', mural:'ofe', desejo:'ofe', gg:'ofe', cadastro:'ofe', monitor:'ofe',
+    saldo:'cad', ccx:'cad', grupo:'cad'};
+  const catDe = a => /^semprazo:/.test(a.ref || '') || (a.tipo === 'clube' && a.dias == null) ? 'cad' : TIPO[a.tipo] || 'con';
+  const soMeu = () => !(window._mtSou || (typeof _eqVendo !== 'undefined' && _eqVendo) || (typeof GC_CARTEIRA !== 'undefined' && GC_CARTEIRA));
+  const curta = iso => { const [a, m, d] = String(iso).slice(0, 10).split('-'); return d + '/' + m + (a === hojeISO().slice(0, 4) ? '' : '/' + a); };
+  const clientes = () => { const d = document.getElementById('dlgGestao'); if (!d || !d.open) abrirGestaoClientes(); };   /* as telas do cliente moram dentro da janela de Clientes */
+  /* cada linha: g (3 urgente, 2 esta semana, 1 depois), c (categoria), t, s, q (prazo em destaque), f (ação), a (aviso com Já resolvi / Lembrar / Não me interessa) */
+  function doCliente(c, h, L){
+    const nome = gcNomeTela(c), abre = f => () => { clientes(); f(); };
+    try { const n = gcPendentes(c).length; if (n) L.push({g:3, c:'cli', t:nome, s:n === 1 ? '1 aprovação esperando registro' : n + ' aprovações esperando registro', f:abre(() => gcAprovacoes(c.id))}); } catch(_){}
+    try { if (typeof geTotais === 'function' && geDoCliente(c).length){ const T = geTotais(c); if (T && T.aReceber > 0.004) L.push({g:2, c:'cli', t:nome, s:'Falta receber ' + R(T.aReceber) + ' das emissões', f:abre(() => geAbrir(c.id))}); } } catch(_){}
+    try { const n = (c.cobrancas || []).filter(x => x.status !== 'pago').length; if (n) L.push({g:2, c:'cli', t:nome, s:n === 1 ? 'Cobrança esperando o pagamento' : n + ' cobranças esperando o pagamento', f:abre(() => cobAbrir(c.id))}); } catch(_){}
+    /* acompanhamento: uma linha por cliente, com as etapas iguais somadas (antes era uma linha por etapa) */
+    try {
+      if (typeof acpItens !== 'function') return;
+      const atr = [], sem = [];
+      acpItens(c).forEach(it => { const st = acpStatus(it, h); if (st === 'atrasado') atr.push(it); else if (st === 'pendente' && it.data >= h && it.data <= acpDia(h, 7)) sem.push(it); });
+      const resumo = l => { const m = new Map(); l.forEach(it => { const n = (ACP_ETAPAS[it.etapa] || {}).n || 'Contato'; m.set(n, (m.get(n) || 0) + 1); }); const e = [...m].sort((a, b) => b[1] - a[1]); return e.slice(0, 3).map(([n, q]) => q > 1 ? n + ' (' + q + ')' : n).join(' · ') + (e.length > 3 ? ' · e mais ' + (e.length - 3) : ''); };
+      const ini = l => l.map(x => x.data).sort()[0], f = abre(() => acpAbrirCliente(c.id));
+      if (atr.length) L.push({g:3, c:'cli', t:nome, q:(atr.length === 1 ? '1 etapa atrasada' : atr.length + ' etapas atrasadas') + ' desde ' + curta(ini(atr)), s:resumo(atr), f});
+      const hj = sem.filter(x => x.data === h), dp = sem.filter(x => x.data > h);
+      if (hj.length) L.push({g:3, c:'cli', t:nome, q:'Para hoje', s:resumo(hj), f});
+      if (dp.length) L.push({g:2, c:'cli', t:nome, s:resumo(dp) + ' · a partir de ' + curta(ini(dp)), f});
+    } catch(e){ console.error(e); }
+  }
+  function linhas(){
+    const h = hojeISO(), L = [];
+    if (soMeu()) gcDB().filter(c => c.ativo !== false).forEach(c => doCliente(c, h, L));
+    /* o que saltava no canto da tela: renovação de clube, troca a confirmar e valores que faltam */
+    const pilha = document.getElementById('rnPilha'), renova = new Set();
+    if (pilha) pilha.querySelectorAll('.rn-card:not(.saindo)').forEach(el => {
+      if (el.dataset.dp) return;   /* item da lista de desejos: já vem nos avisos */
+      const tx = q => { const e = el.querySelector(q); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
+      if (el.dataset.rn){ renova.add(el.dataset.rn); L.push({g:3, c:'con', t:tx('.rn-nome'), q:tx('.rn-quando'), s:tx('p'), f:() => el.querySelector('[data-rn-ver]').click(), bts:[['Já resolvi', () => el.querySelector('[data-rn-ok]').click()]]}); return; }
+      if (el.dataset.alt){ L.push({g:3, c:'con', t:tx('.rn-txt > b'), s:tx('p'), f:null, bts:[['Foi feita', () => el.querySelector('[data-alt-ok]').click()], ['Amanhã', () => el.querySelector('[data-alt-depois]').click()], ['Não foi', () => el.querySelector('[data-alt-nao]').click()]]}); return; }
+      L.push({g:2, c:'cad', t:tx('.rn-txt > b'), s:tx('p'), f:() => el.querySelector('.rl-ver').click()});
     });
     try {
       (typeof avisos === 'function' ? avisos() : []).forEach(a => {
-        const ir = Array.isArray(a.ir) ? a.ir : null;
-        const x = {n:a.grau === 3 ? 0 : 2, t:String(a.t || ''), s:String(a.s || '').split('\n').filter(l => l.trim())[0] || '', ir:'Ver', g:false,
-          f:() => { try { if (ir){ irPara(ir[0]); irParaAba(ir[0], ir[1]); } if (a.fn) (new Function(a.fn))(); } catch(e){ console.error(e); } }};
-        if (a.grau === 3) out.push(x); else if (a.grau === 2) prox.push(Object.assign(x, {s:x.s || 'Esta semana'}));
+        if ((a.renovaClube && renova.has(a.aid)) || avisoEscondido(chaveAviso(a))) return;
+        const ir = Array.isArray(a.ir) ? a.ir : null, passou = a.dias != null && a.dias < 0;
+        L.push({g:a.grau, c:catDe(a), a, d:a.dias, t:String(a.t || ''), q:a.grau === 3 && a.dias != null && !/há \d+ dias?|ontem|hoje/i.test(a.t) ? (passou ? 'Venceu ' + (a.dias === -1 ? 'ontem' : 'há ' + -a.dias + ' dias') : 'Hoje') : '', s:String(a.s || '').split('\n').filter(l => l.trim())[0] || '',
+          f:() => { if (ir && ir[0] !== 'inicio'){ irPara(ir[0]); irParaAba(ir[0], ir[1]); } if (a.fn) (new Function(a.fn))(); }});
       });
-    } catch(_){}
-    if (window.__lpVarrer) out.push({n:2, t:'Varredura de promoções', s:'Promoções › Transferência bonificada › Varrer agora', ir:'Ir', g:false, f:() => { window.__lpVarrer = false; try { irPara('fabrica'); irParaAba('fabrica', 'fb-ofertas'); } catch(_){} lpHojePintar(); }});
-    out.sort((a, b) => a.n - b.n);
-    prox.sort((a, b) => a.s.localeCompare(b.s));
-    return {out, prox};
+    } catch(e){ console.error(e); }
+    if (window.__lpVarrer) L.push({g:2, c:'ofe', t:'Varredura de promoções', s:'Está na hora de varrer de novo as promoções', f:() => { window.__lpVarrer = false; irPara('fabrica'); irParaAba('fabrica', 'fb-ofertas'); }});
+    const oc = Object.keys(CAT);
+    return L.map((x, i) => (x.i = i, x)).sort((a, b) => b.g - a.g || oc.indexOf(a.c) - oc.indexOf(b.c) || (a.d ?? 99) - (b.d ?? 99) || a.i - b.i);
   }
-  const lin = (x, i, g) => `<button type="button" class="lph-i n${x.n}" data-g="${g}" data-i="${i}"><span class="lph-pt" aria-hidden="true"></span><span class="lph-t"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span><span class="lph-ir">${esc(x.ir)} ›</span></button>`;
-  ['eqVerComo', 'eqSairVisao', 'mtEntrarModo', 'mtSairModo'].forEach(n => { if (typeof window[n] === 'function'){ const f = window[n]; window[n] = function(){ const r = f.apply(this, arguments); try { lpHojePintar(); } catch(_){} return r; }; } });
-  window.lpHojePintar = function(){
+  let aba = '', L = [], abertas = {}, _h = '';
+  const linha = (x, i) => { const cor = x.g === 3 ? 'var(--brasa)' : x.g === 2 ? 'var(--ouro)' : 'var(--anil)', k = x.a ? chaveAviso(x.a) : '';
+    return `<div class="avc-item${x.a ? ' av-item' : ''}"${k ? ` data-av="${esc(k)}"` : ''}><button type="button" class="avc-lin" data-i="${i}"${x.f ? '' : ' disabled'}><span class="avc-ic" style="--c:${cor}"><svg><use href="${CAT[x.c][1]}"/></svg></span><span><b>${esc(x.t)}</b>${x.q ? `<small class="q">${esc(x.q)}</small>` : ''}${x.s ? `<small>${esc(x.s)}</small>` : ''}</span></button>${x.a ? acoesAvisoHTML(x.a) : ''}${(x.bts || []).map((b, j) => `<button type="button" class="bt p fantasma" data-b="${i}:${j}">${esc(b[0])}</button>`).join('')}</div>`; };
+  function corpo(){
+    const V = L.map((x, i) => [x, i]).filter(([x]) => !aba || x.c === aba);
+    const de = g => V.filter(([x]) => g === 1 ? !(x.g > 1) : x.g === g), ls = l => l.map(([x, i]) => linha(x, i)).join('');
+    if (!V.length) return `<div class="avc-vazio"><b>Tudo em dia</b>Quando algo tiver prazo ou precisar de você, aparece aqui.</div>`;
+    const u = de(3), s = de(2), d = de(1), so = !u.length;
+    const dobra = (k, t, l, ab) => l.length ? `<details data-k="${k}"${(abertas[aba + k] ?? ab) ? ' open' : ''}><summary class="avc-sec">${t} (${l.length})</summary>${ls(l)}</details>` : '';
+    return (u.length ? `<div class="avc-sec">Urgente (${u.length})</div>${ls(u)}` : '') + dobra('s', 'Esta semana', s, so || !!aba) + dobra('d', 'Pode esperar', d, !s.length && so);
+  }
+  function montar(){
+    if (document.getElementById('avc')) return;
+    document.body.insertAdjacentHTML('beforeend', `<div id="avcFundo"></div><aside id="avc" role="dialog" aria-modal="true" aria-label="Avisos" tabindex="-1">
+      <div class="avc-cab"><div><h2>Avisos</h2><p></p></div></div><div class="avc-abas" role="tablist" aria-label="Categorias"></div><div class="avc-corpo"></div>
+      <div class="avc-pe"><button type="button" class="bt perigo" data-x>Fechar</button><span class="esticar" style="flex:1"></span><button type="button" class="bt fantasma" data-oc></button><button type="button" class="bt fantasma" data-rs>Resumo do dia</button></div></aside>`);
+    const el = document.getElementById('avc');
+    document.getElementById('avcFundo').onclick = avcFechar;
+    el.addEventListener('click', ev => {
+      const q = s => ev.target.closest(s);
+      if (q('[data-x]')) return avcFechar();
+      if (q('[data-rs]')){ avcFechar(); return abrirResumoDia(); }
+      if (q('[data-oc]')){ avcFechar(); return abrirAvisosOcultos(); }
+      const t = q('[data-c]'); if (t){ aba = t.dataset.c; pintarPainel(); el.querySelector('.avc-corpo').scrollTop = 0; return; }
+      const b = q('[data-b]'); if (b){ const [i, j] = b.dataset.b.split(':'); L[i].bts[j][1](); setTimeout(avcPintar, 350); return; }
+      const l = q('.avc-lin'); if (l && L[l.dataset.i] && L[l.dataset.i].f){ const f = L[l.dataset.i].f; avcFechar(); try { f(); } catch(e){ console.error(e); } setTimeout(avcPintar, 350); }
+    });
+    el.addEventListener('toggle', ev => { if (ev.target.dataset.k) abertas[aba + ev.target.dataset.k] = ev.target.open; }, true);
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.documentElement.classList.contains('avc-on') && !document.querySelector('.av-menu')){ ev.stopPropagation(); avcFechar(); } }, true);
+  }
+  function pintarPainel(){
+    const el = document.getElementById('avc'); if (!el) return;
+    const cs = Object.keys(CAT).filter(k => L.some(x => x.c === k)); if (aba && !cs.includes(aba)) aba = '';
+    const u = L.filter(x => x.g === 3).length;
+    el.querySelector('.avc-cab p').textContent = !L.length ? 'Nada pendente' : u ? (u === 1 ? '1 urgente' : u + ' urgentes') + ' de ' + L.length : L.length === 1 ? '1 aviso, sem urgência' : L.length + ' avisos, nenhum urgente';
+    let oc = 0; try { oc = avQtdOcultos(); } catch(_){}
+    const bo = el.querySelector('[data-oc]'); bo.hidden = !oc; bo.textContent = 'Ocultos (' + oc + ')';
+    const h = [['', 'Todos', L.length]].concat(cs.map(k => [k, CAT[k][0], L.filter(x => x.c === k).length])).map(([k, n, q]) => `<button type="button" role="tab" data-c="${k}" aria-selected="${k === aba}">${n}<i>${q}</i></button>`).join('');
+    const c = corpo(); if (_h === h + c) return; _h = h + c;
+    el.querySelector('.avc-abas').innerHTML = h; el.querySelector('.avc-corpo').innerHTML = c;
+  }
+  window.avcPintar = function(){
     try { if (typeof DB === 'undefined' || !DB || !DB.cfg) return; } catch(_){ return; }   /* antes do banco carregar, não mexe na tela */
-    const aba = document.getElementById('p-ms-hoje'), pilha = aba && aba.querySelector(':scope > .pilha'); if (!pilha) return;
-    /* 11/12/2026: o "Hoje" é só do Jadiel (clientes, cobranças, acompanhamento). Mentorado e "Ver como" nunca veem: some da tela. */
-    if (window._mtSou || (typeof _eqVendo !== 'undefined' && _eqVendo) || (typeof GC_CARTEIRA !== 'undefined' && GC_CARTEIRA)){ const v = document.getElementById('lpHoje'); if (v) v.remove(); return; }
-    let L; try { L = itens(); } catch(e){ console.error(e); return; }
-    let el = document.getElementById('lpHoje');
-    const html = `<div class="lph-cab"><h3>Hoje</h3><span>${L.out.length ? (L.out.length === 1 ? '1 coisa pede você' : L.out.length + ' coisas pedem você') + ', da mais urgente para a menos' : 'Dia limpo: nada pede você hoje'}</span><span class="esticar" style="flex:1"></span><button type="button" class="lph-lk" data-lk="resumo">Resumo do dia</button></div>
-      ${L.out.length ? `<div class="lph-lista">${L.out.map((x, i) => lin(x, i, 'o')).join('')}</div>` : ''}
-      ${L.prox.length ? `<details><summary>Próximos 7 dias (${L.prox.length})</summary><div class="lph-lista">${L.prox.map((x, i) => lin(x, i, 'p')).join('')}</div></details>` : ''}`;
-    if (!el){ el = document.createElement('section'); el.id = 'lpHoje'; el.setAttribute('aria-label', 'Hoje'); }
-    const cab = (document.getElementById('btHoje') || {}).parentElement;
-    if (cab && cab.parentElement){ if (cab.nextElementSibling !== el) cab.after(el); }
-    else if (pilha.firstElementChild !== el) pilha.prepend(el);
-    if (el._h !== html){ const ab = el.querySelector('details[open]'); el.innerHTML = html; el._h = html; if (ab){ const d = el.querySelector('details'); if (d) d.open = true; } }
-    el._L = L;
-    el.onclick = ev => { if (ev.target.closest('[data-lk="resumo"]')){ abrirResumoDia(); return; } const b = ev.target.closest('.lph-i'); if (!b) return; const x = (b.dataset.g === 'p' ? el._L.prox : el._L.out)[+b.dataset.i]; if (!x) return;
-      if (x.g !== false){ const d = document.getElementById('dlgGestao'); if (!d || !d.open) abrirGestaoClientes(); }   /* as telas do cliente moram dentro da janela de Clientes */
-      x.f(); };
+    try { L = linhas(); } catch(e){ console.error(e); return; }
+    const n = L.filter(x => x.g === 3).length, bt = document.getElementById('btAlertas');
+    if (bt){ let s = bt.querySelector('.avc-n'); if (!n){ if (s) s.remove(); } else { if (!s){ s = document.createElement('span'); s.className = 'avc-n'; bt.appendChild(s); } if (s.textContent !== String(n)) s.textContent = n; }
+      bt.dataset.dica = 'Avisos'; bt.setAttribute('aria-label', n ? 'Avisos, ' + n + (n === 1 ? ' urgente' : ' urgentes') : 'Avisos'); bt.onclick = () => abrirAvisos(); }
+    if (document.documentElement.classList.contains('avc-on')) pintarPainel();
   };
-  if (typeof acpPainelPintar === 'function'){
-    const _ap = acpPainelPintar;
-    acpPainelPintar = function(){ const v = _ap.apply(this, arguments); try { lpHojePintar(); } catch(e){ console.error(e); } return v; };
-  }
-  if (typeof renderMesa === 'function'){ const _rm = renderMesa; renderMesa = function(){ const v = _rm.apply(this, arguments); setTimeout(() => { try { lpHojePintar(); } catch(_){} }, 0); return v; }; }
-  document.addEventListener('torre:pronta', () => setTimeout(lpHojePintar, 300));
+  window.avcFechar = function(){ if (!document.documentElement.classList.contains('avc-on')) return; document.documentElement.classList.remove('avc-on'); const b = document.getElementById('btAlertas'); if (b) b.focus({preventScroll:true}); };
+  abrirAvisos = abrirHoje = function(){ try { fecharFolha(); } catch(_){} montar(); aba = ''; abertas = {}; _h = ''; avcPintar(); pintarPainel(); document.documentElement.classList.add('avc-on'); const e = document.getElementById('avc'); e.querySelector('.avc-corpo').scrollTop = 0; e.focus({preventScroll:true}); };
+  let _t = 0; const logo = ms => { clearTimeout(_t); _t = setTimeout(avcPintar, ms); };
+  const depois = (n, ms) => { if (typeof window[n] === 'function'){ const f = window[n]; window[n] = function(){ const r = f.apply(this, arguments); logo(ms); return r; }; } };
+  ['eqVerComo', 'eqSairVisao', 'mtEntrarModo', 'mtSairModo', 'acpPainelPintar', 'renderMesa', 'mostrarAvisosRenovacao', 'avRedesenhar'].forEach(n => depois(n, 30));
+  SALVAR.etapa('Central de avisos', {depois(){ logo(600); }});
+  document.addEventListener('torre:pronta', () => logo(300));
 })();
 </script>
 <style id="limpa3-css">
