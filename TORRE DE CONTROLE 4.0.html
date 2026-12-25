@@ -39618,9 +39618,11 @@ function aplicarColuna(){
     b.querySelector('span').textContent = fechada ? 'Esticar menu' : 'Recolher menu';
   }
   montarColunaMenu();
-  if (!fechada) setTimeout(ajustarLarguraMenu, 0);
+  if (!fechada) pedirLarguraMenu();
 }
 function alternarColuna(){ DB.cfg.colunaFechada = !DB.cfg.colunaFechada; salvar(); aplicarColuna(); if (typeof esconderDica === 'function') esconderDica(); }
+let _lgT = 0;
+function pedirLarguraMenu(){ if (_lgT) return; _lgT = setTimeout(() => { _lgT = 0; ajustarLarguraMenu(); }, 0); }   /* 25/12/2026: vários pedidos seguidos viram uma medição só */
 function ajustarLarguraMenu(){
   ajustarLarguraTrilho();
   if (DB.cfg && DB.cfg.colunaFechada) return;   /* recolhida, a largura é fixa: só ícones */
@@ -42167,7 +42169,7 @@ function marcarPaleta(){
    ══════════════════════════════════════════════════════════════════════════════ */
 function aplicarEscala(e){
   document.documentElement.style.setProperty('--esc', e);
-  setTimeout(ajustarLarguraMenu, 0);
+  pedirLarguraMenu();
   DB.cfg.escala = e; salvar();
   $$('#segEscala button').forEach(b => b.classList.toggle('on', Number(b.dataset.e) === Number(e)));
   /* A largura de que cada tabela precisa é medida uma vez e guardada, senão a
@@ -42819,8 +42821,8 @@ function aplicarTudoBase(){
   aplicarColuna();
   if ($('#btColuna')) $('#btColuna').onclick = alternarColuna;
   if ($('#btColunaPe')) $('#btColunaPe').onclick = alternarColuna;
-  setTimeout(ajustarLarguraMenu, 0);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => ajustarLarguraMenu());
+  pedirLarguraMenu();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => pedirLarguraMenu());
   addEventListener('resize', () => ajustarLarguraTrilho(), {passive:true});
   document.documentElement.dataset.theme = DB.cfg.tema || 'breu';
   /* O tamanho do meio era 1.14 e ficou grande demais; passou a 1.07. Quem tinha
@@ -42866,9 +42868,23 @@ function aplicarTudoBase(){
   /* as siglas Y/W/J/F são as que a instrução da busca entende (antes as opções
      saíam de outra tabela, com o nome "undefined" e a cabine perdida na busca) */
   $('#bcCab').innerHTML = Object.entries(CABINES).map(([k, v]) => `<option value="${k}"${k === 'Y' ? ' selected' : ''}>${v.n}</option>`).join('');
-  Object.values(RENDER).forEach(f => { try{ f(); }catch(e){ console.error(e); } });
-  renderOpcoesCotacao();
-  ordenarSelects();
+  desenharTelas();
+}
+/* 25/12/2026: a tela aberta é desenhada na hora; as escondidas, uma de cada vez, logo depois que a Torre aparece.
+   Quem toca num menu antes disso não espera: irPara desenha a tela pedida na hora. */
+let _dtFila = [], _dtT = 0, _dtPronta = false;
+function desenharTelas(){
+  const um = k => { try { RENDER[k](); } catch(e){ console.error(e); } };
+  if (RENDER[vistaAtual]) um(vistaAtual);
+  if (vistaAtual !== 'comprar') um('comprar');   /* a calculadora guarda o preço de tabela que lê neste momento */
+  renderOpcoesCotacao(); ordenarSelects();
+  _dtFila = Object.keys(RENDER).filter(k => k !== vistaAtual && k !== 'comprar');
+  const passo = () => { _dtT = 0; let k = _dtFila.shift(); if (k === vistaAtual) k = _dtFila.shift();   /* a que abriu nesse meio-tempo já foi desenhada pelo irPara */
+    if (k) um(k);
+    if (_dtFila.length) _dtT = setTimeout(passo, 30); else { renderOpcoesCotacao(); ordenarSelects(); document.dispatchEvent(new Event('torre:telas')); } };
+  clearTimeout(_dtT); _dtT = setTimeout(passo, _dtPronta ? 30 : 9000);
+  if (!desenharTelas.lig){ desenharTelas.lig = 1; document.addEventListener('torre:pronta', () => { _dtPronta = true; if (_dtFila.length){ clearTimeout(_dtT); _dtT = setTimeout(passo2, 250); } }, {once:true}); }
+  function passo2(){ passo(); }
 }
 
 /* ── posicionador do balão de dica ──────────────────────────────────────────
@@ -61419,17 +61435,23 @@ svg[data-ic="prata"]{ stroke:url(#gIcPrata) !important; --ic:#8E9AB0; }
     usuarios:'anil', relogio:'brasa', calendario:'rosa', documento:'prata', carrinho:'jade', subir:'ceu', atualizar:'lilas', nuvem:'ceu', info:'anil',
     vendas:'jade', clientes:'anil', imposto:'prata', sair:'brasa', saldo:'ouro', fabrica:'brasa', rota2:'ceu', escudo:'jade', estrela:'ouro', trofeu:'ouro', brilho:'lilas'};
   const SEL = '.tb svg, .cm-item svg, .cm-titulo svg, .bm-item svg';
-  function pintar(){
-    document.querySelectorAll(SEL).forEach(sv => {
+  function pintar(l){
+    (l || document.querySelectorAll(SEL)).forEach(sv => {
       const u = sv.querySelector('use'); if (!u) return;
       const k = (u.getAttribute('href') || '').replace('#i-', ''); const c = COR[k];
       if (c){ if (sv.dataset.ic !== c) sv.dataset.ic = c; } else if (sv.dataset.ic) delete sv.dataset.ic;
     });
   }
-  let pend = false;
+  /* 25/12/2026: pinta só o que entrou ou mudou; antes relia a página inteira a cada mudança (1,3 s da abertura no celular) */
   new MutationObserver(ms => {
-    if (pend || !ms.some(m => m.addedNodes.length || m.attributeName === 'href')) return;
-    pend = true; queueMicrotask(() => { pend = false; pintar(); });
+    const l = new Set();
+    ms.forEach(m => {
+      if (m.type === 'attributes'){ const sv = m.target.closest && m.target.closest('svg'); if (sv && sv.matches(SEL)) l.add(sv); return; }
+      m.addedNodes.forEach(n => { if (n.nodeType !== 1 || !n.isConnected) return;
+        const sv = n.closest('svg'); if (sv){ if (sv.matches(SEL)) l.add(sv); return; }
+        if (n.firstElementChild) n.querySelectorAll(SEL).forEach(x => l.add(x)); });
+    });
+    if (l.size) pintar(l);
   }).observe(document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:['href']});
   if (document.body) pintar();
 })();
@@ -78071,6 +78093,10 @@ catch(e){ld.textContent='Este link está incompleto. Peça o link completo a que
 /* nas outras abas (27/11/2026): o mesmo anel do Painel; o texto do anel em até 3 linhas */
 .heroi.sis .mpn-anel-txt span{ max-width:140px; }
 .heroi.sis.sem-anel .mpn-grid{ grid-template-columns:minmax(0,1fr) !important; }
+/* 25/12/2026: painel sem o anel, no tablet: o texto não pede mais a 2ª coluna (os indicadores caíam numa coluna de largura zero) */
+.heroi.sis:is(.sem-anel, .compacto) :is(.mpn-cab, .mpn-chips, .mpn-fluxo){ grid-column:1 / -1; }
+@container (max-width:439px){ :is(#mpn, .heroi.sis) .mpn-grid{ grid-template-columns:minmax(0,1fr); } }
+@media (max-width:640px){ @container (max-width:860px) and (min-width:440px){ :is(#mpn, .heroi.sis:not(.sem-anel):not(.compacto)) .mpn-grid{ grid-template-columns:200px minmax(0,1fr); } } }
 @media (max-width:640px){ .mpn-fluxo{ grid-template-columns:repeat(3, minmax(0,1fr)); row-gap:22px; } .mpn-fluxo::before{ display:none; } .mpn-num{ font-size:min(calc(20px * var(--esc, 1)), 8.4cqi); }
   .mpn-faixa{ padding:16px 16px 16px 20px; } .mpn-bts{ width:100%; } .mpn-bt{ flex:1 1 auto; justify-content:center; padding:10px 12px; } .mpn-faixa-sub{ white-space:normal; } .mpn-pe .mpn-bt{ width:100%; } }
 </style>
@@ -78897,8 +78923,9 @@ button.fxs:hover .fxs-tit{ text-decoration:underline; text-decoration-thickness:
   const NOME_ABA = id => { const b = document.querySelector(`.abas .aba[data-aba="${id}"]`); return b ? b.textContent.replace(/\d+/g, '').replace(/\s+/g, ' ').trim() : ''; };
   const NOME_VISTA = v => (typeof TITULOS !== 'undefined' && TITULOS[v] && (TITULOS[v][0] || TITULOS[v].t || TITULOS[v])) || v;
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+  let _avs = null;   /* 25/12/2026: a varredura calcula os avisos uma vez para todos os painéis (antes, uma vez por painel) */
   function itens(v, aba){
-    let l = []; try { l = (typeof avisos === 'function' ? avisos() : []).filter(a => a.ir); } catch(e){}
+    let l = []; try { l = (_avs || (typeof avisos === 'function' ? avisos() : [])).filter(a => a.ir); } catch(e){}
     if (!(v === 'mesa' && aba === 'ms-hoje')) l = l.filter(a => a.ir[0] === v && (!aba || !a.ir[1] || a.ir[1] === aba));
     return l.sort((a, b) => (b.grau - a.grau) || ((a.dias ?? 99) - (b.dias ?? 99)));
   }
@@ -78979,11 +79006,12 @@ button.fxs:hover .fxs-tit{ text-decoration:underline; text-decoration-thickness:
     f.hidden = painel.hidden || getComputedStyle(painel).display === 'none' || (painel.offsetParent === null && !!(pa ? pa.offsetParent : vista.offsetParent));
   }
   function varrer(){
-    document.querySelectorAll('.heroi.sis, #mpn, .grade.painel-num').forEach(p => {
+    try { _avs = typeof avisos === 'function' ? avisos() : []; } catch(e){ _avs = null; }
+    try { document.querySelectorAll('.heroi.sis, #mpn, .grade.painel-num').forEach(p => {
       if (p.id === 'mesaHeroi') return;
       if (p.classList.contains('heroi-unico')) { const f = p.nextElementSibling; if (f && f.classList.contains('fxs')) f.remove(); return; }
       try { montar(p); } catch(e){ console.error(e); }
-    });
+    }); } finally { _avs = null; }
     requestAnimationFrame(() => document.querySelectorAll('.fxs').forEach(espacar));
   }
   /* espaço medido (05/11/2026): do fim do painel até o texto da faixa e do fim do
@@ -94856,6 +94884,118 @@ html.troca-firme .coluna-menu *, html.troca-firme #trilhoNav *, html.troca-firme
     catch(_){ fim(); if (!foi) vai(); return; }
     t.ready.catch(() => {}); t.updateCallbackDone.catch(e => console.error(e)); t.finished.then(fim, fim);
   }, true);
+})();
+</script>
+<style id="trm-css">
+#dlgTermos .dr-painel{ max-width:760px; margin-inline:auto; }
+html.conta-fora body > #dlgTermos[open]{ visibility:visible !important; }
+.trm-txt{ font-size:calc(14.5px * var(--esc)); line-height:1.6; color:var(--giz-2); }
+.trm-txt h3{ margin:22px 0 6px; font-size:calc(16px * var(--esc)); color:var(--giz); }
+.trm-txt p{ margin:0 0 10px; } .trm-txt ul{ margin:0 0 10px; padding-left:20px; } .trm-txt li{ margin:0 0 5px; } .trm-txt b{ color:var(--giz); }
+.trm-abas{ margin-bottom:14px; }
+.trm-ok{ display:flex; align-items:flex-start; gap:10px; margin:0; cursor:pointer; font-size:calc(14px * var(--esc)); line-height:1.45; }
+.trm-ok input{ width:20px; height:20px; flex:none; margin:0; accent-color:var(--ouro); }
+#dlgTermos .dr-pe.trm-gate{ flex-wrap:wrap; gap:12px; } .dr-pe.trm-gate .trm-ok{ flex:1 1 300px; text-align:left; }
+@media (max-width:640px){ #dlgTermos .dr-pe.trm-gate .trm-ok{ order:-9; flex:1 1 100%; } }
+.trm-ed textarea{ width:100%; min-height:46vh; font:400 calc(14px * var(--esc))/1.55 inherit; font-family:inherit; }
+#contaTela .trm-links{ margin:14px 0 0; text-align:center; font-size:calc(12.5px * var(--esc)); color:var(--grafite); } #contaTela .trm-links button{ all:unset; cursor:pointer; text-decoration:underline; text-underline-offset:3px; } #contaTela .trm-links button:focus-visible{ outline:2px solid var(--ouro); outline-offset:2px; }
+.trm-adm{ padding:4px 16px 16px; } .trm-adm .trm-bts{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+</style>
+<script id="trm-js">
+/* ══ TERMOS DE USO E PRIVACIDADE (25/12/2026) ══ Os textos ficam no servidor (torre_textos). Enquanto não forem publicados, nada aparece para ninguém.
+   Publicou: o link entra na tela de entrada e em Meu perfil, e cada usuário aceita uma vez, com data e hora no servidor. Mudou o texto: aceita de novo. */
+const _trm = {pub:null, rasc:null, lido:0};
+const trmData = t => new Date(t).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit', year:'numeric'});
+function trmHTML(t){
+  const f = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); let h = '', ul = false; const fecha = () => { if (ul){ h += '</ul>'; ul = false; } };
+  String(t || '').split(/\r?\n/).forEach(l => { l = l.trim(); if (/^- /.test(l)){ if (!ul){ h += '<ul>'; ul = true; } h += `<li>${f(l.slice(2))}</li>`; return; } fecha(); if (!l) return; h += /^## /.test(l) ? `<h3>${f(l.slice(3))}</h3>` : `<p>${f(l)}</p>`; });
+  fecha(); return h;
+}
+async function trmLer(){
+  try {
+    const q = '/rest/v1/torre_textos?select=*&order=id.desc&limit=20', r = contaAtiva() ? await contaRest('GET', q) : await contaApi(q, {method:'GET'});
+    if (!r.ok) return false; const l = r.j || [];
+    _trm.pub = l.filter(x => x.publicado_em).sort((a, b) => a.publicado_em < b.publicado_em ? 1 : -1)[0] || null; _trm.rasc = l.find(x => !x.publicado_em) || null; _trm.lido = Date.now(); return true;
+  } catch(_){ return false; }
+}
+function trmAbrir(qual, op = {}){
+  const x = op.rascunho ? _trm.rasc : _trm.pub; if (!x) return; let aba = qual || 'termos';
+  const d = _janela('dlgTermos', 'eq trm'); d.oncancel = op.aceite ? ev => ev.preventDefault() : null;
+  const pinta = () => {
+    d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-documento"/></svg></span><div><h2>${op.aceite ? 'Antes de continuar' : 'Termos e privacidade'}</h2><p>${op.aceite ? 'Leia os dois textos e marque que concorda.' : op.rascunho ? 'Rascunho: ninguém além de você vê.' : 'Valem desde ' + trmData(x.publicado_em) + '.'}</p></div></div></div>
+      <div class="dr-corpo"><div class="eq-vista"><div class="seg trm-abas" role="tablist"><button type="button" role="tab" data-t="termos" aria-selected="${aba === 'termos'}" class="${aba === 'termos' ? 'on' : ''}">Termos de uso</button><button type="button" role="tab" data-t="privacidade" aria-selected="${aba !== 'termos'}" class="${aba !== 'termos' ? 'on' : ''}">Privacidade</button></div><div class="trm-txt">${trmHTML(x[aba])}</div></div></div>
+      <footer class="dr-pe${op.aceite ? ' trm-gate' : ''}">${op.aceite ? `<label class="trm-ok"><input type="checkbox" id="trmOk"><span>Li e aceito os Termos de uso e li o Aviso de privacidade.</span></label><button type="button" class="bt perigo" id="trmSair">Sair</button><button type="button" class="bt primario" id="trmVai" disabled><svg><use href="#i-ok"/></svg>Continuar</button>` : '<button type="button" class="bt perigo" id="trmF">Fechar</button>'}</footer></div>`;
+    d.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const m = d.querySelector('#trmOk'), v = m && m.checked; aba = b.dataset.t; pinta(); if (v){ d.querySelector('#trmOk').checked = true; d.querySelector('#trmVai').disabled = false; } });
+    const S = q => d.querySelector(q);
+    if (S('#trmF')) S('#trmF').onclick = () => d.close();
+    if (op.aceite){
+      S('#trmOk').onchange = ev => { S('#trmVai').disabled = !ev.target.checked; };
+      S('#trmSair').onclick = () => { d.close(); mtSairJa(); };
+      S('#trmVai').onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
+        try { const r = await contaRest('POST', '/rest/v1/rpc/torre_aceitar', {p_texto:x.id}); if (!r.ok || !r.j) throw new Error(); try { localStorage.setItem('torre-termos', contaSessao().user.id + ':' + x.id); } catch(_){} d.close(); avisar('Aceite registrado. Boa viagem com as suas milhas!', 'ok'); }
+        catch(_){ b.disabled = false; avisar('Não deu para registrar agora. Confira a internet e toque de novo.', 'alerta'); } };
+    }
+  };
+  pinta(); if (!d.open){ d.showModal(); travarFundo(true); }
+}
+/* o usuário (nunca o dono): aceita uma vez cada versão publicada */
+async function trmConferir(){
+  if (!window._mtSou || !contaAtiva()) return; if (!await trmLer() || !_trm.pub || !window._mtSou) return;
+  const k = contaSessao().user.id + ':' + _trm.pub.id; try { if (localStorage.getItem('torre-termos') === k) return; } catch(_){}
+  try { const r = await contaRest('GET', `/rest/v1/torre_aceites?select=id&user_id=eq.${contaSessao().user.id}&texto_id=eq.${_trm.pub.id}`); if (!r.ok) return; if ((r.j || []).length){ try { localStorage.setItem('torre-termos', k); } catch(_){} return; } } catch(_){ return; }
+  const d = document.getElementById('dlgTermos'); if (!(d && d.open)) trmAbrir('termos', {aceite:true});
+}
+/* o dono: lê, corrige o rascunho e publica, em Usuários */
+function trmEditar(){
+  const base = _trm.rasc || _trm.pub || {termos:'', privacidade:''}, v = {termos:base.termos, privacidade:base.privacidade}; let aba = 'termos';
+  const d = _janela('dlgTermos', 'eq trm'); d.oncancel = null;
+  const guarda = () => { const t = d.querySelector('textarea'); if (t) v[aba] = t.value; };
+  const pinta = () => {
+    d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-lapis"/></svg></span><div><h2>Corrigir os textos</h2><p>Cole aqui o que o advogado mudou. Título começa com ##, item de lista com -.</p></div></div></div>
+      <div class="dr-corpo"><div class="eq-vista trm-ed"><div class="seg trm-abas"><button type="button" data-t="termos" class="${aba === 'termos' ? 'on' : ''}">Termos de uso</button><button type="button" data-t="privacidade" class="${aba !== 'termos' ? 'on' : ''}">Privacidade</button></div><textarea aria-label="${aba === 'termos' ? 'Termos de uso' : 'Aviso de privacidade'}">${esc(v[aba])}</textarea></div></div>
+      <footer class="dr-pe"><button type="button" class="bt perigo" id="trmF">Fechar</button><button type="button" class="bt primario" id="trmS"><svg><use href="#i-ok"/></svg>Salvar rascunho</button></footer></div>`;
+    d.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { guarda(); aba = b.dataset.t; pinta(); });
+    d.querySelector('#trmF').onclick = () => d.close();
+    d.querySelector('#trmS').onclick = async () => { guarda(); if (v.termos.trim().length < 200 || v.privacidade.trim().length < 200) return avisar('Um dos textos está vazio ou curto demais.', 'alerta');
+      const c = {termos:v.termos.trim(), privacidade:v.privacidade.trim()}, r = _trm.rasc ? await contaRest('PATCH', '/rest/v1/torre_textos?id=eq.' + _trm.rasc.id, c, 'return=representation') : await contaRest('POST', '/rest/v1/torre_textos', c, 'return=representation');
+      if (!r.ok || !(r.j || []).length) return avisar('Não deu para salvar agora. Tente de novo.', 'alerta'); await trmLer(); d.close(); avisar('Rascunho salvo. Só você vê.', 'ok'); trmPainel(); };
+  };
+  pinta(); if (!d.open){ d.showModal(); travarFundo(true); }
+}
+function trmPublicar(){
+  const d = _janela('dlgTermos', 'eq trm'); d.oncancel = null;
+  d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-documento"/></svg></span><div><h2>Publicar os textos?</h2><p>Só depois da conferência do advogado.</p></div></div></div>
+    <div class="dr-corpo"><div class="eq-vista trm-txt"><p>Ao publicar:</p><ul><li>o link aparece na tela de entrada da Torre;</li><li>cada usuário lê e aceita uma vez ao entrar, com data e hora gravadas;</li><li>este texto não muda mais. Para corrigir depois, você publica uma versão nova.</li></ul></div></div>
+    <footer class="dr-pe trm-gate"><label class="trm-ok"><input type="checkbox" id="trmOk"><span>Um advogado conferiu os dois textos.</span></label><button type="button" class="bt perigo" id="trmF">Fechar</button><button type="button" class="bt primario" id="trmP" disabled><svg><use href="#i-ok"/></svg>Publicar</button></footer></div>`;
+  d.querySelector('#trmOk').onchange = ev => { d.querySelector('#trmP').disabled = !ev.target.checked; }; d.querySelector('#trmF').onclick = () => d.close();
+  d.querySelector('#trmP').onclick = async ev => { ev.currentTarget.disabled = true; const r = await contaRest('PATCH', '/rest/v1/torre_textos?id=eq.' + _trm.rasc.id, {publicado_em:new Date().toISOString()}, 'return=representation');
+    if (!r.ok || !(r.j || []).length){ ev.target.disabled = false; return avisar('Não deu para publicar agora. Tente de novo.', 'alerta'); } await trmLer(); d.close(); avisar('Publicado. Os usuários aceitam na próxima entrada.', 'ok'); trmPainel(); };
+  if (!d.open){ d.showModal(); travarFundo(true); }
+}
+async function trmPainel(){
+  const d = document.getElementById('dlgMentoria'), cx = d && d.querySelector('#trmAdm'); if (!cx) return;
+  let ac = []; if (_trm.pub) try { const r = await contaRest('GET', `/rest/v1/torre_aceites?select=email,aceito_em&texto_id=eq.${_trm.pub.id}&order=aceito_em.desc`); if (r.ok) ac = r.j || []; } catch(_){}
+  if (!cx.isConnected) return;
+  const p = _trm.pub, r = _trm.rasc, at = mtDB().filter(m => mtSituacao(m) === 'ativo'), ok = at.filter(m => ac.some(a => a.email === String(m.email).toLowerCase())).length;
+  cx.innerHTML = `<p class="ct31-vazio">${p ? `<b>No ar desde ${trmData(p.publicado_em)}.</b> ${ok} de ${at.length} com acesso já aceitaram.` : r ? '<b>Rascunho pronto, ainda não publicado.</b> Falta a conferência do advogado.' : 'Ainda sem textos.'}${p && r ? ' Há um rascunho novo guardado.' : ''}</p>
+    ${ac.length ? `<details><summary>Quem aceitou</summary><ul>${ac.map(a => `<li>${esc(a.email)}, ${esc(mtAcessoTexto(a.aceito_em))}</li>`).join('')}</ul></details>` : ''}
+    <div class="trm-bts">${p || r ? `<button type="button" class="bt p fantasma" data-x="ver"><svg><use href="#i-olho"/></svg>Ler</button>` : ''}<button type="button" class="bt p fantasma" data-x="ed"><svg><use href="#i-lapis"/></svg>Corrigir</button>${r ? '<button type="button" class="bt p fantasma" data-x="pub"><svg><use href="#i-ok"/></svg>Publicar</button>' : ''}</div>`;
+  const F = {ver:() => trmAbrir('termos', {rascunho:!!r}), ed:trmEditar, pub:trmPublicar}; cx.querySelectorAll('[data-x]').forEach(b => b.onclick = F[b.dataset.x]);
+}
+(function(){
+  /* tela de entrada: o link só existe com os textos publicados */
+  const _ct = contaTela; let pediu = 0;
+  const poe = () => { const f = document.querySelector('#contaTela .ct-form'); if (!f || !_trm.pub || f.querySelector('.trm-links')) return;
+    f.insertAdjacentHTML('beforeend', '<p class="trm-links"><button type="button" data-t="termos">Termos de uso</button> · <button type="button" data-t="privacidade">Privacidade</button></p>'); f.querySelectorAll('.trm-links button').forEach(b => b.onclick = () => trmAbrir(b.dataset.t)); };
+  contaTela = function(){ const v = _ct.apply(this, arguments); poe(); if (!pediu){ pediu = 1; trmLer().then(poe); } return v; };
+  const _en = mtEntrarModo; mtEntrarModo = function(){ const v = _en.apply(this, arguments); setTimeout(trmConferir, 900); return v; };
+  /* Meu perfil do usuário: ler os textos, baixar e pedir a exclusão */
+  const _mc = mtMeuCartao; mtMeuCartao = function(){ const h = _mc.apply(this, arguments); if (!h || !_trm.pub) return h; const z = mtZapDigitos(((window._mtSou || {}).row || {}).mentor_zap);
+    return h.replace(/<\/div><\/div>\s*$/, `<button type="button" class="bt fantasma p" onclick="fecharFolha(); trmAbrir('termos')"><svg><use href="#i-documento"/></svg>Termos e privacidade</button><button type="button" class="bt fantasma p" onclick="exportar()"><svg><use href="#i-baixar"/></svg>Baixar meus dados</button>${z ? `<a class="bt fantasma p" href="https://wa.me/${z}?text=${encodeURIComponent('Olá! Quero pedir a exclusão dos meus dados da Torre de Controle. Meu e-mail de acesso: ' + (window._mtSou.email || ''))}" target="_blank" rel="noopener"><svg><use href="#i-lixo"/></svg>Pedir exclusão dos dados</a>` : ''}</div></div>`); };
+  /* Usuários: o quadro do dono, recolhido */
+  const _dl = mtDesenharLista; mtDesenharLista = function(d){ const v = _dl.apply(this, arguments); d = d || document.getElementById('dlgMentoria'); const cf = d && d.querySelector('.lp-mtcfg'); if (!cf || !_trm.lido && !contaAtiva()) return v;
+    const poeAdm = () => { if (!cf.isConnected || d.querySelector('#trmAdm') || !(_trm.pub || _trm.rasc)) return; const x = document.createElement('details'); x.className = 'lp-mtcfg'; x.innerHTML = `<summary><svg aria-hidden="true"><use href="#i-documento"/></svg>Termos e privacidade <small>· ${_trm.pub ? 'no ar' : 'rascunho, falta o advogado'}</small></summary><div class="trm-adm" id="trmAdm"></div>`; cf.after(x); trmPainel(); };
+    if (_trm.lido) poeAdm(); else trmLer().then(poeAdm); return v; };
 })();
 </script>
 <script id="calma-js">
