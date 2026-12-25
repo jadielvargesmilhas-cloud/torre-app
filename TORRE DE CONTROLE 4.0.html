@@ -80412,7 +80412,7 @@ function mtSalvar(orig){
 }
 function mtTextoConvite(m){
   const pn = String(m.nome || '').split(' ')[0], ass = mtEhAssinatura(m);
-  return `Olá, ${pn}! ${ass ? 'Sua assinatura da Torre de Controle está liberada.' : `Seu acesso à ${mtProdutoDe(m)} está liberado, com a Torre de Controle de bônus.`}\n\n1. Abra este endereço: ${mtLinkPagina(m)}\n2. Toque em "Primeiro acesso: criar senha" e use este e-mail: ${m.email}\n3. Confirme o e-mail pelo link que vai chegar e entre com a sua senha.\n\n${m.validade ? `Seu acesso vale até ${mtData(m.validade)}.\n\n` : ''}Qualquer dúvida, é só me chamar aqui.`;
+  return `Olá, ${pn}! ${ass ? 'Sua assinatura da Torre de Controle está liberada.' : `Seu acesso à ${mtProdutoDe(m).replace(/ \(.*\)$/, '')} está liberado, com a Torre de Controle de bônus.`}\n\n1. Abra este endereço: ${mtLinkPagina(m)}\n2. Toque em "Primeiro acesso: criar senha" e use este e-mail: ${m.email}\n3. Confirme o e-mail pelo link que vai chegar e entre com a sua senha.\n\n${m.renova ? 'Seu acesso se renova sozinho a cada pagamento.\n\n' : m.validade ? `Seu acesso vale até ${mtData(m.validade)}.\n\n` : ''}Qualquer dúvida, é só me chamar aqui.`;
 }
 function mtConvite(id, novo){
   const d = document.getElementById('dlgMentoria'), m = mtDB().find(x => x.id === id); if (!d || !m) return;
@@ -93120,6 +93120,7 @@ function balAbrir(aba){
   const h = hojeISO(); _bal = {aba:aba || 'resultado', modo:'ano', ano:Number(h.slice(0, 4)), ym:h.slice(0, 7), cat:'', fonte:'', sel:'', ver:'mes', pg:0, est:'conta', hm:null};
   const d = _janela('dlgBalanco', 'eq gc bal'); balDesenhar();
   if (!d.open){ d.showModal(); travarFundo(true); }
+  hmSincronizar(true);
 }
 function balDesenhar(){
   const d = document.getElementById('dlgBalanco'); if (!d || !_bal) return;
@@ -93270,20 +93271,35 @@ function hmImportar(ls){
     let ct = ctDB().find(c => c.id === cid);
     if (!ct){ if (cli && !ctDB().some(c => c.clienteId === cli.id)) ctGravar(Object.assign(ctPadrao(cli), {criado:Date.now()}));   /* o contrato da viagem dele não some */
       ct = ctGravar({id:cid, clienteId:cli ? cli.id : '', nome:x.nome, email:x.mail, cat:x.cat, titulo:x.prod, inicio:x.data, fim:'', sit:'ativo', origem:'hotmart', criado:Date.now()}); ctBonus(ct); }
-    const r = {id, contratoId:ct.id, fonte:'hotmart', valor:centavos(x.bruto), custo:centavos(x.bruto - x.liq), data:x.data, desc:x.prod, recebido:true, status:x.status, origem:'hotmart'};
+    const r = {id, contratoId:ct.id, fonte:'hotmart', valor:centavos(x.bruto), custo:centavos(x.bruto - x.liq), data:x.data, desc:x.prod, recebido:true, status:x.status, origem:'hotmart'}; if (x.moeda && !/BRL|R\$|real/i.test(x.moeda)) r.moeda = x.moeda;
     if (!v){ DB.receitas.push(Object.assign(r, {criado:Date.now()})); novas++; } else if (v.sit === 'estornada' || v.valor !== r.valor || v.custo !== r.custo){ delete v.sit; Object.assign(v, r); mud++; }
   });
   salvar(); return {novas, mud};
 }
 function balHotmart(el, pe){
-  const ja = ctReceitas().filter(x => x.origem === 'hotmart' && x.sit !== 'estornada'), ult = ja.map(x => x.data).sort().pop(), P = _bal.hm;
-  el.innerHTML = `<p class="ct31-vazio" style="margin-bottom:12px">${ja.length ? `${ja.length === 1 ? '1 venda importada' : ja.length + ' vendas importadas'}, a última de ${gcDataTxt(ult)}.` : 'Nenhuma venda importada ainda.'} Uma vez por mês: na Hotmart, abra <b>Vendas</b>, toque em <b>Exportar</b>, escolha <b>CSV</b> e traga o arquivo aqui. Venda repetida não entra em dobro.</p>
-    <input type="file" id="hmArq" accept=".csv,text/csv,text/plain" hidden><button type="button" class="bt primario" id="hmEsc"><svg><use href="#i-subir"/></svg>Escolher a planilha</button>
+  const P = _bal.hm, C = _hmS.cfg, lig = !!(C && C.ligado_em), vs = ctReceitas().filter(x => x.origem === 'hotmart').sort((a, b) => String(b.data).localeCompare(String(a.data)) || (b.criado || 0) - (a.criado || 0));
+  const quando = t => { const d = new Date(t); return d.toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) + ' às ' + d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}); };
+  const recusa = lig && C.recusado_em && (!C.ultimo_aviso || C.recusado_em > C.ultimo_aviso);
+  const troca = `<div class="hm-cod"><div class="campo"><label>Código da Hotmart (hottok)</label><input type="password" id="hmTok" autocomplete="off" spellcheck="false" placeholder="cole aqui"></div><button type="button" class="bt primario" id="hmLigar"><svg><use href="#i-ok"/></svg>${lig ? 'Trocar o código' : 'Ligar'}</button></div><p class="ct31-vazio">O código fica na Hotmart, em Ferramentas › Webhook › Autenticação. A Torre guarda só uma impressão dele, não o código.</p>`;
+  const linha = x => { const ct = ctDB().find(c => c.id === x.contratoId) || {}, u = ct.email && mtDB().find(m => m.email === ct.email), volta = x.sit === 'estornada';
+    return `<div class="ct31-rec hm-venda"><div><b>${esc(ct.nome || 'Comprador')}</b><small>${esc(x.desc || '')} · ${gcDataTxt(x.data)}${volta ? ' · <span style="color:var(--brasa)">devolvida</span>' : ''}${x.moeda && x.moeda !== 'BRL' ? ' · <span style="color:var(--ouro)">em ' + esc(x.moeda) + ', confira</span>' : ''}</small>${u ? `<small>${mtSituacao(u) === 'ativo' ? 'Torre até ' + mtData(u.validade) : 'Torre sem acesso'}</small>` : ''}</div><b>${gcReais(centavos((x.valor || 0) - (x.custo || 0)))}</b>${u && !volta && mtSituacao(u) === 'ativo' ? `<button type="button" class="bt p fantasma" data-hmconv="${esc(u.id)}"><svg><use href="#i-link"/></svg>Convite</button>` : '<span></span>'}</div>`; };
+  const planilha = `<input type="file" id="hmArq" accept=".csv,text/csv,text/plain" hidden><button type="button" class="bt primario" id="hmEsc"><svg><use href="#i-subir"/></svg>Escolher a planilha</button>`;
+  const imp = `<p class="ct31-vazio" style="margin-bottom:10px">Serve para vendas antigas. Na Hotmart: Vendas › Exportar › CSV. Venda repetida não entra em dobro.</p>${planilha}
     ${P && P.erro ? `<div class="ge-alerta" style="margin-top:12px"><svg><use href="#i-alerta"/></svg><span>${esc(P.erro)}</span></div>` : ''}
     ${P && P.ls ? (() => { const ok = P.ls.filter(x => x.ok), nv = ok.filter(x => !ctReceitas().some(r => r.id === 'hm-' + x.tr)), es = P.ls.filter(x => x.volta), mo = ok.filter(x => x.moeda && !/BRL|R\$|real/i.test(x.moeda)); return `<div class="gr-tit"><div class="eq-tit">Confira antes de gravar</div></div>
       <div class="ge-stats"><div class="ge-stat lucro"><small>Você recebe</small><b>${gcReais(soma(nv.map(x => x.liq)))}</b></div><div class="ge-stat"><small>Vendas novas</small><b>${nv.length}</b></div><div class="ge-stat"><small>Já estavam</small><b>${ok.length - nv.length}</b></div><div class="ge-stat"><small>Devolvidas</small><b>${es.length}</b></div></div>
       ${mo.length ? `<div class="ge-alerta"><svg><use href="#i-alerta"/></svg><span>${mo.length} em outra moeda: confira o valor em reais antes de gravar.</span></div>` : ''}
       <div class="bal-lista">${[...new Set(nv.map(x => x.prod))].map(p => { const l = nv.filter(x => x.prod === p); return `<div class="ct31-rec"><div><b>${esc(p)}</b><small>${l.length === 1 ? '1 venda' : l.length + ' vendas'} · ${gcReais(soma(l.map(x => x.liq)))}</small></div><select data-hmp="${esc(p)}" data-ordem="natural" aria-label="Categoria de ${esc(p)}" style="grid-column:2 / -1">${['educacao', 'gestao', 'torre'].map(k => `<option value="${k}"${l[0].cat === k ? ' selected' : ''}>${CT_CATS[k].n}</option>`).join('')}</select></div>`; }).join('')}</div>`; })() : ''}`;
+  el.innerHTML = `<div class="ge-alerta${recusa ? '' : ' info'} hm-est" style="margin-top:0"><svg><use href="#${recusa ? 'i-alerta' : lig ? 'i-ok' : 'i-info'}"/></svg><span>${recusa ? '<b>Chegou um aviso com o código diferente.</b> Copie de novo o código na Hotmart e troque abaixo.' : lig ? `<b>Hotmart ligada.</b> Comprou, a venda entra aqui e o acesso à Torre é liberado sozinho. ${C.ultimo_aviso ? 'Último aviso: ' + quando(C.ultimo_aviso) + '.' : 'Nenhum aviso ainda.'}` : C ? '<b>Falta ligar a Hotmart.</b> Depois disso, a venda entra aqui e o acesso à Torre é liberado sozinho.' : contaAtiva() ? 'Verificando a ligação com a Hotmart.' : 'Entre na sua conta para ligar a Hotmart.'}</span></div>
+    ${C && !lig ? troca : ''}
+    ${vs.length ? `<div class="gr-tit"><div class="eq-tit">Vendas</div><small class="fraco">o que você recebe em cada uma</small></div>${balPaginas(vs.map(linha), _bal)}` : lig ? '<p class="ct31-vazio" style="margin-top:14px">Nenhuma venda ainda.</p>' : ''}
+    <details class="bal-est hm-dobra" data-hmd="plan"${P || _bal.hmd === 'plan' ? ' open' : ''}><summary><svg><use href="#i-subir"/></svg><b>Trazer vendas pela planilha</b></summary><div class="hm-dentro">${imp}</div></details>
+    ${lig ? `<details class="bal-est hm-dobra" data-hmd="cod"${recusa || _bal.hmd === 'cod' ? ' open' : ''}><summary><svg><use href="#i-chave"/></svg><b>Código da Hotmart</b></summary><div class="hm-dentro">${troca}</div></details>` : ''}`;
+  balLigarPag(el, _bal);
+  el.querySelectorAll('[data-hmd]').forEach(x => x.ontoggle = () => { if (x.open) _bal.hmd = x.dataset.hmd; else if (_bal.hmd === x.dataset.hmd) _bal.hmd = ''; });
+  el.querySelectorAll('[data-hmconv]').forEach(b => b.onclick = () => hmConvite(b.dataset.hmconv));
+  const lg = el.querySelector('#hmLigar'); if (lg) lg.onclick = () => hmLigar(el.querySelector('#hmTok'), lg);
+  if (ctReceitas().some(x => x.hmNovo || x.hmVolta)){ ctReceitas().forEach(x => { delete x.hmNovo; delete x.hmVolta; }); salvar(); }
   const arq = el.querySelector('#hmArq'); el.querySelector('#hmEsc').onclick = () => arq.click();
   arq.onchange = async () => { const f = arq.files[0]; if (!f) return; try { const b = await f.arrayBuffer(); if (new Uint8Array(b)[0] === 0x50 || new Uint8Array(b)[0] === 0xD0) throw new Error('Este arquivo é do Excel. Na Hotmart, exporte de novo escolhendo CSV.'); let t = new TextDecoder('utf-8').decode(b); if (t.includes('\uFFFD')) t = new TextDecoder('windows-1252').decode(b); _bal.hm = {ls:hmLer(t)}; } catch(e){ _bal.hm = {erro:e.message}; } balDesenhar(); };
   el.querySelectorAll('[data-hmp]').forEach(s => s.onchange = () => { P.ls.forEach(x => { if (x.prod === s.dataset.hmp) x.cat = s.value; }); });
@@ -93395,6 +93411,97 @@ GC_FICHA.etapa('Contratos', {depois(){
   const botao = () => { const g = document.querySelector('.trilho-dir .trilho-nav .tb-gc'); if (!g || g.parentElement.querySelector('.tb-bal')) return;
     g.insertAdjacentHTML('afterend', '<button type="button" class="tb tb-bal r31" onclick="balAbrir()" data-dica="Balanço: o que a VEM ganhou, por categoria e por fonte, os contratos e o estoque de milhas" data-dica-lado="esquerda" aria-label="Balanço"><svg><use href="#i-grafico"/></svg><span>Balanço</span></button>'); };
   botao(); document.addEventListener('torre:pronta', botao); new MutationObserver(botao).observe(document.querySelector('.trilho-dir .trilho-nav') || document.body, {childList:true});
+})();
+</script>
+<style id="hmauto-css">
+.hm-cod{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 12px; margin:14px 0 8px; }
+.hm-cod .campo{ flex:1 1 240px; min-width:0; margin:0; }
+.hm-dobra{ margin:14px 0 0; }
+.hm-dobra + .hm-dobra{ margin-top:8px; }
+.hm-dobra > summary{ display:grid; grid-template-columns:19px minmax(0,1fr); }
+.hm-dobra > summary svg{ width:19px; height:19px; fill:none; stroke:var(--grafite); stroke-width:1.9; }
+.hm-dentro{ padding:2px 14px 14px; }
+.hm-dentro .hm-cod{ margin-top:4px; }
+.bal-duas > .hm-venda{ height:100%; box-sizing:border-box; align-content:start; }
+</style>
+<script id="hmauto-js">
+/* ══ HOTMART AUTOMÁTICA (24/12/2026) ══ A Hotmart avisa o servidor (função hotmart-webhook), que confere o código, guarda o aviso e
+   libera, renova ou encerra o acesso na hora. Aqui a Torre só busca o que chegou: a venda entra no Balanço e a pessoa em Usuários. */
+const _hmS = {cfg:null, em:0, indo:null};
+const hmChaves = o => JSON.stringify(Object.keys(o || {}).sort().map(k => [k, o[k]]));
+function hmPode(){ if (!contaAtiva() || window._mtSou) return false; const c = mtCacheLer(); return !(c && (c.row || c.admin === false)); }
+/* todos os avisos de cada compra viram uma linha só; devolução vale mais que aprovação, em qualquer ordem de chegada */
+function hmDosAvisos(evs){
+  const T = new Map(); evs.filter(e => e.transacao && !e.teste).forEach(e => { if (!T.has(e.transacao)) T.set(e.transacao, []); T.get(e.transacao).push(e); });
+  return [...T].map(([tr, l]) => {
+    const pg = l.filter(e => /^PURCHASE_(APPROVED|COMPLETE)$/.test(e.evento)), vt = l.find(e => /^PURCHASE_(REFUNDED|CHARGEBACK|CANCELED)$/.test(e.evento) && e.status !== 'PARTIALLY_REFUNDED'), pc = l.some(e => e.status === 'PARTIALLY_REFUNDED');
+    const b = pg.find(e => e.liquido != null) || pg[0] || l[0], num = v => v == null ? null : Number(v), liq = num(b.liquido) ?? num(b.bruto) ?? 0, d = new Date(b.data);
+    return {tr, ok:pg.length > 0 && !vt, volta:!!vt, status:vt ? (vt.evento === 'PURCHASE_CHARGEBACK' ? 'Contestada' : 'Devolvida') : pc ? 'Devolvida em parte' : 'Aprovada', prod:b.produto || 'Produto da Hotmart', nome:b.nome || 'Comprador da Hotmart', mail:String(b.email || '').toLowerCase(), data:`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, bruto:Math.max(num(b.bruto) || 0, liq), liq, moeda:b.moeda || 'BRL', cat:hmCategoria(b.produto), vez:b.recorrencia || 1};
+  });
+}
+function hmUsuarios(rows){
+  let n = 0; rows.forEach(r => {
+    const m = mtDB().find(x => String(x.email).toLowerCase() === r.email), renova = /assinatura|gest/i.test(r.mentoria || '');
+    if (!m){ mtDB().push({id:'hu-' + hmId(r.email), nome:r.nome, email:r.email, zap:r.zap || '', turma:r.turma || '', produto:r.mentoria || '', perfil:r.perfil || '', perms:r.perms || {}, ativo:r.ativo !== false, validade:r.validade || '', emailServ:r.email, renova, origem:'hotmart', criado:Date.now()}); n++; return; }
+    const val = r.validade || ''; if (m.pend && String(m.validade || '9999') > String(val || '9999')) return;   /* o que você acabou de mudar aqui, e é maior, vale */
+    if ((m.validade || '') !== val || (m.ativo !== false) !== (r.ativo !== false) || m.perfil !== (r.perfil || '')){ m.validade = val; m.ativo = r.ativo !== false; if (m.origem === 'hotmart'){ m.perfil = r.perfil || ''; m.perms = r.perms || {}; m.produto = r.mentoria || m.produto; m.renova = renova; } m.alterado = Date.now(); n++; }
+  });
+  return n;
+}
+function hmSincronizar(ja){
+  if (_hmS.indo) return _hmS.indo;
+  if (!hmPode() || (!ja && Date.now() - _hmS.em < 60000)) return Promise.resolve(false);
+  _hmS.indo = (async () => {
+    try {
+      const r = await contaRest('GET', '/rest/v1/vem_hotmart_config?select=ligado_em,ultimo_aviso,recusado_em,perfis&id=eq.1'), c = r.ok && r.j && r.j[0]; _hmS.em = Date.now(); if (!c) return false;
+      _hmS.cfg = c; if (!c.ligado_em) return false;
+      const pf = {assinante:mtPermsDoPerfil('assinante'), completa:mtPermsDoPerfil('completa')};   /* menu novo na Torre: quem comprar daqui em diante já entra com ele */
+      if (Object.keys(pf.assinante).length > 20 && ['assinante', 'completa'].some(k => hmChaves(pf[k]) !== hmChaves((c.perfis || {})[k]))) await contaRest('PATCH', '/rest/v1/vem_hotmart_config?id=eq.1', {perfis:pf}, 'return=minimal');
+      const de = Number(DB.cfg.hmSeq) || 0, R = await contaRest('GET', `/rest/v1/vem_hotmart_eventos?select=*&seq=gt.${de}&order=seq&limit=300`); if (!R.ok || !(R.j || []).length) return false;
+      const nv = R.j, q = l => '(' + [...new Set(l)].map(x => '"' + String(x).replace(/["\\]/g, '') + '"').map(encodeURIComponent).join(',') + ')', trs = nv.filter(e => e.transacao && !e.teste).map(e => e.transacao), mails = nv.filter(e => e.email && !e.teste).map(e => e.email);
+      let itens = [], us = 0;
+      if (trs.length){ const A = await contaRest('GET', `/rest/v1/vem_hotmart_eventos?select=*&transacao=in.${q(trs)}&order=seq&limit=2000`); if (!A.ok) return false; itens = hmDosAvisos(A.j || []).filter(x => x.ok || x.volta); }
+      if (mails.length){ const U = await contaRest('GET', `/rest/v1/torre_mentoria?select=*&mentor_id=eq.${contaSessao().user.id}&email=in.${q(mails)}`); if (!U.ok) return false; us = hmUsuarios(U.j || []); }
+      const tinha = new Set(ctReceitas().map(x => x.id)), dev = new Set(ctReceitas().filter(x => x.sit === 'estornada').map(x => x.id));
+      if (itens.length) hmImportar(itens);
+      itens.forEach(x => { const v = ctReceitas().find(y => y.id === 'hm-' + x.tr); if (!v) return; if (x.ok && !tinha.has(v.id) && x.vez <= 1) v.hmNovo = 1; if (x.volta && !dev.has(v.id)){ v.hmVolta = 1; delete v.hmNovo; } });
+      /* parou de assinar: o contrato encerra (o acesso segue até o fim do mês pago); voltou a pagar: reabre */
+      const muda = (c, sit) => [c, ctDB().find(z => z.id === 'tb-' + c.id)].forEach(k => { if (k && k.sit !== sit) ctGravar(Object.assign({}, k, {sit, alterado:Date.now()})); });
+      nv.filter(e => !e.teste && e.email).forEach(e => { const c = ctDB().find(z => z.id === 'hc-' + hmId(e.email + '|' + String(e.produto || '').toLowerCase())); if (!c) return;
+        if (e.evento === 'SUBSCRIPTION_CANCELLATION' && c.sit === 'ativo'){ muda(c, 'encerrado'); ctDB().find(z => z.id === c.id).hmFim = 1; }
+        else if (/^PURCHASE_(APPROVED|COMPLETE)$/.test(e.evento) && c.sit !== 'ativo' && itens.some(x => x.tr === e.transacao && x.ok) && !tinha.has('hm-' + e.transacao)){ muda(c, 'ativo'); delete ctDB().find(z => z.id === c.id).hmFim; } });
+      DB.cfg.hmSeq = Math.max(de, ...nv.map(e => Number(e.seq))); salvar();
+      if (nv.length === 300) setTimeout(() => hmSincronizar(true), 500);
+      return !!(itens.length || us);
+    } catch(e){ if (!e.semRede && !e.saiu) console.error(e); return false; }
+  })();
+  return _hmS.indo.finally(() => { _hmS.indo = null; if (typeof avcPintar === 'function') avcPintar(); const d = document.getElementById('dlgBalanco'); if (d && d.open && d.dataset.aba === 'hotmart' && !(d.querySelector('#hmTok') || {}).value) balDesenhar(); });
+}
+function hmAvisos(L){
+  const ct = x => ctDB().find(c => c.id === x.contratoId) || {}, visto = x => () => { delete x.hmNovo; delete x.hmVolta; salvar(); };
+  ctReceitas().filter(x => x.hmNovo || x.hmVolta).forEach(x => { const c = ct(x), u = c.email && mtDB().find(m => m.email === c.email && mtSituacao(m) === 'ativo');
+    if (x.hmVolta) L.push({g:2, c:'cli', t:'Compra devolvida: ' + (c.nome || ''), s:x.desc || '', f:() => balAbrir('hotmart'), bts:[['Visto', visto(x)]]});
+    else L.push({g:3, c:'cli', t:'Venda nova: ' + (c.nome || ''), q:x.desc || '', s:'Você recebe ' + gcReais(centavos((x.valor || 0) - (x.custo || 0))) + (u ? ' · mande o convite da Torre' : ''), f:() => balAbrir('hotmart'), bts:(u ? [['Convite', () => { visto(x)(); hmConvite(u.id); }]] : []).concat([['Visto', visto(x)]])}); });
+  ctDB().filter(c => c.hmFim).forEach(c => { const u = mtDB().find(m => m.email === c.email && mtSituacao(m) === 'ativo'); L.push({g:2, c:'cli', t:'Assinatura cancelada: ' + (c.nome || ''), s:(c.titulo || '') + (u && u.validade ? ' · o acesso vai até ' + mtData(u.validade) : ''), f:() => balAbrir('hotmart'), bts:[['Visto', () => { delete c.hmFim; salvar(); }]]}); });
+  const C = _hmS.cfg; if (C && C.ligado_em && C.recusado_em && (!C.ultimo_aviso || C.recusado_em > C.ultimo_aviso)) L.push({g:3, c:'cli', t:'Hotmart: código diferente', s:'Um aviso de venda foi recusado. Confira o código em Balanço › Hotmart.', f:() => balAbrir('hotmart')});
+}
+function hmConvite(id){ if (typeof avcFechar === 'function') avcFechar(); const b = document.getElementById('dlgBalanco'); if (b && b.open) b.close(); abrirMentoria(); const m = mtDB().find(x => x.id === id); if (!m) return; _mtEd = m; mtConvite(id); }
+async function hmLigar(campo, bt){
+  const t = campo.value.trim(); if (t.length < 8 || /\s/.test(t)) return erroNoCampo(campo, 'Cole o código inteiro, sem espaços.');
+  bt.disabled = true;
+  try {
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const r = await contaRest('PATCH', '/rest/v1/vem_hotmart_config?id=eq.1', {token_hash:h, ligado_em:new Date().toISOString(), recusado_em:null}, 'return=representation');
+    if (!r.ok || !(r.j || []).length) throw new Error();
+    campo.value = ''; _bal.hmd = ''; avisar('Hotmart ligada.', 'ok'); await hmSincronizar(true); balDesenhar();
+  } catch(_){ avisar('Não deu para ligar agora. Confira a internet e tente de novo.', 'alerta'); }
+  bt.disabled = false;
+}
+(function(){
+  /* antes de enviar o cadastro de alguém, busca as compras: assim uma renovação nunca é desfeita por um dado antigo */
+  const _e = mtEnviarPendentes; mtEnviarPendentes = async function(){ await hmSincronizar(); return _e.apply(this, arguments); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - _hmS.em > 300000) hmSincronizar(); });
+  setInterval(() => { if (!document.hidden) hmSincronizar(); }, 600000);
 })();
 </script>
 <style id="mc-css">
@@ -93996,6 +94103,7 @@ html.avc-on #avc{ display:flex; animation:avcVem .2s ease-out; }
   }
   function linhas(){
     const h = hojeISO(), L = [];
+    if (soMeu()) try { hmAvisos(L); } catch(e){ console.error(e); }
     if (soMeu()) gcDB().filter(c => c.ativo !== false).forEach(c => doCliente(c, h, L));
     /* o que saltava no canto da tela: renovação de clube, troca a confirmar e valores que faltam */
     const pilha = document.getElementById('rnPilha'), renova = new Set();
