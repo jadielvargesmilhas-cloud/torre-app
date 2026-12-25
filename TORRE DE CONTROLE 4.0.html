@@ -36680,6 +36680,7 @@ function editarReserva(id, rascunho){
       <div class="campo"><label>Taxas (R$)</label><input type="text" inputmode="decimal" data-moeda id="rsTaxas" value="${moedaTxt(r.taxas)}"></div>
       <div class="campo"><label>Cartão das taxas</label><select id="rsCartao"><option value="">não informado</option>${
         (DB.cartoes || []).map(c => `<option value="${c.id}"${c.id === r.cartaoId ? ' selected' : ''}>${esc(nomeCartao(c.id))}</option>`).join('')}</select></div>
+      <div class="ctq-cx" id="ctqRs"></div>
       <!-- Taxa de emissão costuma ir parcelada, e a fatura precisa saber em quantas
            vezes para distribuir o valor pelos meses certos. Campo sempre à vista:
            escondê-lo enquanto não há cartão obrigava a descobrir que ele existe. -->
@@ -36763,8 +36764,10 @@ function editarReserva(id, rascunho){
            despesa em dinheiro em vermelho: é o único dinheiro que sai do bolso
            nesta reserva, enquanto o resto é milha que já estava lá. O cobrado, em
            negrito sem cor, é o valor combinado com o cliente. -->
-      <div>Custo real desta reserva: <b class="n-azul">${brl(c)}</b>${t.prog ? `; <b class="n-ouro">${nBR(t.milhas)} milhas</b> ao seu milheiro de <b class="n-ouro">${brl2(meu)}</b>, mais <b class="n-brasa">${brl(t.taxas)}</b> de taxas` : ''}${t.custoExtra ? `, mais <b class="n-brasa">${brl(t.custoExtra)}</b> em dinheiro` : ''}.</div>
-      ${t.quem === 'terceiro' ? `<div>Cobrando <b>${brl(t.cobrado)}</b>, o resultado é <b style="color:${res >= 0 ? 'var(--jade)' : 'var(--brasa)'}">${brl(res)}</b>${t.cobrado ? ` (margem de ${pct(res / t.cobrado * 100, 1)})` : ''}.</div>` : ''}</div>`;
+      <div>Custo: ${t.prog ? `<b class="n-ouro">${nBR(t.milhas)} milhas</b> ao seu milheiro médio de <b class="n-ouro">${brl2(meu)}</b> no programa, mais <b class="n-brasa">${brl(t.taxas)}</b> de taxas` : `<b class="n-azul">${brl(c)}</b>`}${t.custoExtra ? `, ${t.prog ? 'mais' : 'com'} <b class="n-brasa">${brl(t.custoExtra)}</b> em dinheiro` : ''}.</div>
+</div>`;
+    $('#rsPrevia').insertAdjacentHTML('afterbegin', ctqNumeros([['Custo real', brl(c)], ...(t.quem === 'terceiro' ? [['Lucro', t.cobrado ? brl(res) : '–', res < 0 ? 'neg' : 'pos'], ['Margem', t.cobrado ? pct(res / t.cobrado * 100, 1) : '–', res < 0 ? 'neg' : 'pos']] : [])]));
+    if (!id) ctqPintar($('#ctqRs'), {prog:t.prog, milhas:t.milhas, pax:paxAtuais.length, sel:t.contaId, usar:id => { const el = $('#rsConta'); el.value = id; el.dispatchEvent(new Event('change', {bubbles:true})); previa(); }});
   };
   /* O campo de pagamento acompanha o "para quem": aparece no cliente, some no uso
      próprio. Escondido e não removido, para o valor sobreviver a quem troca de
@@ -36853,7 +36856,7 @@ function editarReserva(id, rascunho){
       const el = $(sel); if (el) el.style.display = mostrar ? '' : 'none';
     });
   };
-  ['#rsProg','#rsMilhas','#rsTaxas','#rsExtra','#rsCobrado','#rsQuem'].forEach(s => { $(s).oninput = previa; $(s).onchange = previa; });
+  ['#rsProg','#rsMilhas','#rsTaxas','#rsExtra','#rsCobrado','#rsQuem','#rsConta'].forEach(s => { $(s).oninput = previa; $(s).onchange = previa; });
   $('#rsQuem').addEventListener('change', sincPagto);
   /* Azul: Fidelidade, Pelo Mundo ou Viagens. Só aparece quando o programa é Azul. */
   $('#rsProg').addEventListener('change', () => {
@@ -73337,13 +73340,14 @@ const ehOfertaAssinatura = l => OFERTA_ASSINATURA.test(String((l && (l.loja && l
         const frac = x.limite ? Math.max(0, Math.min(1, x.livres / x.limite)) : 1;
         const st = x.livres === null ? 'sem teto' : x.livres === 0 ? 'cota fechada' : x.livres <= 3 ? 'apertada' : 'folgada';
         const modo = x.pol.modo === 'bilhetes' ? 'por bilhete' : x.pol.modo === 'lista' ? 'lista fixa' : 'por pessoa';
+        const sd = ctqSaldo(x.conta.id, x.prog);
         const janela = x.pol.janela === 'civil' ? 'ano civil' : x.pol.janela === 'movel' ? '12 meses' : 'sem prazo';
         return `<div class="cpf2-c" style="--zc:${z}">
           <div class="cpf2-anel" role="img" aria-label="${x.livres === null ? 'sem limite de CPF' : `${x.livres} vagas livres de ${x.limite}`}"><svg viewBox="0 0 74 74" aria-hidden="true"><circle class="t" cx="37" cy="37" r="31"/><circle class="p" cx="37" cy="37" r="31" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - frac)).toFixed(1)}"/></svg>
             <span><b>${x.livres === null ? '∞' : x.livres}</b><small>${x.livres === null ? 'sem teto' : `livres<br>de ${x.limite}`}</small></span><span class="p0">${discoProg(x.prog)}</span></div>
-          <div class="cpf2-n"><b>${esc(prog(x.prog).n)}</b><em>${st}</em></div>
-          <div class="cpf2-d"><span><b>${x.emissoes || '–'}</b>emissões</span><span><b>${x.usados}${x.limite ? ` de ${x.limite}` : ''}</b>vagas usadas</span>
-            <span><b>${x.milhas ? nBR(x.milhas) : '–'}</b>milhas usadas</span><span><b>${x.media ? nBR(Math.round(x.media)) : '–'}</b>por emissão</span></div>
+          <div class="cpf2-n"><b>${esc(prog(x.prog).n)}</b>${x.livres !== null && x.livres > 3 ? '' : `<em>${st}</em>`}</div>
+          <div class="cpf2-d"><span class="cpf2-s"><b>${sd ? nBR(sd) : '–'}</b>${sd ? 'saldo' : 'sem saldo'}</span><span><b>${x.emissoes || '–'}</b>emissões</span><span><b>${x.usados}${x.limite ? ` de ${x.limite}` : ''}</b>vagas usadas</span>
+            <span><b>${x.milhas ? nBR(x.milhas) : '–'}</b>milhas usadas</span></div>
           <div class="cpf2-modo" data-dica="${esc(x.pol.nota || '')}">Conta ${modo} · ${janela}</div>
           <div class="cpf2-ac"><button class="bt p fantasma" onclick="ajustarCota('${x.conta.id}','${x.prog}')" data-dica="Informar quantas vagas ainda restam nesta conta"><svg><use href="#i-lapis"/></svg>Vagas</button>
             <button class="bt p fantasma" onclick="registrarEmissao('${x.conta.id}','${x.prog}')" data-dica="Anotar quem usou vaga, com nome e CPF"><svg><use href="#i-usuarios"/></svg>Quem usou</button></div>
@@ -84503,6 +84507,7 @@ function geEditar(cid, eid){
       </section>
       <section class="ge-bl ge-so-c"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Milhas da VEM</b><small>Quantas milhas, quanto custaram e por quanto foram cobradas.</small></div></div>
         <div class="eq-campos"><div class="campo"><label>Milhas usadas <em class="ge-obr">obrigatório</em></label><input type="text" inputmode="numeric" data-milhar id="geMilhas" value="${e.milhas ? qtdTxt(e.milhas) : ''}" placeholder="digite a quantidade"></div><div class="campo"><label>Custo real do milheiro <span class="fraco" id="geCustoDica"></span></label><input type="text" inputmode="decimal" data-moeda id="geCustoMil" value="${m(e.custoMil)}" placeholder="digite o valor"></div><div class="campo"><label>Milheiro cobrado</label><input type="text" inputmode="decimal" data-moeda id="geMilheiro" value="${m(e.milheiro)}" placeholder="digite o valor"></div></div>
+        <div class="ctq-cx" id="ctqGe"></div><div id="ctqGeN"></div>
       </section>
       <section class="ge-bl"><div class="ge-bl-cab"><span class="ge-n">0</span><div><b>Taxa VEM</b><small><span id="geTaxaSub"></span>. Já vem pela regra da VEM: mude só se combinou outro valor.</small></div></div>
         <div class="eq-campos"><div class="campo ge-so-a"><label>R$ por pessoa por trecho</label><input type="text" inputmode="decimal" data-moeda id="geTaxaA" value="${m(e.taxaA != null && e.taxaA !== '' ? e.taxaA : rg.taxaA)}"></div>
@@ -84632,6 +84637,12 @@ function geEditar(cid, eid){
     $g('#geCustoDica').textContent = cpm ? `· na Torre: ${gcReais(cpm)}` : '';
     $g('#gePctDica').textContent = `· ${gePctTxt(r.pct)}% (${r.pctPor})`;
     giPintarCampo(c, e, $g('#geCredBox'));
+    if (e.tipo === 'C'){
+      if (e._pg !== undefined && e._pg !== e.prog) e.contaId = ''; e._pg = e.prog;
+      ctqPintar($g('#ctqGe'), {prog:e.reservaId || geSaldoBaixado(e) ? '' : e.prog, milhas:geN(e.milhas), pax:geN(e.pax), sel:e.contaId || '', vem:true, usar:(id, cpm) => { e.contaId = id; if (cpm) $g('#geCustoMil').value = moedaTxt(centavos(cpm)); pintar(); }});
+      const pronto = geN(e.milhas) > 0 && geN(e.milheiro) > 0 && geN(e.custoMil) > 0, base = r.precoSemTaxas, sinal = r.lucro < 0 ? 'neg' : 'pos';
+      $g('#ctqGeN').innerHTML = ctqNumeros([['Lucro na milha', pronto ? gcReais(r.lucroMilha) : '–', r.lucroMilha < 0 ? 'neg' : 'pos'], ['Taxa VEM', gcReais(r.lucroTaxa)], ['Lucro total', pronto ? gcReais(r.lucro) : '–', sinal], ['Margem', pronto && base > 0 ? pct(r.lucro / base * 100, 1) : '–', sinal]]);
+    }
     const L = (a, b, cls, sub) => `<div class="ge-l${cls ? ' ' + cls : ''}"><span>${a}${sub ? `<small>${sub}</small>` : ''}</span><b>${b}</b></div>`;
     let h = '';
     const neg = v => (v < 0 ? '− ' : '') + gcReais(Math.abs(v));
@@ -84727,7 +84738,7 @@ function geEditar(cid, eid){
     if (i >= 0) lista[i] = e; else lista.push(e);
     { const dp = geCalc(e, c).descontoPlano || 0; if (dp > 0) e.descontoPlano = dp; else delete e.descontoPlano; }
     giAplicarUso(c, e);
-    delete e._editando;
+    delete e._editando; delete e._pg; if (!e.contaId) delete e.contaId;
     geSincReserva(c, e);
     const lib = giLiberar();
     salvar();
@@ -84762,7 +84773,7 @@ function geRegistrarNaTorre(cid, eid){
   const r = geCalc(e, c);
   const pes = (DB.pessoas || []).find(p => semAcento(String(p.nome || '').toLowerCase()) === semAcento(String(c.nome || '').toLowerCase()));
   const rasc = {tipo:'voo', quem:'terceiro', cliente:pes ? pes.nome : c.nome, clienteId:pes ? pes.id : '', desc:e.trecho || 'Emissão da gestão', loc:e.loc || '',
-    data:e.dataVoo || '', hora:'', prog:e.prog, milhas:e.milhas, taxas:r.repasse, cobrado:centavos(r.valorMilhas + r.repasse), custoExtra:0,
+    data:e.dataVoo || '', hora:'', prog:e.prog, contaId:e.contaId || '', milhas:e.milhas, taxas:r.repasse, cobrado:centavos(r.valorMilhas + r.repasse), custoExtra:0,
     status:'emitida', trajeto:'ida', pax:[], criada:e.data || hojeISO(), pagto:'pix', cpmFixo:e.custoMil, gestaoCli:cid, gestaoEmId:eid};
   const d = document.getElementById('dlgGestao'); if (d && d.open) d.close();
   editarReserva(null, rasc);
@@ -94634,6 +94645,67 @@ dialog.dr .dr-painel, #dlgRegras[open] .dr-painel, .eq-grade .eq-card.dz-anim, .
 @media (max-width:760px){ .bal-duas{ grid-template-columns:minmax(0, 1fr); } }
 @media (max-width:640px){ #dlgBalanco .dr-painel, #dlgMentoria .dr-painel, #dlgEquipe .dr-painel{ height:calc(100dvh - 20px); } }
 </style>
+<style id="ctq-css">
+/* ══ QUAL CONTA USAR (24/12/2026, pedido do Jadiel, ideia vista no Iddas Milhas) ══
+   Saldo, vaga de CPF, custo do milheiro e o que vence antes, lado a lado, na hora
+   de emitir. E o lucro em R$ e % enquanto se digita. */
+.ctq-cx{ grid-column:1 / -1; } .ctq-cx:empty{ display:none; }
+#dlgGestao .ctq-cx{ margin-top:18px; }
+@media (min-width:900px){ #dlgGestao .gfi-painel.ge-so-c > .eq-campos{ grid-template-columns:repeat(3, minmax(0, 1fr)) !important; max-width:none; } }
+.ctq-t{ display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 12px; margin-bottom:8px; }
+.ctq-t b{ font-size:calc(14.5px * var(--esc)); color:var(--giz); } .ctq-t span{ font-size:calc(12.5px * var(--esc)); color:var(--grafite); }
+.ctq-l{ display:flex; flex-direction:column; gap:6px; }
+.ctq-i{ all:unset; box-sizing:border-box; cursor:pointer; display:grid; grid-template-columns:20px minmax(0, 1fr) auto auto; gap:4px 16px; align-items:center; padding:10px 14px; border:1px solid var(--fio); border-radius:12px; background:var(--sup-1); }
+.ctq-i:hover{ border-color:color-mix(in srgb, var(--ouro) 55%, var(--fio)); } .ctq-i:focus-visible{ outline:2px solid var(--ouro); outline-offset:2px; }
+.ctq-i.on{ border-color:var(--ouro); box-shadow:0 0 0 1px var(--ouro) inset; }
+.ctq-i > i{ width:18px; height:18px; box-sizing:border-box; border-radius:50%; border:2px solid var(--grafite); } .ctq-i.on > i{ border:6px solid var(--ouro); }
+.ctq-n{ min-width:0; } .ctq-n b{ font-size:calc(14px * var(--esc)); color:var(--giz); margin-right:8px; }
+.ctq-n em{ display:inline-block; font-style:normal; font-weight:600; font-size:calc(11.5px * var(--esc)); padding:2px 9px; border-radius:99px; color:var(--jade); background:color-mix(in srgb, var(--jade) 13%, transparent); }
+.ctq-i small{ display:block; font-size:calc(12px * var(--esc)); color:var(--grafite); line-height:1.4; } .ctq-i small.ruim{ color:var(--brasa); }
+.ctq-v{ text-align:right; min-width:104px; } .ctq-v b{ font-size:calc(14.5px * var(--esc)); color:var(--giz); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.ctq-i.fora{ opacity:.72; }
+.ctq-mais{ all:unset; cursor:pointer; margin-top:8px; font-size:calc(12.5px * var(--esc)); color:var(--grafite); text-decoration:underline; text-underline-offset:3px; } .ctq-mais:focus-visible{ outline:2px solid var(--ouro); }
+.ctq-num{ display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:8px; margin-top:14px; }
+.ctq-num div{ border:1px solid var(--fio); border-radius:12px; background:var(--sup-1); padding:9px 12px; min-width:0; }
+.ctq-num small{ display:block; font-size:calc(11.5px * var(--esc)); color:var(--grafite); } .ctq-num b{ font-size:calc(16px * var(--esc)); color:var(--giz); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.ctq-num .ctq-pos b{ color:var(--jade); } .ctq-num .ctq-neg b{ color:var(--brasa); }
+.nota.rs-previa{ display:grid; grid-template-columns:18px minmax(0, 1fr); } .rs-previa .ctq-num{ grid-column:1 / -1; margin:0 0 4px; }
+.cpf2-d .cpf2-s b{ color:var(--zc); }
+@media (max-width:640px){ .ctq-i{ grid-template-columns:20px minmax(0, 1fr) auto; } .ctq-v.vg{ grid-column:2 / -1; text-align:left; } .ctq-v.vg b, .ctq-v.vg small{ display:inline; } .ctq-v{ min-width:0; }
+  .ctq-num{ grid-auto-flow:row; grid-template-columns:1fr 1fr; } .rs-previa .ctq-num > :first-child:nth-last-child(3){ grid-column:1 / -1; } }
+</style>
+<script id="ctq-js">
+function ctqSaldo(contaId, p){ return soma((DB.saldos || []).filter(x => x.contaId === contaId && x.prog === p).map(x => Number(x.qtd) || 0)); }
+/* as contas com saldo no programa, a melhor primeiro: 1) cobre as milhas e tem vaga de CPF; 2) o que vence antes; 3) milheiro mais barato; 4) maior saldo */
+function ctqContas(p, milhas, pax, vem, sel){
+  if (!p) return [];
+  const cpm = (cpmPorProgramaConta() || {})[p] || {}, pol = politicaCPF(p), risco = lotesEmRisco(90).filter(l => l.prog === p && Number(l.qtd) > 0), fora = new Set(vem ? ((DB.cfg || {}).estoqueFora || []) : []);
+  const l = (DB.contas || []).filter(c => !fora.has(c.id) || c.id === sel).map(c => {
+    const saldo = ctqSaldo(c.id, p), lim = Number(pol.limite) || 0, livres = lim ? Math.max(0, lim - cpfsUsados(c.id, p).length - cotaAjuste(c.id, p)) : null;
+    const v = risco.filter(x => x.contaId === c.id).sort((a, b) => String(a.vence).localeCompare(String(b.vence)))[0];
+    return {id:c.id, nome:nomeCurto(c.nome), saldo, livres, cpm:cpm[c.id] || 0, vence:v ? v.vence : '', vqtd:v ? Math.min(Number(v.qtd), saldo) : 0, falta:Math.max(0, (milhas || 0) - saldo), semVaga:livres !== null && livres < Math.max(1, pax || 0)};
+  }).filter(x => x.saldo > 0 || x.id === sel);
+  l.forEach(x => { x.ok = !x.falta && !x.semVaga; });
+  l.sort((a, b) => (b.ok - a.ok) || (a.vence || '9999').localeCompare(b.vence || '9999') || (a.cpm || 1e9) - (b.cpm || 1e9) || b.saldo - a.saldo);
+  const ok = l.filter(x => x.ok), m = ok[0];
+  if (m) m.porque = ok.length === 1 ? (l.length > 1 ? 'a única que atende' : '') : m.vence ? 'use antes que vença' : m.cpm ? 'milheiro mais barato' : 'maior saldo';
+  return l;
+}
+let _ctqTodas = false, _ctqChave = '';
+function ctqPintar(alvo, o){
+  if (!alvo) return;
+  const ch = alvo.id + '|' + o.prog; if (ch !== _ctqChave){ _ctqChave = ch; _ctqTodas = false; }
+  if (!o.prog || (PROGRAMAS[o.prog] || {}).tipo !== 'milhas'){ if (alvo.firstChild) alvo.innerHTML = ''; return; }
+  const l = ctqContas(o.prog, o.milhas, o.pax, o.vem, o.sel), vis = _ctqTodas ? l : l.filter((x, i) => i < 3 || x.id === o.sel), pn = esc(prog(o.prog).n);
+  const h = `<div class="ctq-t"><b>Qual conta usar</b><span>${l.length ? `${o.milhas ? `para ${nBR(o.milhas)} milhas ${pn}` : `saldo em ${pn}`}${o.pax ? ` e ${o.pax} ${o.pax === 1 ? 'pessoa' : 'pessoas'}` : ''}` : ''}</span></div>` + (l.length ? `<div class="ctq-l" role="radiogroup" aria-label="Qual conta usar">${vis.map(x => `<button type="button" role="radio" aria-checked="${x.id === o.sel}" class="ctq-i${x.id === o.sel ? ' on' : ''}${x.ok ? '' : ' fora'}" data-ctq="${esc(x.id)}"><i aria-hidden="true"></i>
+      <span class="ctq-n"><b>${esc(x.nome)}</b>${x.porque ? `<em>${x.porque}</em>` : ''}<small>${x.cpm ? 'milheiro ' + brl2(x.cpm) : 'sem custo lançado'}${x.vence ? ` · ${nBR(x.vqtd)} vencem em ${dataBR(x.vence)}` : ''}</small></span>
+      <span class="ctq-v"><b>${nBR(x.saldo)}</b><small class="${x.falta ? 'ruim' : ''}">${x.falta ? 'faltam ' + nBR(x.falta) : 'milhas'}</small></span>
+      <span class="ctq-v vg"><b>${x.livres === null ? 'Sem limite' : x.livres}</b> <small class="${x.semVaga ? 'ruim' : ''}">${x.livres === null ? 'de CPF' : x.livres === 1 ? 'vaga de CPF' : 'vagas de CPF'}</small></span></button>`).join('')}</div>${l.length > vis.length || _ctqTodas && l.length > 3 ? `<button type="button" class="ctq-mais">${_ctqTodas ? 'Mostrar só as 3 melhores' : `Ver ${l.length - vis.length === 1 ? 'a outra conta' : 'as outras ' + (l.length - vis.length)}`}</button>` : ''}` : `<div class="ctq-t" style="margin:0"><span>Nenhuma conta tem saldo em ${pn}.</span></div>`);
+  if (alvo._h !== h){ alvo.innerHTML = h; alvo._h = h; }
+  alvo.onclick = ev => { const b = ev.target.closest('[data-ctq]'); if (b){ const x = l.find(y => y.id === b.dataset.ctq); return o.usar(x.id, x.cpm); } if (ev.target.closest('.ctq-mais')){ _ctqTodas = !_ctqTodas; ctqPintar(alvo, o); } };
+}
+function ctqNumeros(l){ return `<div class="ctq-num" aria-live="polite">${l.map(([n, v, k]) => `<div class="${v === '–' || !k ? '' : 'ctq-' + k}"><small>${n}</small><b>${v}</b></div>`).join('')}</div>`; }
+</script>
 <style id="firme-css">
 /* ══ TROCA DE MENU FIRME (24/12/2026, pedido do Jadiel) ═════════════════════════
    Um clique no menu redesenhava a coluna de 4 a 10 vezes e a página se acomodava aos
