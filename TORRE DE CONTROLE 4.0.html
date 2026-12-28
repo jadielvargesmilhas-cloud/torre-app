@@ -91799,6 +91799,8 @@ html, body{ overflow-x:clip; }
 .pvpg{ display:inline-flex; align-items:center; gap:6px; margin:0; padding:5px 10px; border-radius:99px; font:600 12px/1.2 var(--sans); border:1px solid currentColor; }
 .pvpg::before{ content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
 .pvpg.ok{ color:#4ED19A; } .pvpg.pend{ color:#F2C94C; } .pvpg.loc{ color:#6FB1F0; }
+.pvpg-a{ display:inline-flex; align-items:center; padding:6px 14px; border-radius:99px; font:700 12px/1.2 var(--sans); background:#F2C94C; color:#0b1430; text-decoration:none; }
+.pvpg-a:active{ opacity:.85; }
 .st.decidir{ color:#F2C94C; } .st.aprovado{ color:#4ED19A; } .st.emitido{ color:#8EC5FF; } .st.atualizado{ color:#6FB1F0; } .st.preco, .st.ajustar{ color:#FF8A7A; }
 .pb-in{ padding:0 16px 18px; display:grid; gap:12px; }
 .pb-cal{ flex:none; width:54px; border-radius:12px; overflow:hidden; text-align:center; background:color-mix(in srgb, currentColor 6%, transparent); border:1px solid color-mix(in srgb, var(--gold) 45%, transparent); box-shadow:0 8px 18px -12px rgba(0,0,0,.6); }
@@ -92661,9 +92663,9 @@ var ST_PAS = {decidir:'Para você aprovar', aprovado:'Aprovado', emitido:'Reserv
   function pvNorm(s){ var a = 'áàâãäéèêëíìîïóòôõöúùûüç', z = 'aaaaaeeeeiiiiooooouuuuc', o = '', c, i, j; s = String(s || '').toLowerCase();
     for (i = 0; i < s.length; i++){ c = s.charAt(i); j = a.indexOf(c); o += j < 0 ? c : z.charAt(j); } return o; }
   function pvPagLinhas(){ return (D.pag || []).map(function(x){ return String(x).trim(); }).filter(function(x){ return PV_SAL_RE.test(x); }).map(function(x){
-      var p = x.split('|').map(function(s){ return s.trim(); }), ch = '', fo = '';
-      p.forEach(function(s){ if (s.charAt(0) === '@') ch = s.slice(1); else if (s.charAt(0) === '=') fo = s.slice(1).trim(); });
-      return { k: p[0].toUpperCase(), ch: ch, fo: fo }; }).filter(function(l){ return l.ch; }); }
+      var p = x.split('|').map(function(s){ return s.trim(); }), ch = '', fo = '', lk = '';
+      p.forEach(function(s){ if (s.charAt(0) === '@') ch = s.slice(1); else if (s.charAt(0) === '=') fo = s.slice(1).trim(); else if (/^https:/i.test(s)) lk = s; });
+      return { k: p[0].toUpperCase(), ch: ch, fo: fo, lk: lk }; }).filter(function(l){ return l.ch; }); }
   function pvAlvo(b){ var r = resp(b), o = r && r.o, nomes = [b.titulo || ''];
     (b.hoteis || []).forEach(function(h){ if (h.id === o) nomes.push(h.nome || ''); });
     (b.opcoes || []).forEach(function(x){ if (x.id === o) nomes.push(x.titulo || ''); });
@@ -92677,13 +92679,14 @@ var ST_PAS = {decidir:'Para você aprovar', aprovado:'Aprovado', emitido:'Reserv
       var fo = pvNorm(l.fo), F = fo === 'pix' ? 'PIX' : fo === 'link' ? 'link' : fo ? 'cartão' : '';
       if (l.k === 'PAGO') return '<span class="pvpg ok">Pago · ' + (F === 'PIX' ? 'PIX' : 'Cartão') + '</span>';
       if (l.k === 'PIX') return '<span class="pvpg pend">Pagamento pendente · PIX</span>';
-      if (l.k === 'FORNECEDOR') return '<span class="pvpg pend">Pagamento pendente · ' + (F || 'cartão') + '</span>';
+      /* 28/12/2026 (Jadiel): linha com o link de pagamento do fornecedor (parte que começa com https:) vira botão Pagar agora ao lado do selo */
+      if (l.k === 'FORNECEDOR') return '<span class="pvpg pend">Pagamento pendente · ' + (F || 'cartão') + '</span>' + (l.lk ? '<a class="pvpg-a" href="' + e(l.lk) + '" target="_blank" rel="noopener">Pagar agora</a>' : '');
       if (l.k === 'LOCAL') return '<span class="pvpg loc">Paga no local</span>';
       return ''; }
     return ''; }
   function pvSaldoHTML(pag){
     var G = { PAGO: [], PIX: [], FORNECEDOR: [], LOCAL: [], DEPOIS: [] }, tem = false;
-    (pag || []).forEach(function(x){ x = String(x).trim(); if (!PV_SAL_RE.test(x)) return; var p = x.split('|').map(function(s){ return s.trim(); }).filter(function(s, i){ return i === 0 || !/^[@=]/.test(s); }), k = p[0].toUpperCase();
+    (pag || []).forEach(function(x){ x = String(x).trim(); if (!PV_SAL_RE.test(x)) return; var p = x.split('|').map(function(s){ return s.trim(); }).filter(function(s, i){ return i === 0 || !(/^[@=]/.test(s) || /^https:/i.test(s)); }), k = p[0].toUpperCase();
       var soma = p[3] ? pvNum(p[3]) : pvNum(p[2]); G[k].push({ d: p[1] || '', v: p[2] || '', s: soma, est: !!p[3] }); tem = true; });
     if (!tem) return '';
     var tot = function(a){ return Math.round(a.reduce(function(t, i){ return t + (i.s || 0); }, 0) * 100) / 100; };
