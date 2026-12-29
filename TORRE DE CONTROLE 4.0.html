@@ -92096,6 +92096,23 @@ html, body{ overflow-x:clip; }
 .pv-fim{ margin:26px 0 0; display:grid; gap:12px; }
 .pv-tudo{ display:flex; align-items:center; justify-content:center; width:100%; min-height:56px; border:0; border-radius:99px; background:linear-gradient(180deg, var(--gold2), var(--gold) 55%, var(--gold3)); color:#1A1405; font:700 16px/1 var(--sans); cursor:pointer; }
 .pv-tudo[hidden]{ display:none; }
+.pvc{ position:fixed; inset:0; z-index:120; background:rgba(4,6,12,.78); display:flex; align-items:flex-end; justify-content:center; padding:16px; }
+@media (min-width:640px){ .pvc{ align-items:center; } }
+.pvc-box{ width:100%; max-width:520px; max-height:88vh; overflow:auto; background:linear-gradient(180deg, #16204a, #0b1430); border:1px solid rgba(242,201,76,.45); border-radius:22px; padding:22px 20px 18px; color:#F4F1EA; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+.pvc-box h3{ margin:0 0 6px; font:700 19px/1.25 var(--sans); color:#F2C94C; }
+.pvc-sub{ margin:0 0 12px; font:500 14px/1.4 var(--sans); opacity:.85; }
+.pvc-l{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; }
+.pvc-l li{ display:flex; gap:12px; align-items:flex-start; padding:10px 12px; border-radius:14px; background:rgba(255,255,255,.05); }
+.pvc-d{ flex:none; min-width:56px; font:700 12px/1.3 var(--sans); color:#F2C94C; text-transform:uppercase; padding-top:2px; }
+.pvc-l b{ display:block; font:700 15px/1.3 var(--sans); }
+.pvc-l small{ display:block; margin-top:3px; font:500 13px/1.35 var(--sans); opacity:.85; }
+.pvc-tot{ display:flex; justify-content:space-between; align-items:baseline; margin:14px 2px 0; padding-top:12px; border-top:1px solid rgba(242,201,76,.3); font:600 15px/1 var(--sans); }
+.pvc-tot b{ font:800 20px/1 var(--sans); color:#F2C94C; }
+.pvc-av{ margin:12px 2px 0; font:500 13px/1.4 var(--sans); opacity:.8; }
+.pvc-bt{ display:flex; flex-direction:column; gap:10px; margin-top:16px; }
+.pvc-ok{ min-height:52px; border:0; border-radius:99px; background:linear-gradient(180deg, var(--gold2), var(--gold) 55%, var(--gold3)); color:#1A1405; font:700 16px/1 var(--sans); cursor:pointer; }
+.pvc-no{ min-height:48px; border:1.5px solid #E5484D; border-radius:99px; background:transparent; color:#FF6B6B; font:700 15px/1 var(--sans); cursor:pointer; }
+body.pvc-on{ overflow:hidden; }
 .pv-zap{ display:none; align-items:center; justify-content:center; gap:8px; min-height:50px; border-radius:99px; background:#1FAF5A; color:#fff; font:700 15px/1 var(--sans); text-decoration:none; } .pv-zap.on{ display:flex; }
 .pv-obs .ok-tx{ text-align:center; } .pv-obs label{ display:block; font:600 15px/1.3 var(--sans); margin:0 0 8px; color:var(--ink); }
 .pv-obs{ display:grid; } .pv-obs button{ justify-self:center; margin-top:8px; min-height:46px; padding:0 20px; border-radius:99px; border:1px solid var(--line2); background:transparent; color:var(--ink); font:600 15px var(--sans); cursor:pointer; }
@@ -92910,6 +92927,25 @@ var ST_PAS = {decidir:'Para você aprovar', aprovado:'Aprovado', emitido:'Reserv
     return fetch(C.url + '/rest/v1/rpc/vem_aval_enviar', {method:'POST', headers:{apikey:C.chave, Authorization:'Bearer ' + C.chave, 'Content-Type':'application/json'}, body:JSON.stringify({p_token:token, p_dados:dados})})
       .then(function(r){ if (!r.ok) throw new Error(r.status); return true; });
   }
+  /* 29/12/2026: confirmação antes de aprovar (o que está aprovando, opção e valores) */
+  function opDe(b){ var oid = (L[b.id] && L[b.id].o) || (b.resp && b.resp.o) || ((b.opcoes.filter(function(o){ return o.rec; })[0] || b.opcoes[0] || {}).id || ''); return b.opcoes.filter(function(o){ return o.id === oid; })[0] || null; }
+  function taxaOk(){ return !!(D.plan && (D.plan.etapa === 'pago' || D.plan.etapa === 'item')); }
+  function confItem(b, o){ var v = o && +o.grupo > 0 ? +o.grupo : 0, tx = o && taxaOk() && +o.taxa > 0 ? +o.taxa : 0;
+    return {v:v + tx, h:'<li><span class="pvc-d">' + e(b.dia || '') + '</span><div><b>' + e(b.titulo) + '</b>' + (o && b.opcoes.length > 1 ? '<small>Opção: ' + e(o.titulo || '') + '</small>' : '')
+      + (v ? '<small>' + R0(v) + ' o grupo' + (tx ? ' + taxa de organização ' + R(tx) : '') + '</small>' : '') + '</div></li>'}; }
+  function pvConf(tit, its, okTx){ return new Promise(function(fim){ var tot = its.reduce(function(s, x){ return s + x.v; }, 0), d = document.createElement('div');
+    d.className = 'pvc'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', tit);
+    d.innerHTML = '<div class="pvc-box"><h3>' + e(tit) + '</h3><p class="pvc-sub">Confira o que você está aprovando:</p><ul class="pvc-l">' + its.map(function(x){ return x.h; }).join('') + '</ul>'
+      + (tot ? '<div class="pvc-tot"><span>Total</span><b>' + R(tot) + '</b></div>' : '')
+      + '<p class="pvc-av">Ao confirmar, eu recebo a sua aprovação e sigo com as reservas e os pagamentos.</p>'
+      + '<div class="pvc-bt"><button type="button" class="pvc-ok">' + e(okTx) + '</button><button type="button" class="pvc-no">Cancelar</button></div></div>';
+    var sair = function(s){ document.removeEventListener('keydown', tecla); d.remove(); document.body.classList.remove('pvc-on'); fim(s); }, tecla = function(ev){ if (ev.key === 'Escape') sair(false); };
+    d.addEventListener('click', function(ev){ if (ev.target.closest('.pvc-ok')) sair(true); else if (ev.target.closest('.pvc-no') || ev.target === d) sair(false); });
+    document.addEventListener('keydown', tecla); document.body.appendChild(d); document.body.classList.add('pvc-on'); var ok = d.querySelector('.pvc-ok'); if (ok) ok.focus(); }); }
+  function confTudo(){ var base = D.blocos.filter(function(b){ return b.st !== 'emitido' && b.tipo !== 'preferencias' && b.tipo !== 'hotel' && !(L[b.id] && L[b.id].r === 'ajustar'); }),
+      falta = base.filter(function(b){ return stDe(b) !== 'aprovado'; }), lst = falta.length ? falta : base;
+    return pvConf(falta.length === 1 ? 'Confirmar a aprovação de 1 item' : 'Confirmar a aprovação de ' + lst.length + ' itens', lst.map(function(b){ return confItem(b, opDe(b)); }), 'Sim, aprovo');
+  }
   function tok(bid){ return C.id + 'v' + D.v + (bid ? 'b' + bid : 'g'); }
   function zap(txt){ var z = $('zap'); z.href = 'https://wa.me/' + D.fone + '?text=' + encodeURIComponent(txt); z.classList.add('on'); }
   function resumoZap(){
@@ -92931,6 +92967,8 @@ var ST_PAS = {decidir:'Para você aprovar', aprovado:'Aprovado', emitido:'Reserv
     if (d.r === 'aprovo' && b2.opcoes.length > 1 && !esc){ err.textContent = 'Escolha uma opção primeiro.'; return; }
     /* 07/12/2026, 17h52: o cliente tocou 4 vezes no Aprovo; já aprovado com a mesma opção, não envia de novo */
     var atual = resp(b2); if (d.r === 'aprovo' && atual && atual.r === 'aprovo' && (atual.o || '') === (esc || '') && stDe(b2) === 'aprovado'){ err.textContent = ''; ok.innerHTML = 'Já está aprovado: chegou para mim.<br>Não precisa tocar de novo.'; return; }
+    if (d.r === 'aprovo' && !bt.dataset.ok){ pvConf('Confirmar a aprovação', [confItem(b2, b2.opcoes.filter(function(o){ return o.id === esc; })[0] || null)], 'Sim, aprovo').then(function(s){ if (s){ bt.dataset.ok = '1'; bt.click(); } }); return; }
+    delete bt.dataset.ok;
     err.textContent = ''; bt.disabled = true; var txt0 = bt.textContent; bt.textContent = 'Enviando...';
     enviar(tok(b2.id), d).then(function(){ L[b2.id] = {r:d.r, o:esc, t:d.t, em:Date.now()}; gravarL(); var aberto = [].map.call(document.querySelectorAll('.pb[open]'), function(x){ return x.dataset.b; });
         pintar(); aberto.forEach(function(id){ var x = document.querySelector('.pb[data-b="' + id + '"]'); if (x) x.open = true; }); zap(resumoZap());
@@ -92946,9 +92984,9 @@ var ST_PAS = {decidir:'Para você aprovar', aprovado:'Aprovado', emitido:'Reserv
         .catch(function(){ bt.disabled = false; bt.textContent = 'Li e concordo'; if (er) er.textContent = 'Não consegui enviar agora. Confira a internet e tente de novo.'; }); }
   });
   document.addEventListener('click', function(ev){
-    if (ev.target.id === 'tudo'){ var bt = ev.target; bt.disabled = true; bt.textContent = 'Enviando...';
+    if (ev.target.id === 'tudo'){ var bt = ev.target; if (!bt.dataset.ok){ confTudo().then(function(s){ if (s){ bt.dataset.ok = '1'; bt.click(); } }); return; } delete bt.dataset.ok; var tx0 = bt.textContent; bt.disabled = true; bt.textContent = 'Enviando...';
       enviar(tok(''), {tipo:'prop', r:'tudo'}).then(function(){ D.blocos.forEach(function(b){ if (b.st !== 'emitido' && b.tipo !== 'preferencias' && b.tipo !== 'hotel' && !(L[b.id] && L[b.id].r === 'ajustar')) L[b.id] = {r:'aprovo', o:(L[b.id] && L[b.id].o) || (b.resp && b.resp.o) || ((b.opcoes.filter(function(o){ return o.rec; })[0] || b.opcoes[0] || {}).id || ''), t:'', em:Date.now()}; }); gravarL(); pintar(); zap('Jadiel, aprovei a viagem toda (versão ' + D.v + ').'); })
-        .catch(function(){ bt.disabled = false; bt.textContent = 'Aprovo a viagem toda'; alert('Não consegui enviar agora. Confira a internet e tente de novo.'); }); }
+        .catch(function(){ bt.disabled = false; bt.textContent = tx0; alert('Não consegui enviar agora. Confira a internet e tente de novo.'); }); }
     if (ev.target.id === 'obsEnv'){ var t = $('obs').value.trim().slice(0, 1500); if (!t) return; var b = ev.target; b.disabled = true;
       enviar(tok(''), {tipo:'prop', r:'obs', t:t}).then(function(){ $('obsOk').textContent = 'Recebido em ' + hora(Date.now()) + '. Obrigado!'; $('obs').value = ''; var rz = resumoZap(); zap((/:\\s*$/.test(rz) ? 'Jadiel, ' : rz + '\\n') + 'Deixei uma sugestão na proposta: ' + t); })
         .catch(function(){ $('obsOk').textContent = 'Não consegui enviar agora. Tente de novo.'; }).then(function(){ b.disabled = false; }); }
