@@ -17324,8 +17324,8 @@ function renderHeroiCampanhas(){
     linha: melhor ? `<span><b>${esc(rota(melhor.c))}</b></span>${tipo === 'compra' && !(Number(melhor.c.desconto) > 0) && Number(melhor.c.bonus) > 0 ? `<span class="heroi-chip">equivale a ${fmt(melhor.v)}</span>` : ''}${media != null ? `<span class="heroi-chip ${melhor.v >= media ? 'sobe' : 'desce'}">${melhor.v >= media ? 'acima' : 'abaixo'} da média de ${fmt(media)}</span>` : ''}`
       : `<span>${ultima ? `A última fechou em ${dataBR(ultima)}` : 'Nenhuma no ar agora'}</span>`,
     numeros:[[nBR(vivas.length), vivas.length === 1 ? 'campanha no ar' : 'campanhas no ar'],
-      [prox ? (diasAte(prox.fim) === 0 ? 'hoje' : dataBR(prox.fim).slice(0, 5)) : vivas.length ? 'sem prazo' : 'nenhuma no ar', prox ? `fecha primeiro · ${rota(prox)}` : 'nada fechando'],
-      tipo === 'bonificada' ? [nBR(em7), 'fecham em 7 dias'] : [cpm ? brl2(cpm.v) : vivas.length ? 'sem valor' : 'nenhuma no ar', cpm ? `menor milheiro · ${rota(cpm.c)}` : 'menor milheiro']],
+      [prox ? (diasAte(prox.fim) === 0 ? 'hoje' : dataBR(prox.fim).slice(0, 5)) : vivas.length ? 'sem prazo' : 'nenhuma no ar', prox ? `fecha primeiro · ${rota(prox)}` : 'nada fechando', irOferta('prox', prox && (() => irParaCampanha(prox.id)))],
+      tipo === 'bonificada' ? [nBR(em7), 'fecham em 7 dias'] : [cpm ? brl2(cpm.v) : vivas.length ? 'sem valor' : 'nenhuma no ar', cpm ? `menor milheiro · ${rota(cpm.c)}` : 'menor milheiro', irOferta('cpm', cpm && (() => irParaCampanha(cpm.c.id)))]],
     fatias:fatiasHeroi(Object.keys(destinos).map(p => ({p, v:destinos[p]})), x => prog(x.p).n), fmtFatia:v => `${v} ${v === 1 ? 'campanha' : 'campanhas'}`, compRot:'Campanhas por destino',
     dirRot:`Melhor ${tipo === 'compra' ? 'desconto' : tipo === 'bonificada' ? 'pontos por real' : 'bônus'} de cada mês`, dirSub:'Para saber se a oferta de hoje é boa ou se vale esperar.',
     ult: serie.length ? {b:fmtCurto(serie[serie.length - 1].v), sp:`${serie[serie.length - 1].r}${media != null ? ' · média ' + fmtCurto(media) : ''}`} : null,
@@ -22723,7 +22723,7 @@ function renderHeroiLojas(vivas, ordena){
     valor:`${pct(maior)}<small> de volta</small>`,
     linha:`<span><b>${esc(maior.n)}</b> · ${esc(prog(maior.prog).n)}</span><span class="heroi-chip ${diasAte(maior.fim) !== null && diasAte(maior.fim) <= 1 ? 'desce' : ''}">${prazo(maior)}</span>`,
     numeros:[[nBR(vivas.length), vivas.length === 1 ? 'oferta na vitrine' : 'ofertas na vitrine'],
-      [multTxt(tetoLoja(maiorMult).promo || tetoLoja(maiorMult).base), `melhor multiplicador · ${maiorMult.n}`],
+      [multTxt(tetoLoja(maiorMult).promo || tetoLoja(maiorMult).base), `melhor multiplicador · ${maiorMult.n}`, irOferta('mult', () => irParaLoja(maiorMult.id))],
       [nBR(fechamHoje), fechamHoje === 1 ? 'fecha hoje' : 'fecham hoje']],
     fatias:fatiasHeroi(Object.keys(porProg).map(p => ({p, v:porProg[p]})), x => prog(x.p).n), fmtFatia:v => nBR(v) + (v === 1 ? ' oferta' : ' ofertas'), compRot:'Ofertas por programa',
     dirRot:'Quem mais devolve agora', dirSub:'Volta em %, com o valor do seu ponto em cada programa.',
@@ -22846,7 +22846,7 @@ function cartaoLoja(l, vivas){
   const fr = l.origem === 'loja' && typeof frescorLoja === 'function' ? frescorLoja(l) : null;
   const gasto = gastoLojaV > 0 ? {pts:Math.floor(gastoLojaV * mult), val:Math.floor(gastoLojaV * mult) * r.cpm / 1000} : null;
   const meuCpm = cpmPorPrograma()[l.prog] != null && cpmPorPrograma()[l.prog] > 0;
-  return `<article class="lj-card lj-${z}">
+  return `<article class="lj-card lj-${z}" data-lj-id="${esc(String(l.id))}">
     <header class="lj-cab">
       ${typeof avatarLoja === 'function' ? avatarLoja(l.n, l.cat) : `<span class="lj-avatar" style="--h:${matizLoja(l.n)}" aria-hidden="true">${esc(siglaLoja(l.n))}</span>`}
       <div class="vt-nome"><b title="${esc(l.n)}">${esc(l.n)}</b>
@@ -26399,6 +26399,14 @@ function avisoCampanhaClube(p){
     </div></div>`;
 }
 
+/* registra o destino de um número do quadro; sem oferta, o número não é clicável */
+function irOferta(k, f){ const n = 'ir-' + k; if (f) DETALHES_HEROI[n] = f; else delete DETALHES_HEROI[n]; return n; }
+/* a loja (ou compra bonificada, 'bf:' + id) na vitrine de Lojas, em destaque */
+function irParaLoja(id){
+  irItemMenu('fabrica', 'fb-campanhas', 'loja'); catLoja = ''; buscaLojaV = ''; soListaV = false; const bs = document.querySelector('.vista.on #ljBusca'); if (bs) bs.value = ''; renderLojasParceiras();
+  const focar = () => { const v = CSS.escape(String(id)), el = document.querySelector(`.vista.on [data-ljl="${v}"], .vista.on [data-lj-id="${v}"]`); if (!el) return; el.scrollIntoView({block:'center', behavior:'smooth'}); el.classList.remove('cp-foco'); void el.offsetWidth; el.classList.add('cp-foco'); };
+  setTimeout(focar, 350); setTimeout(focar, 1000);
+}
 /* Leva ao cartão da campanha na lista dela e o destaca por um instante. */
 function irParaCampanha(id){
   const c = (DB.campanhas || []).find(x => x.id === id); if (!c) return;
@@ -50698,7 +50706,8 @@ function renderMapaOfertas(){
     rot:'Ofertas no ar agora', valor:`${nBR(total)}<small> ${total === 1 ? 'oferta' : 'ofertas'}</small>`,
     linha:`<span>${fila.length ? `a próxima fecha <b>${(d => d === 0 ? 'hoje' : d === 1 ? 'amanhã' : 'em ' + d + ' dias')(diasAte(fila[0].c.fim))}</b>` : 'nenhuma com prazo marcado'}</span>${fechamHoje ? `<span class="heroi-chip desce">${fechamHoje} ${fechamHoje === 1 ? 'fecha' : 'fecham'} hoje</span>` : ''}`,
     /* 06/12/2026: "n/d" não dizia nada; sem campanha no ar, "nenhuma no ar"; no ar, mas sem o número, "sem valor" */
-    numeros:[[bt ? pct(bt.v, 0) : D.tr.length ? 'sem valor' : 'nenhuma no ar', 'maior bônus de transferência'], [bl ? nBRdec(bl.v) + ' por real' : bb ? nBRdec(bb.v) + ' por real' : (D.lj.length || D.bo.length) ? 'sem valor' : 'nenhuma no ar', 'melhor loja ou campanha'], [String(naoLidas), naoLidas === 1 ? 'anúncio para ler' : 'anúncios para ler']],
+    /* 29/12/2026, 09h14 (Jadiel): o número leva à oferta dele. Entre loja e campanha vale a que paga mais */
+    numeros:(bm => [[bt ? pct(bt.v, 0) : D.tr.length ? 'sem valor' : 'nenhuma no ar', 'maior bônus de transferência', irOferta('tr', bt && (() => irParaCampanha(bt.x.id)))], [bm ? nBRdec(bm.v) + ' por real' : (D.lj.length || D.bo.length) ? 'sem valor' : 'nenhuma no ar', 'melhor loja ou campanha', irOferta('lj', bm && (() => irParaLoja(bm === bl ? bl.x.id : 'bf:' + bb.x.id)))], [String(naoLidas), naoLidas === 1 ? 'anúncio para ler' : 'anúncios para ler', irOferta('an', naoLidas && (() => { irPara('fabrica'); irParaAba('fabrica', 'fb-mural'); }))]])(bl && bb ? (bb.v > bl.v ? bb : bl) : bl || bb),
     fatias:fatiasHeroi(tipos.map(([n, v]) => ({n, v})), x => x.n), fmtFatia:v => nBR(v) + (v === 1 ? ' oferta' : ' ofertas'), compRot:'Ofertas por tipo',
     dirRot:'Campanhas abertas, mês a mês', dirSub:'Quantas ofertas o mercado abriu em cada mês, pelo arquivo da Torre.',
     ult:serie.length ? {b:nBR(serie[serie.length - 1].v), sp:serie[serie.length - 1].r} : null,
@@ -94697,6 +94706,9 @@ html.lp-sem-vendas #trilhoNav .tb[data-area="negocio"]{ display:none !important;
 </script>
 
 <style id="gr2-css">
+/* número que leva a algum lugar mostra a setinha */
+.sis button.mpn-passo[data-det^="ir-"] .mpn-rot::after{ content:' ›'; color:var(--ouro); font-weight:700; }
+.lj-card.cp-foco, .ljl-l.cp-foco{ outline:3px solid var(--ouro); outline-offset:3px; border-radius:14px; }
 /* Rotas no padrão da Torre (29/12/2026) */
 #grRaiz{ scroll-margin-top:96px; max-width:none; margin:0; font-size:calc(15px * var(--esc)); --gr-l:var(--fio); --gr-f:var(--ag-f, var(--sup-1)); --gr-o:var(--ouro); }
 #grRaiz .gr-tit{ display:grid; gap:4px; margin-bottom:16px; }
@@ -95627,7 +95639,7 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
 .ag-num button{ position:relative; display:grid; gap:4px; padding:18px; text-align:left; border-radius:20px; border:1px solid var(--fio); background:linear-gradient(160deg, color-mix(in srgb, var(--c) 9%, var(--ag-f)), var(--ag-f) 60%); color:var(--giz); font:inherit; cursor:pointer; overflow:hidden; transition:transform .2s, border-color .2s, box-shadow .2s; }
 .ag-num button:hover{ transform:translateY(-2px); border-color:color-mix(in srgb, var(--c) 50%, var(--fio)); box-shadow:0 18px 34px -22px var(--c); }
 .ag-num .ag-ic{ margin-bottom:8px; }
-.ag-num b{ font-size:calc(28px * var(--esc)); line-height:1.05; font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+.ag-num b{ white-space:nowrap; font-size:calc(28px * var(--esc)); line-height:1.05; font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
 .ag-num span:last-child{ font-size:calc(14px * var(--esc)); color:var(--grafite); }
 .ag-ic{ display:grid; place-items:center; flex:none; width:42px; height:42px; border-radius:50%; color:var(--c); background:color-mix(in srgb, var(--c) 13%, var(--sup-1)); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--c) 45%, transparent); }
 .ag-ic svg{ width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
@@ -95676,12 +95688,44 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
 @media (max-width:860px){
   .ag-num{ gap:10px; } .ag-num button{ padding:14px; } .ag-quadro{ grid-template-columns:minmax(0,1fr); } .ag-quadro .ag-col{ display:none; } .ag-quadro .ag-col.vez{ display:block; } .ag-col > header{ display:none; }
   .ag-dlg .dr-painel{ width:100vw !important; max-width:100vw !important; }
-  .ag-cab .bt{ justify-content:center; min-height:44px; } .ag-cab:has([data-link]){ display:grid; grid-template-columns:minmax(0,1fr) 44px 44px; } .ag-cab [data-link] ~ .bt.primario{ grid-column:1 / -1; } .ag-cab h2{ flex:1 1 150px; width:auto; min-width:0; } .ag-cab h2 + .ag-seg{ flex:1 1 100%; } .ag-cab .bt[aria-label]{ width:44px; padding:0; } .ag-cab .bt[aria-label] span{ display:none; }
+  .ag-cab .bt{ justify-content:center; min-height:44px; } .ag-cab:has([data-link]){ display:grid; grid-template-columns:minmax(0,1fr) 44px 44px 44px; } .ag-cab [data-link] ~ .bt.primario{ grid-column:1 / -1; } .ag-cab h2{ flex:1 1 150px; width:auto; min-width:0; } .ag-cab h2 + .ag-seg{ flex:1 1 100%; } .ag-cab .bt[aria-label]{ width:44px; padding:0; } .ag-cab .bt[aria-label] span{ display:none; }
   .ag-seg{ width:100%; } .ag-seg button{ padding:0 7px; gap:5px; font-size:calc(13px * var(--esc)); } .ag-seg [data-per] i{ display:none; } .ag-li{ padding:12px 13px; gap:12px; }
   .ag-li.so2{ grid-template-columns:auto minmax(0,1fr); } .ag-li.so2 > .ag-tag{ grid-column:2; justify-self:start; }
 }
 @media (max-width:520px){ .ag-dd, .ag-f{ grid-template-columns:minmax(0,1fr); } }
 @media (min-width:861px){ .ag-so-cel{ display:none !important; } }
+/* agenda */
+.ag-cal{ display:grid; grid-template-columns:minmax(0,1fr); gap:18px; align-items:start; } @media (min-width:1280px){ .ag-cal{ grid-template-columns:minmax(0,1fr) 300px; } }
+.ag-mesq, .ag-lado{ padding:16px; border:1px solid var(--fio); border-radius:20px; background:var(--ag-f); }
+.ag-mesq > header{ display:flex; align-items:center; gap:8px; margin-bottom:12px; } .ag-mesq > header b{ min-width:170px; text-align:center; font-size:calc(17px * var(--esc)); color:var(--giz); } .ag-mesq > header button{ display:grid; place-items:center; width:42px; height:42px; border:1px solid var(--fio); border-radius:50%; background:none; color:var(--giz); cursor:pointer; } .ag-mesq > header svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; } .ag-mesq > header .ag-hj{ width:auto; margin-left:auto; padding:0 16px; border-radius:99px; font:600 calc(14px * var(--esc)) var(--f-b); }
+.ag-sem, .ag-gr{ display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:5px; } .ag-sem{ margin-bottom:5px; } .ag-sem span{ text-align:center; font-size:calc(13px * var(--esc)); font-weight:600; color:var(--grafite); }
+.ag-gr button{ display:flex; flex-direction:column; align-items:stretch; gap:4px; min-height:98px; padding:6px; text-align:left; border:1px solid var(--fio); border-radius:12px; background:none; color:var(--giz); font:inherit; cursor:pointer; overflow:hidden; transition:border-color .15s, background .15s; } .ag-gr button:hover{ border-color:var(--ouro); } .ag-gr button[aria-pressed=true]{ border-color:var(--ouro); box-shadow:inset 0 0 0 1px var(--ouro); background:color-mix(in srgb, var(--ouro) 9%, transparent); }
+.ag-gr i{ display:grid; place-items:center; width:26px; height:26px; border-radius:50%; font-style:normal; font-weight:600; font-size:calc(13.5px * var(--esc)); font-variant-numeric:tabular-nums; } .ag-gr .hoje i{ color:#1a1405; background:linear-gradient(145deg, #ffe28a, #f2c230 50%, #d9a315); } .ag-gr .fora{ opacity:.42; }
+.ag-chs{ display:grid; gap:3px; min-width:0; } .ag-chs em{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:2px 6px; border-radius:6px; font-style:normal; font-weight:500; font-size:calc(12px * var(--esc)); color:color-mix(in srgb, var(--c) 72%, var(--giz)); background:color-mix(in srgb, var(--c) 14%, transparent); } .ag-chs em.ok{ text-decoration:line-through; opacity:.6; } .ag-chs .mais{ color:var(--grafite); background:none; }
+.ag-pts{ display:none; } .ag-pts u{ width:7px; height:7px; border-radius:50%; background:var(--c); }
+.ag-fil{ display:flex; flex-wrap:wrap; gap:7px; margin-top:14px; } .ag-fil button{ display:flex; align-items:center; gap:7px; min-height:36px; padding:0 13px; border:1px solid var(--fio); border-radius:99px; background:none; color:var(--grafite); font:500 calc(13px * var(--esc)) var(--f-b); cursor:pointer; opacity:.6; } .ag-fil button::before{ content:''; width:9px; height:9px; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--c); } .ag-fil button[aria-pressed=true]{ opacity:1; color:var(--giz); } .ag-fil button[aria-pressed=true]::before{ background:var(--c); }
+.ag-lado h3{ margin:0 0 10px; font-size:calc(16px * var(--esc)); color:var(--giz); } .ag-lado h3:not(:first-child){ margin-top:20px; } .ag-lado p{ margin:0; font-size:calc(14px * var(--esc)); color:var(--grafite); }
+.ag-ev{ display:grid; grid-template-columns:38px minmax(0,1fr); align-items:center; gap:11px; width:100%; padding:9px 4px; border:0; border-bottom:1px solid var(--fio); background:none; color:var(--giz); font:inherit; text-align:left; cursor:pointer; } .ag-ev .ag-ic{ width:38px; height:38px; } .ag-ev .ag-ic svg{ width:18px; height:18px; } .ag-ev b{ display:block; font-weight:600; font-size:calc(14.5px * var(--esc)); line-height:1.3; overflow-wrap:anywhere; } .ag-ev small{ display:block; font-size:calc(13px * var(--esc)); color:var(--grafite); overflow-wrap:anywhere; } .ag-ev.ok b{ text-decoration:line-through; color:var(--grafite); }
+/* passos, raio-x, metas e caixa */
+@media (max-width:760px){ .ag-l2{ grid-template-columns:auto minmax(0,1fr) !important; } .ag-l2 > .ag-bts{ grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr; width:100%; } .ag-l2 > .ag-bts .bt{ width:100%; }
+}
+@media (max-width:860px){ #v-agencia .ag-cab > h2, #v-agencia .ag-cab > .ag-seg{ flex:1 1 100%; } #v-agencia .ag-cab > .bt{ flex:1 1 auto; width:auto; min-width:0; padding-inline:10px; white-space:nowrap; } #v-agencia .ag-cab:has([data-link]) > .bt:not(.primario){ padding:0; } }
+@media (max-width:1360px){ .ag-num b{ font-size:calc(23px * var(--esc)); } .ag-num button{ padding:16px 14px; } }
+.ag-ct2{ display:inline-grid; place-items:center; min-width:22px; height:22px; padding:0 6px; border-radius:99px; font-style:normal; font-size:calc(12.5px * var(--esc)); color:#1a1405; background:#f2c230; }
+.ag-tar{ margin:18px 0 0; padding:14px 16px; border:1px solid var(--fio); border-radius:16px; } .ag-tar h3{ display:flex; justify-content:space-between; margin:0 0 6px; font-size:calc(15px * var(--esc)); color:var(--giz); } .ag-tar h3 span{ font-weight:500; color:var(--grafite); font-size:calc(13.5px * var(--esc)); }
+.ag-tar label{ display:grid; grid-template-columns:22px minmax(0,1fr) auto; align-items:center; gap:11px; min-height:42px; cursor:pointer; color:var(--giz); font-size:calc(14.5px * var(--esc)); line-height:1.35; } .ag-tar input{ width:20px; height:20px; margin:0; accent-color:#1fa971; } .ag-tar small{ color:var(--grafite); font-size:calc(13px * var(--esc)); } .ag-tar .tarde small{ color:#D9622B; font-weight:600; } .ag-tar .ok span{ text-decoration:line-through; color:var(--grafite); }
+.ag-ps{ display:grid; grid-template-columns:minmax(0,1fr) 150px 44px; gap:8px; margin-bottom:8px; } .ag-ps input, .ag-ps select{ width:100%; min-width:0; } .ag-ps .bt{ padding:0; justify-content:center; }
+.ag-rx small{ color:var(--grafite); font-size:calc(13px * var(--esc)); } .ag-rx h4{ margin:16px 0 4px; font-size:calc(14.5px * var(--esc)); color:var(--giz); } .ag-rl{ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 14px; align-items:center; padding:9px 0; border-top:1px solid var(--fio); } .ag-rl b, .ag-rl small{ display:block; } .ag-rl b{ font-size:calc(14.5px * var(--esc)); color:var(--giz); font-variant-numeric:tabular-nums; } .ag-rl span:nth-child(2){ text-align:right; } .ag-rl button{ grid-column:1 / -1; justify-self:start; border:0; cursor:pointer; min-height:32px; }
+.ag-mt{ display:grid; grid-template-columns:minmax(0,1fr); gap:18px; margin-bottom:18px; } @media (min-width:1150px){ .ag-mt{ grid-template-columns:minmax(0,5fr) minmax(0,7fr); } }
+.ag-meta{ display:flex; flex-direction:column; padding:18px; border:1px solid var(--fio); border-radius:20px; background:var(--ag-f); } .ag-meta header{ display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px; } .ag-meta h3{ margin:0; font-size:calc(16.5px * var(--esc)); color:var(--giz); } .ag-meta p{ margin:14px 0 0; font-size:calc(14.5px * var(--esc)); line-height:1.5; color:var(--grafite); } .ag-meta p b{ color:var(--giz); }
+.ag-an{ position:relative; width:172px; margin:0 auto 16px; } .ag-an svg{ display:block; width:100%; transform:rotate(-90deg); } .ag-an circle{ fill:none; stroke:color-mix(in srgb, var(--ouro) 16%, transparent); stroke-width:11; } .ag-an .v{ stroke:#e0ab1e; stroke-linecap:round; transition:stroke-dasharray .8s cubic-bezier(.2,.8,.2,1); } .ag-an .v[stroke-dasharray^="0 "]{ stroke:none; } .ag-an > div{ position:absolute; inset:0; display:grid; align-content:center; justify-items:center; } .ag-an b{ font-size:calc(27px * var(--esc)); letter-spacing:-.02em; color:var(--giz); font-variant-numeric:tabular-nums; } .ag-an span{ font-size:calc(13px * var(--esc)); color:var(--grafite); }
+.ag-m3{ display:grid; grid-template-columns:repeat(auto-fit, minmax(118px, 1fr)); gap:10px; } .ag-m3.q{ grid-template-columns:repeat(4, minmax(0,1fr)); } .ag-m3 small, .ag-m3 b{ display:block; } .ag-m3 small{ font-size:calc(13px * var(--esc)); color:var(--grafite); } .ag-m3 b{ font-size:calc(17px * var(--esc)); color:var(--giz); font-variant-numeric:tabular-nums; }
+.ag-gc{ flex:1; display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:8px; min-height:150px; margin-top:18px; } .ag-gc > div{ display:grid; grid-template-rows:minmax(0,1fr) auto; gap:7px; text-align:center; } .ag-gc > div > span{ display:flex; justify-content:center; align-items:stretch; gap:4px; border-bottom:1px solid var(--fio); } .ag-gc small{ font-size:calc(13px * var(--esc)); color:var(--grafite); } .ag-gc .eu small{ color:var(--giz); font-weight:700; }
+.ag-cb{ display:flex; flex-direction:column; justify-content:flex-end; width:min(22px, 40%); min-height:110px; } .ag-cb u{ display:block; background:var(--c); } .ag-cb i{ display:block; box-sizing:border-box; border-radius:5px 5px 0 0; background:repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 55%, transparent) 0 3px, color-mix(in srgb, var(--c) 14%, transparent) 3px 7px); } .ag-cb i[style="height:0%"] + u{ border-radius:5px 5px 0 0; }
+.ag-leg{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:calc(13px * var(--esc)); color:var(--grafite); } .ag-leg i, .ag-leg em{ width:11px; height:11px; border-radius:3px; background:var(--c); } .ag-leg i:not(:first-child), .ag-leg em{ margin-left:8px; } .ag-leg em{ background:repeating-linear-gradient(135deg, var(--grafite) 0 2px, transparent 2px 5px); }
+@media (max-width:1360px){ .ag-m3.q{ grid-template-columns:repeat(2, minmax(0,1fr)); } }
+@media (max-width:760px){ .ag-ps{ grid-template-columns:minmax(0,1fr) 44px; } .ag-ps input{ grid-column:1 / -1; } }
+@media (max-width:760px){ .ag-mesq, .ag-lado{ padding:12px; } .ag-gr{ gap:3px; } .ag-gr button{ align-items:center; min-height:52px; padding:5px 2px; } .ag-chs{ display:none; } .ag-pts{ display:flex; gap:3px; min-height:7px; } .ag-mesq > header b{ min-width:0; flex:1; } .ag-mesq > header .ag-hj{ margin-left:0; } }
 </style>
 <script id="ag-js">
 (function(){
@@ -95700,6 +95744,7 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
   const mesmo = (a, b) => { const k = z => { const d = dig(z).replace(/^55/, ''); return d.length >= 10 ? d.slice(0, 2) + d.slice(-8) : ''; }; return !!k(a) && k(a) === k(b); };
   const cliente = p => gcDB().find(c => mesmo(c.zap, p.zap)) || null;
   const pn = t => String(t || '').trim().split(/\s+/)[0] || '';
+  const bonito = n => { const t = nomeCurto(n || ''); return t === t.toUpperCase() ? t.toLowerCase().replace(/(^|\s)(?!(?:d[aeo]s?|e)\s)\S/g, x => x.toUpperCase()) : t; };
   const ha = ms => { const h = Math.max(0, Math.floor((Date.now() - ms) / 36e5)); return h < 1 ? 'agora' : h < 24 ? `há ${h} h` : `há ${Math.floor(h / 24)} ${h < 48 ? 'dia' : 'dias'}`; };
   const rota = p => [p.origem, p.destino].filter(Boolean).join(' → ') || 'Destino a combinar';
   const datas = p => (p.ida ? dataBR(p.ida) + (p.volta ? ' a ' + dataBR(p.volta) : p.soida ? ' · só ida' : '') : (p.quando || 'Datas a combinar')) + (p.flex ? ' · flexível' : '');
@@ -95711,8 +95756,8 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
 
   /* ── área, tela e botões ──────────────────────────────────────────────────── */
   TITULOS.agencia = ['Atendimento', 'Pedidos, viagens e contas dos clientes'];
-  AREAS.push({k:'agencia', n:'Atendimento', sub:'Agência VEM', ic:'#i-bilhete', vistas:['agencia'], menu:[{g:'', itens:[['agencia', 'ag-hoje', 'Hoje', '#i-calendario'], ['agencia', 'ag-pedidos', 'Pedidos', '#i-etiqueta'], ['agencia', 'ag-viagens', 'Embarques', '#i-aviao'], ['agencia', 'ag-contas', 'Contas', '#i-carteira']]}]});
-  document.querySelector('main.palco').insertAdjacentHTML('beforeend', `<section class="vista" id="v-agencia"><div class="abas" data-grupo="agencia">${['hoje', 'pedidos', 'viagens', 'contas'].map((a, i) => `<button class="aba${i ? '' : ' on'}" data-aba="ag-${a}">${a}</button>`).join('')}</div>${['hoje', 'pedidos', 'viagens', 'contas'].map((a, i) => `<div class="painel-aba${i ? '' : ' on'}" id="p-ag-${a}"></div>`).join('')}</section>`);
+  AREAS.push({k:'agencia', n:'Atendimento', sub:'Agência VEM', ic:'#i-bilhete', vistas:['agencia'], menu:[{g:'', itens:[['agencia', 'ag-hoje', 'Hoje', '#i-alvo'], ['agencia', 'ag-pedidos', 'Pedidos', '#i-etiqueta'], ['agencia', 'ag-viagens', 'Agenda', '#i-calendario'], ['agencia', 'ag-contas', 'Contas', '#i-carteira'], ['agencia', 'ag-metas', 'Metas e caixa', '#i-trofeu']]}]});
+  document.querySelector('main.palco').insertAdjacentHTML('beforeend', `<section class="vista" id="v-agencia"><div class="abas" data-grupo="agencia">${['hoje', 'pedidos', 'viagens', 'contas', 'metas'].map((a, i) => `<button class="aba${i ? '' : ' on'}" data-aba="ag-${a}">${a}</button>`).join('')}</div>${['hoje', 'pedidos', 'viagens', 'contas', 'metas'].map((a, i) => `<div class="painel-aba${i ? '' : ' on'}" id="p-ag-${a}"></div>`).join('')}</section>`);
   document.getElementById('trilhoNav').insertAdjacentHTML('beforeend', `<button type="button" class="tb ag-b" data-area="agencia" data-vista="agencia" aria-label="Atendimento"><svg><use href="#i-bilhete"/></svg><span class="sg"><span class="sg-longo">Atendimento</span><span class="sg-curto">Atender</span></span></button>
     <button type="button" class="tb ag-b ag-cli" data-area="ag-clientes" aria-label="Clientes"><svg><use href="#i-clientes"/></svg><span class="sg">Clientes</span></button>
     <button type="button" class="tb ag-b ag-bal" data-area="ag-balanco" aria-label="Balanço"><svg><use href="#i-grafico"/></svg><span class="sg">Balanço</span></button>`);
@@ -95768,6 +95813,9 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
     const h = hojeISO(), L = [];
     peds().filter(p => p.etapa === 'novo').sort((a, b) => a.criado - b.criado).forEach(p => L.push({o:0, i:'sino', c:COR.novo, t:`Responder ${p.nome}`, s:`${rota(p)} · ${CANAL[p.canal] || 'Outro'} · ${ha(p.criado)}`, tag:'Pedido novo', f:() => agPedido(p.id)}));
     abertos().filter(p => p.etapa !== 'novo' && p.retorno && p.retorno <= h).forEach(p => L.push({o:1, i:'relogio', c:COR[p.etapa], t:`Retomar com ${p.nome}`, s:rota(p), tag:p.retorno < h ? 'Era ' + dataCurta(p.retorno) : 'Hoje', f:() => agPedido(p.id)}));
+    eventos(acpDia(h, -30), h, true).filter(e => (e.k === 'comp' && !e.ok) || (e.k === 'niver' && e.data === h)).forEach(e => L.push({o:e.data < h ? 1 : e.k === 'niver' ? 2 : 1, i:TIPO[e.k][2], c:TIPO[e.k][1], t:e.t, s:[e.hora, e.s].filter(Boolean).join(' · ') || TIPO[e.k][0], tag:e.data < h ? 'Era ' + dataCurta(e.data) : e.hora || 'Hoje', f:e.f}));
+    peds().forEach(p => { const t = (p.tarefas || []).filter(x => !x.ok && x.data <= h).sort((a, b) => a.data.localeCompare(b.data)); if (!t.length || p.etapa === 'novo') return; L.push({o:1, i:'livro', c:COR[p.etapa] || '#5B6BD6', t:t[0].t, s:`${p.nome} · ${rota(p)}${t.length > 1 ? ` · e mais ${t.length - 1}` : ''}`, tag:t[0].data < h ? 'Era ' + dataCurta(t[0].data) : 'Hoje', f:() => agPedido(p.id)}); });
+    aVir('2000-01-01', h).forEach(x => L.push({o:1, i:'dinheiro', c:x.tipo === 'e' ? '#1fa971' : '#D9622B', t:(x.tipo === 'e' ? 'Receber: ' : 'Pagar: ') + x.t, s:brl2(x.v), tag:x.data < h ? 'Era ' + dataCurta(x.data) : 'Hoje', f:x.f}));
     const lim = acpDia(h, 2);
     voos().filter(v => v.data >= h && v.data <= lim && checkin(v) !== 'feito').forEach(v => L.push({o:2, i:'aviao', c:'#0EA5C6', t:`Check-in de ${v.quem}`, s:`${v.trecho} · ${dataCurta(v.data)}${v.hora ? ' às ' + v.hora : ''}`, tag:v.data === h ? 'Voa hoje' : 'Até 48 h', f:() => agVoo(v)}));
     /* acompanhamento: uma linha por cliente, com as etapas que esperam; não uma linha por etapa */
@@ -95783,30 +95831,44 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
   function hoje(d){
     const h = hojeISO(), L = afazer(), nv = peds().filter(p => p.etapa === 'novo').length, cc = peds().filter(p => p.etapa === 'enviada').length, v7 = voos().filter(v => v.data >= h && v.data <= acpDia(h, 7)).length, rc = soma(receber().map(x => x.v));
     d.innerHTML = `<div class="ag-num">${[[nv, nv === 1 ? 'pedido novo' : 'pedidos novos', 'sino', COR.novo, 'novo'], [cc, 'com o cliente', 'relogio', COR.enviada, 'enviada'], [v7, v7 === 1 ? 'voo em 7 dias' : 'voos em 7 dias', 'aviao', '#0EA5C6', 'voos'], [brl(rc), 'a receber', 'dinheiro', '#1fa971', 'rec']].map(x => `<button type="button" data-n="${x[4]}" style="--c:${x[3]}">${ic(x[2], x[3])}<b>${x[0]}</b><span>${x[1]}</span></button>`).join('')}</div>
-      <div class="ag-cab"><h2>O que fazer agora</h2><button type="button" class="bt primario" data-novo><svg><use href="#i-mais"/></svg>Novo Pedido</button></div>
+      <div class="ag-cab"><h2>O que fazer agora</h2><button type="button" class="bt" data-chamar><svg><use href="#i-faisca"/></svg>Quem Chamar${chamar().length ? ` <i class="ag-ct2">${chamar().length}</i>` : ""}</button><button type="button" class="bt primario" data-novo><svg><use href="#i-mais"/></svg>Novo Pedido</button></div>
       <div class="ag-lista">${L.length ? L.map(linha).join('') : vz('Tudo em dia', 'Nenhum pedido, retorno ou etapa esperando.')}</div>`;
-    ligar(d, L); d.querySelector('[data-novo]').onclick = () => agEditar(null);
-    d.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const n = b.dataset.n; if (n === 'rec') return agReceber(); if (n === 'voos'){ _ag.per = '7'; return irParaAba('agencia', 'ag-viagens'); } _ag.et = n; irParaAba('agencia', 'ag-pedidos'); });
+    ligar(d, L); d.querySelector('[data-novo]').onclick = () => agEditar(null); d.querySelector('[data-chamar]').onclick = agChamar;
+    d.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const n = b.dataset.n; if (n === 'rec') return agReceber(); if (n === 'voos'){ _ag.per = '7'; _ag.modo = 'voos'; return irParaAba('agencia', 'ag-viagens'); } _ag.et = n; irParaAba('agencia', 'ag-pedidos'); });
   }
   /* ── Pedidos ──────────────────────────────────────────────────────────────── */
-  const _ag = {et:'novo', per:'todas', ct:'contas', quem:'', mv:30};
+  const _ag = {et:'novo', modo:'cal', mes:'', dia:'', per:'todas', ct:'contas', quem:'', mv:30};
   const cartao = p => `<button type="button" class="ag-ped" draggable="true" data-p="${esc(p.id)}"><b>${esc(p.nome)}</b><span>${esc(rota(p))}</span><span>${esc([datas(p), quantos(p)].filter(Boolean).join(' · '))}</span><div><span class="ag-tag" style="--c:var(--grafite)">${esc(CANAL[p.canal] || 'Outro')}</span>${cliente(p) ? '<span class="ag-tag" style="--c:#1fa971">Já é cliente</span>' : ''}${p.etapa !== 'fechado' ? (p.retorno ? `<span class="ag-tag" style="--c:${p.retorno <= hojeISO() ? '#D9622B' : 'var(--grafite)'}">Retorno ${esc(dataCurta(p.retorno))}</span>` : `<span class="ag-tag" style="--c:${Date.now() - (p.etapaEm || p.criado) > 1728e5 ? '#D9622B' : 'var(--grafite)'}">${ha(p.etapaEm || p.criado)}</span>`) : ''}</div></button>`;
   function pedidos(d){
     const por = k => peds().filter(p => p.etapa === k).sort((a, b) => k === 'fechado' ? (b.etapaEm || 0) - (a.etapaEm || 0) : a.criado - b.criado), pd = por('perdido');
-    d.innerHTML = `<div class="ag-cab"><h2>Pedidos de cotação</h2><button type="button" class="bt" data-res aria-label="De onde vêm"><svg><use href="#i-grafico"/></svg><span>De onde vêm</span></button><button type="button" class="bt" data-link aria-label="Links"><svg><use href="#i-link"/></svg><span>Links</span></button><button type="button" class="bt primario" data-novo><svg><use href="#i-mais"/></svg>Novo Pedido</button></div>
+    d.innerHTML = `<div class="ag-cab"><h2>Pedidos de cotação</h2><button type="button" class="bt" data-res aria-label="De onde vêm"><svg><use href="#i-grafico"/></svg><span>De onde vêm</span></button><button type="button" class="bt" data-passos aria-label="Passos automáticos"><svg><use href="#i-ajustes"/></svg><span>Passos</span></button><button type="button" class="bt" data-link aria-label="Links"><svg><use href="#i-link"/></svg><span>Links</span></button><button type="button" class="bt primario" data-novo><svg><use href="#i-mais"/></svg>Novo Pedido</button></div>
       <div class="ag-seg ag-so-cel" style="margin-bottom:12px">${ETAPAS.map(e => `<button type="button" data-e="${e[0]}" class="${_ag.et === e[0] ? 'on' : ''}">${e[0] === 'enviada' ? 'Cliente' : e[1]} <i>${por(e[0]).length}</i></button>`).join('')}</div>
       <div class="ag-quadro">${ETAPAS.map(e => { const l = por(e[0]); return `<section class="ag-col${_ag.et === e[0] ? ' vez' : ''}" data-col="${e[0]}" style="--c:${e[2]}"><header>${e[1]}<i>${l.length}</i></header>${l.slice(0, 40).map(cartao).join('') || `<p style="margin:26px 8px;text-align:center;color:var(--grafite);font-size:calc(14px * var(--esc))">Nada aqui</p>`}</section>`; }).join('')}</div>
       ${pd.length ? `<details class="ag-cx"><summary>Não fecharam <span class="ag-tag" style="--c:var(--grafite)">${pd.length}</span></summary><div class="ag-lista">${pd.map(p => `<button type="button" class="ag-li" data-p="${esc(p.id)}" style="--c:var(--grafite)">${ic('x', 'var(--grafite)')}<span><b>${esc(p.nome)}</b><small>${esc(rota(p))} · ${esc(p.motivo || 'Sem motivo')}</small></span></button>`).join('')}</div></details>` : ''}`;
-    d.querySelector('[data-novo]').onclick = () => agEditar(null); d.querySelector('[data-link]').onclick = agLinks; d.querySelector('[data-res]').onclick = agOrigem;
+    d.querySelector('[data-novo]').onclick = () => agEditar(null); d.querySelector('[data-link]').onclick = agLinks; d.querySelector('[data-res]').onclick = agOrigem; d.querySelector('[data-passos]').onclick = agPassos;
     d.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { _ag.et = b.dataset.e; pedidos(d); });
     d.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => agPedido(b.dataset.p); b.ondragstart = ev => { ev.dataTransfer.setData('text/plain', b.dataset.p); b.classList.add('leva'); }; b.ondragend = () => b.classList.remove('leva'); });
     d.querySelectorAll('[data-col]').forEach(c => { c.ondragover = ev => { ev.preventDefault(); c.classList.add('alvo'); }; c.ondragleave = () => c.classList.remove('alvo'); c.ondrop = ev => { ev.preventDefault(); c.classList.remove('alvo'); mover(ev.dataTransfer.getData('text/plain'), c.dataset.col); }; });
   }
   const achar = id => peds().find(p => p.id === id);
   const nota = (p, t) => (p.notas = p.notas || []).unshift({em:Date.now(), t});
+  /* ── Próximos passos: cada etapa cria a sua lista sozinha (29/12/2026) ── */
+  const PASSOS = {cotando:[['Pesquisar em dinheiro: site da companhia, Google e Skyscanner', 0], ['Pesquisar em milhas', 0], ['Fechar a conta e enviar a proposta', 1]], enviada:[['Perguntar se viu a proposta', 2], ['Última retomada', 7]], fechado:[['Pedir os documentos e conferir a validade', 0], ['Emitir e mandar o comprovante', 1], ['Lançar a emissão na ficha do cliente', 1]]};
+  const passos = et => ((DB.cfg.agPassos || {})[et] || PASSOS[et] || []);
+  function passosDe(p, et){ p.tarefas = (p.tarefas || []).filter(x => x.ok || x.mao); if (et === 'perdido') p.tarefas = p.tarefas.filter(x => x.ok); passos(et).forEach(x => { if (!p.tarefas.some(y => y.t === x[0])) p.tarefas.push({id:uid(), t:x[0], data:acpDia(hojeISO(), x[1]), et}); }); }
+  function agPassos(){
+    let et = 'cotando'; const cp = JSON.parse(JSON.stringify(Object.fromEntries(Object.keys(PASSOS).map(k => [k, passos(k)]))));
+    const d = janela('dlgAgPassos', 'ajustes', 'Passos automáticos', 'O que a Torre lembra quando o pedido muda de etapa', '<div id="agPs"></div>', '<button type="button" class="bt" data-pad>Voltar ao Padrão</button><button type="button" class="bt primario" data-ok>Salvar</button>'), bx = d.querySelector('#agPs');
+    const pinta = () => { bx.innerHTML = `<div class="ag-seg" style="margin-bottom:14px">${Object.keys(PASSOS).map(k => `<button type="button" data-k="${k}" class="${k === et ? 'on' : ''}">${NOME[k]}</button>`).join('')}</div>${cp[et].map((x, i) => `<div class="ag-ps"><input type="text" maxlength="120" aria-label="Passo ${i + 1}" data-t="${i}" value="${esc(x[0])}"><select data-q="${i}" data-ordem="natural" aria-label="Quando">${[[0, 'No dia'], [1, '1 dia depois'], [2, '2 dias depois'], [3, '3 dias depois'], [5, '5 dias depois'], [7, '7 dias depois'], [15, '15 dias depois']].map(y => `<option value="${y[0]}"${y[0] === x[1] ? ' selected' : ''}>${y[1]}</option>`).join('')}</select><button type="button" class="bt" data-x="${i}" aria-label="Tirar este passo"><svg><use href="#i-x"/></svg></button></div>`).join('') || '<p>Nenhum passo nesta etapa.</p>'}<button type="button" class="bt" data-mais style="margin-top:10px"><svg><use href="#i-mais"/></svg>Passo</button>`;
+      bx.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { et = b.dataset.k; pinta(); }); bx.querySelectorAll('[data-t]').forEach(b => b.oninput = () => { cp[et][+b.dataset.t][0] = b.value; }); bx.querySelectorAll('[data-q]').forEach(b => b.onchange = () => { cp[et][+b.dataset.q][1] = +b.value; });
+      bx.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { cp[et].splice(+b.dataset.x, 1); pinta(); }); bx.querySelector('[data-mais]').onclick = () => { cp[et].push(['', 0]); pinta(); const l = bx.querySelectorAll('[data-t]'); l[l.length - 1].focus(); }; };
+    pinta(); d.querySelector('[data-pad]').onclick = () => { delete DB.cfg.agPassos; salvar(); d.close(); avisar('Passos no padrão.', 'ok', 2500); };
+    d.querySelector('[data-ok]').onclick = () => { Object.keys(cp).forEach(k => { cp[k] = cp[k].map(x => [x[0].trim(), x[1]]).filter(x => x[0]); }); DB.cfg.agPassos = cp; salvar(); d.close(); avisar('Passos guardados. Valem para as próximas mudanças de etapa.', 'ok', 3500); };
+  }
   function mover(id, et, motivo){
     const p = achar(id); if (!p || p.etapa === et) return; const de = NOME[p.etapa] || 'Não fechou';
     p.etapa = et; p.etapaEm = Date.now(); if (et === 'perdido') p.motivo = motivo || 'Outro'; else delete p.motivo; if (et === 'fechado' || et === 'perdido') delete p.retorno;
+    passosDe(p, et);
     nota(p, et === 'perdido' ? `Não fechou: ${p.motivo}` : `${de} → ${NOME[et]}`); if (NOME[et]) _ag.et = et; salvar(); agPintar();
     const dl = document.getElementById('dlgPedido'); if (dl && dl.open && dl._id === id) agPedido(id);
   }
@@ -95817,7 +95879,7 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
     d.querySelector('[data-fecha]').onclick = () => d.close(); if (!d.open){ d.showModal(); travarFundo(true); } return d;
   }
   function mensagem(p){
-    const o = `Oi, ${pn(p.nome)}!\nAqui é da VEM.\n`, r = [`• ${rota(p)}`, `• ${datas(p)}`, quantos(p) && `• ${quantos(p)}`].filter(Boolean).join('\n');
+    const o = `Oi, ${pn(bonito(p.nome))}!\nAqui é da VEM.\n`, r = [`• ${rota(p)}`, `• ${datas(p)}`, quantos(p) && `• ${quantos(p)}`].filter(Boolean).join('\n');
     if (p.etapa === 'novo') return `${o}Recebemos o seu pedido de cotação:\n\n${r}\n\nEstá tudo certo?`;
     if (p.etapa === 'cotando') return `${o}A sua cotação está em andamento:\n\n${r}\n\nMudou alguma coisa na data ou nas pessoas?`;
     if (p.etapa === 'enviada') return `${o}Você conseguiu ver a cotação da sua viagem?\n\n• ${rota(p)}\n\nFicou alguma dúvida?`;
@@ -95830,12 +95892,16 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
     const d = janela('dlgPedido', 'etiqueta', p.nome, rota(p), `${perd ? `<p style="margin:0 0 16px"><span class="ag-tag" style="--c:#D9622B">Não fechou: ${esc(p.motivo || 'Outro')}</span></p>` : `<div class="ag-pas">${ETAPAS.map((e, i) => `<button type="button" data-et="${e[0]}" class="${i < ix ? 'ja' : i === ix ? 'ja eu' : ''}"${i === ix ? ' aria-current="step"' : ''}><i>${i < ix || p.etapa === 'fechado' ? '<svg><use href="#i-ok"/></svg>' : i + 1}</i>${e[1]}</button>`).join('')}</div>`}
       <div class="ag-dd">${D.map(x => `<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}${p.obs ? `<div class="w"><span>Contou</span><b>${esc(p.obs)}</b></div>` : ''}</div>
       <div class="ag-bts"><a class="bt zap" target="_blank" rel="noopener" href="${esc(wa(p.zap, txt))}" data-zap><svg><use href="#i-seta-d"/></svg>Abrir WhatsApp</a>${perd ? '<button type="button" class="bt primario" data-et="cotando">Reabrir</button>' : p.etapa === 'fechado' ? `<button type="button" class="bt primario" data-cli>${c ? 'Ficha do Cliente' : 'Virar Cliente'}</button>` : `<button type="button" class="bt primario" data-et="${prox[0]}">Passar para ${prox[1]}</button>`}${p.etapa === 'cotando' ? '<button type="button" class="bt" data-cotar>Montar Cotação</button>' : ''}</div>
+      ${(p.tarefas || []).length ? `<section class="ag-tar"><h3>Próximos passos <span>${p.tarefas.filter(x => x.ok).length} de ${p.tarefas.length}</span></h3>${p.tarefas.slice().sort((a, b) => (a.ok ? 1 : 0) - (b.ok ? 1 : 0) || a.data.localeCompare(b.data)).map(x => `<label class="${x.ok ? 'ok' : x.data < hojeISO() ? 'tarde' : ''}"><input type="checkbox" data-tar="${esc(x.id)}"${x.ok ? ' checked' : ''}><span>${esc(x.t)}</span><small>${x.data === hojeISO() ? 'Hoje' : esc(dataCurta(x.data))}</small></label>`).join('')}</section>` : ''}
+      ${perd || p.etapa === 'fechado' ? '' : raioX(p)}
       <details class="ag-cx"><summary>Ver a mensagem pronta</summary><div><pre style="margin:0;white-space:pre-wrap;font:inherit;font-size:calc(14.5px * var(--esc));line-height:1.5;color:var(--giz)">${esc(txt)}</pre></div></details>
       ${perd || p.etapa === 'fechado' ? '' : `<details class="ag-cx" open><summary>Próximo retorno</summary><div><div class="ag-seg">${[['1', 'Amanhã'], ['2', '2 dias'], ['7', '7 dias']].map(x => `<button type="button" data-ret="${x[0]}" class="${p.retorno === acpDia(hojeISO(), +x[0]) ? 'on' : ''}">${x[1]}</button>`).join('')}</div><div class="ag-ln" style="margin:10px 0 0"><input type="date" id="agRet" aria-label="Data do retorno" min="${hojeISO()}" value="${esc(p.retorno || '')}">${p.retorno ? '<button type="button" class="bt" data-ret="0">Tirar</button>' : ''}</div></div></details>`}
       <details class="ag-cx"${(p.notas || []).length ? ' open' : ''}><summary>Anotações</summary><div><form class="ag-ln" id="agNota"><input type="text" maxlength="400" aria-label="Nova anotação" placeholder="Escreva uma anotação"><button class="bt primario">Guardar</button></form>${(p.notas || []).slice(0, 30).map(n => `<div class="ag-nota">${esc(n.t)}<small>${new Date(n.em).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}</small></div>`).join('')}</div></details>`,
       `<button type="button" class="bt" data-ed>Editar</button>${perd || p.etapa === 'fechado' ? '<button type="button" class="bt vermelho-solido" data-ex>Excluir</button>' : '<button type="button" class="bt" data-nao>Não Fechou</button>'}`);
     d._id = id; const q = s => d.querySelector(s);
     d.querySelectorAll('[data-et]').forEach(b => b.onclick = () => mover(id, b.dataset.et));
+    d.querySelectorAll('[data-tar]').forEach(b => b.onchange = () => { const x = p.tarefas.find(y => y.id === b.dataset.tar); x.ok = b.checked ? Date.now() : 0; salvar(); agPintar(); agPedido(id); });
+    d.querySelectorAll('[data-camp]').forEach(b => b.onclick = () => { d.close(); irParaCampanha(b.dataset.camp); });
     q('[data-zap]').addEventListener('click', () => { nota(p, 'Abriu o WhatsApp com a mensagem pronta'); salvar(); });
     d.querySelectorAll('[data-ret]').forEach(b => b.onclick = () => { if (b.dataset.ret === '0') delete p.retorno; else p.retorno = acpDia(hojeISO(), +b.dataset.ret); salvar(); agPintar(); agPedido(id); });
     if (q('#agRet')) q('#agRet').onchange = ev => { const v = ev.target.value; if (v && v < hojeISO()) return avisar('Escolha uma data de hoje em diante.', 'alerta', 3500); if (v) p.retorno = v; else delete p.retorno; salvar(); agPintar(); agPedido(id); };
@@ -95844,9 +95910,42 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
     if (q('[data-nao]')) q('[data-nao]').onclick = () => { const m = janela('dlgPedMotivo', 'x', 'Por que não fechou?', p.nome, `<div class="ag-lista">${MOTIVOS.map((t, i) => `<button type="button" class="ag-li" data-i="${i}">${ic('x', '#D9622B')}<span><b>${t}</b></span></button>`).join('')}</div>`); m.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { m.close(); mover(id, 'perdido', MOTIVOS[+b.dataset.i]); }); };
     if (q('[data-ex]')) q('[data-ex]').onclick = () => { const m = janela('dlgPedConf', 'lixo', 'Excluir este pedido?', p.nome, '<p style="margin:0;font-size:calc(15px * var(--esc));line-height:1.55;color:var(--giz)">O pedido sai da Torre e da caixa de entrada do site.<br>Não dá para desfazer.</p>', '<button type="button" class="bt vermelho-solido" data-sim>Excluir</button>');
       m.querySelector('[data-sim]').onclick = () => { m.close();  DB.pedidos = peds().filter(x => x.id !== id); (DB.cfg.pedFora = (DB.cfg.pedFora || []).slice(-200)).push(id); salvar(); d.close(); agPintar(); if (contaAtiva()) contaRest('DELETE', `/rest/v1/vem_pedidos?id=eq.${encodeURIComponent(id)}`).catch(() => {}); }; };
-    if (q('[data-cotar]')) q('[data-cotar]').onclick = () => { d.close(); irPara('cotacoes'); };
+    if (q('[data-cotar]')) q('[data-cotar]').onclick = () => { d.close(); cotar(p); };
     if (q('[data-cli]')) q('[data-cli]').onclick = () => { d.close(); if (c) return acpAbrirCliente(c.id); virar(p); };
   };
+  /* ── Raio-X do pedido: a busca pronta e o que a VEM tem agora. Vale a maior conta isolada, nunca a soma ── */
+  const codigo = t => { const u = String(t || '').trim(); if (/^[A-Za-z]{3}$/.test(u) && AEROPORTOS[u.toUpperCase()]) return u.toUpperCase(); const l = aeroportosNoTexto(u); return l.length === 1 ? (l[0].cod || l[0]) : ''; };
+  function tem(){
+    const cp = cpmPorPrograma(), g = {}; balEstoqueCalc().filter(c => c.vem).forEach(c => c.pr.forEach(x => { if (!g[x.p] || x.qtd > g[x.p].qtd) g[x.p] = {p:x.p, qtd:x.qtd, quem:c.nome, mil:cp[x.p]}; }));
+    const h = hojeISO(), T = (DB.campanhas || []).filter(c => c.tipo === 'transferencia' && Number(c.bonus) > 0 && c.fim && c.fim >= h);
+    return Object.values(g).filter(x => x.qtd >= 1000).sort((a, b) => b.qtd - a.qtd).slice(0, 5).map(x => Object.assign(x, {camp:T.filter(c => c.para === x.p).sort((a, b) => b.bonus - a.bonus)[0]}));
+  }
+  function raioX(p){
+    const o = codigo(p.origem), t = codigo(p.destino), cb = {'Executiva':'executiva', 'Primeira classe':'primeira', 'Premium Economy':'premium'}[p.classe] || 'economica', n = (Number(p.adultos) || 0) + (Number(p.criancas) || 0) || 1, L = [];
+    if (o && t && o !== t && p.ida && p.ida >= hojeISO()){ L.push([`Ida ${o} → ${t}`, linkGoogleFlights({data:p.ida, origem:o, destino:t}, cb, n)]); if (p.volta) L.push([`Volta ${t} → ${o}`, linkGoogleFlights({data:p.volta, origem:t, destino:o}, cb, n)]); }
+    const E = tem(); if (!E.length && !L.length) return '';
+    return `<details class="ag-cx ag-rx" ${p.etapa === 'cotando' ? 'open' : ''}><summary>Raio-X do pedido</summary><div>${L.length ? `<div class="ag-bts" style="margin-top:0">${L.map(x => `<a class="bt" target="_blank" rel="noopener" href="${esc(x[1])}"><svg><use href="#i-busca"/></svg>${esc(x[0])}</a>`).join('')}</div><small>Abre o Google Voos com a data, a classe e as pessoas já preenchidas.</small>` : '<small>Com cidade ou aeroporto e a data da ida, aparece aqui a busca pronta no Google Voos.</small>'}
+      ${E.length ? `<h4>Milhas da VEM agora</h4>${E.map(x => `<div class="ag-rl"><span><b>${esc(prog(x.p).n)}</b><small>Maior conta: ${esc(bonito(x.quem))}</small></span><span><b>${nBR(x.qtd)}</b><small>${x.mil > 0 ? 'milheiro ' + brl2(x.mil) : 'milheiro sem custo lançado'}</small></span>${x.camp ? `<button type="button" class="ag-tag" data-camp="${esc(x.camp.id)}" style="--c:#C98A00">Transferência +${nBRdec(x.camp.bonus)}% ›</button>` : ''}</div>`).join('')}` : ''}</div></details>`;
+  }
+  /* a cotação já abre com o que o pedido trouxe */
+  function cotar(p){
+    irPara('cotacoes'); cqNova(); const o = codigo(p.origem), t = codigo(p.destino), op = vemEst.ops[0];
+    Object.assign(vemEst.comum, {cliente:p.nome, adultos:Number(p.adultos) || 1, criancas:Number(p.criancas) || 0, bebes:Number(p.bebes) || 0, cabine:p.classe || 'Econômica'}); vemEst.pedidoId = p.id;
+    op.ida = [Object.assign(vemNovoTrecho(o, t), {pData:p.ida || '', cData:p.ida || ''})]; if (p.volta){ op.temVolta = true; op.volta = [Object.assign(vemNovoTrecho(t, o), {pData:p.volta, cData:p.volta})]; }
+    DB.vemRascunho = JSON.parse(JSON.stringify(vemEst)); nota(p, 'Cotação aberta'); salvar(); renderVem(); cqRender(); avisar('Cotação aberta com os dados do pedido.', 'ok', 3000);
+  }
+  /* ── Modelos de cotação: guarda o caminho, os voos, a mala e o rodapé; nunca cliente, data nem preço ── */
+  function agModelos(){
+    const M = Array.isArray(DB.cotModelos) ? DB.cotModelos : [], ro = m => { const v = ((m.estado.ops || [])[0] || {}).ida || [], a = v[0] || {}, z = v[v.length - 1] || {}; return [a.de, z.para].filter(Boolean).join(' → ') || 'Sem trecho'; };
+    const d = janela('dlgCotMod', 'copiar', 'Modelos de cotação', 'Comece uma cotação com a rota e os voos já montados', `${M.length ? `<div class="ag-lista">${M.map((m, i) => `<div class="ag-li ag-l2" style="cursor:default">${ic('rota', '#3D7BF0')}<span><b>${esc(m.nome)}</b><small>${esc(ro(m))} · ${plural((m.estado.ops || []).length, 'opção', 'opções')}</small></span><span class="ag-bts" style="margin:0"><button type="button" class="bt primario" data-usa="${i}">Usar</button><button type="button" class="bt vermelho-solido" data-tira="${i}" aria-label="Excluir o modelo ${esc(m.nome)}">Excluir</button></span></div>`).join('')}</div>` : vz('Nenhum modelo ainda', 'Abra uma cotação pronta e guarde como modelo.')}
+      ${cqTemConteudo(vemEst) ? `<div class="eq-tit" style="margin-top:20px">Guardar a cotação aberta</div><form class="ag-ln" id="cmF"><input type="text" id="cmN" maxlength="60" aria-label="Nome do modelo" placeholder="Ex.: Lisboa pela TAP"><button class="bt primario">Guardar</button></form><small>Leva a rota, os voos, a mala e o rodapé. Cliente, datas e preços ficam de fora.</small>` : ''}`);
+    d.querySelectorAll('[data-usa]').forEach(b => b.onclick = () => { const m = M[+b.dataset.usa]; d.close(); cqNova(); const c = JSON.parse(JSON.stringify(m.estado)); vemEst.ops = c.ops; Object.assign(vemEst.comum, c.comum); DB.vemRascunho = JSON.parse(JSON.stringify(vemEst)); salvar(); renderVem(); cqRender(); avisar('Modelo aberto. Faltam o cliente, as datas e os preços.', 'ok', 4000); });
+    d.querySelectorAll('[data-tira]').forEach(b => b.onclick = () => { if (!b.dataset.sim){ b.dataset.sim = 1; b.textContent = 'Confirma?'; return; } DB.cotModelos = M.filter((_, i) => i !== +b.dataset.tira); salvar(); agModelos(); });
+    if (d.querySelector('#cmF')) d.querySelector('#cmF').onsubmit = ev => { ev.preventDefault(); const n = d.querySelector('#cmN'); if (n.value.trim().length < 2) return erroNoCampo(n, 'Dê um nome ao modelo.');
+      const limpo = t => Object.assign({}, t, {pData:'', cData:''}), e = {comum:{cabine:vemEst.comum.cabine, rodape:vemEst.comum.rodape}, ops:JSON.parse(JSON.stringify(vemEst.ops)).map(o => ({milhas:'', milheiro:o.milheiro, taxa:'', temVolta:!!o.temVolta, ida:(o.ida || []).map(limpo), volta:(o.volta || []).map(limpo), bag:o.bag}))};
+      DB.cotModelos = M.concat({id:uid(), nome:n.value.trim(), criado:Date.now(), estado:e}); salvar(); agModelos(); avisar('Modelo guardado.', 'ok', 2500); };
+  }
+  if (typeof cqRenderCab === 'function'){ const o = cqRenderCab; cqRenderCab = function(){ const x = o.apply(this, arguments), cx = document.querySelector('#cqCab .cq-cab-d'); if (cx && soVem() && !cx.querySelector('.cq-mod')){ const b = document.createElement('button'); b.type = 'button'; b.className = 'bt p cq-mod'; b.innerHTML = '<svg><use href="#i-copiar"/></svg>Modelos'; b.onclick = agModelos; cx.prepend(b); } return x; }; }
   /* abre a ficha nova já preenchida; quem salva é o Jadiel. A ligação com o pedido é o próprio WhatsApp */
   function virar(p){
     abrirGestaoClientes(); gcEditar(null);
@@ -95899,16 +95998,157 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
   }
   /* ── Embarques ────────────────────────────────────────────────────────────── */
   const SIT = {feito:['Check-in feito', '#1fa971'], atrasado:['Check-in atrasado', '#D9622B'], pendente:['Check-in a fazer', '#E08A17']};
+  /* ── Quem chamar: gente de verdade da base, com o motivo e a mensagem pronta (29/12/2026) ── */
+  function chamar(){
+    const h = hojeISO(), L = [], ad = DB.cfg.agAdiar || {}, V = voos(), abre = z => abertos().some(p => mesmo(p.zap, z)), ok = (k, z) => dig(z).length >= 12 && !(ad[k] >= h) && !abre(z);
+    gcDB().forEach(c => { if (c.ativo === false || !ok('c' + c.id, c.zap)) return; const m = V.filter(v => v.c && v.c.id === c.id), fut = m.some(v => v.data >= h), ult = m.filter(v => v.data < h).map(v => v.data).sort().pop(), n = pn(gcNomeTela(c)); if (fut) return;
+      if (ult && ult >= acpDia(h, -20)) return;
+      L.push({k:'c' + c.id, z:c.zap, n:gcNomeTela(c), m:ult ? `Última viagem em ${dataBR(ult)}, nada marcado` : 'Cliente sem viagem marcada', t:`Oi, ${n}!\nAqui é da VEM.\n${ult ? 'Já pensou na próxima viagem?' : 'Já tem alguma viagem em mente?'}\nMe conta o destino e o mês que eu começo a procurar.`}); });
+    peds().filter(p => p.etapa === 'perdido' && p.motivo !== 'Desistiu da viagem' && p.etapaEm && Date.now() - p.etapaEm > 30 * 864e5 && Date.now() - p.etapaEm < 180 * 864e5 && (!p.ida || p.ida > acpDia(h, 15))).forEach(p => { if (ok('p' + p.id, p.zap)) L.push({k:'p' + p.id, z:p.zap, n:p.nome, m:`Não fechou ${ha(p.etapaEm)}: ${p.motivo || 'Outro'}`, t:`Oi, ${pn(p.nome)}!\nAqui é da VEM.\nVocê ainda pensa na viagem${p.destino ? ' para ' + p.destino : ''}?\nPosso refazer a busca com os preços de hoje.`}); });
+    return L;
+  }
+  function agChamar(){
+    const L = chamar(), d = janela('dlgAgChamar', 'faisca', 'Quem chamar', 'Pessoas da sua base sem viagem em andamento', L.length ? `<div class="ag-lista">${L.map((x, i) => `<div class="ag-li ag-l2" style="cursor:default">${ic('usuarios', '#C98A00')}<span><b>${esc(x.n)}</b><small>${esc(x.m)}</small></span><span class="ag-bts" style="margin:0"><button type="button" class="bt zap" data-z="${i}">Mensagem</button><button type="button" class="bt" data-dep="${i}">Daqui a 30 Dias</button></span></div>`).join('')}</div>` : vz('Ninguém para chamar agora', 'Quando um cliente ficar sem viagem marcada, ele aparece aqui.'));
+    const adia = (x, n) => { DB.cfg.agAdiar = Object.assign({}, DB.cfg.agAdiar, {[x.k]:acpDia(hojeISO(), n)}); salvar(); agPintar(); };
+    d.querySelectorAll('[data-dep]').forEach(b => b.onclick = () => { adia(L[+b.dataset.dep], 30); agChamar(); });
+    d.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { const x = L[+b.dataset.z], m = janela('dlgAgMsg', 'seta-d', x.n, 'Confira e mude o que quiser antes de abrir', `<textarea id="agMsgT" rows="7" style="width:100%" aria-label="Mensagem">${esc(x.t)}</textarea>`, '<button type="button" class="bt zap" data-abre>Abrir WhatsApp</button>'); m.querySelector('[data-abre]').onclick = () => { window.open(wa(x.z, m.querySelector('#agMsgT').value), '_blank', 'noopener'); adia(x, 30); m.close(); agChamar(); }; });
+  }
+  /* ── Metas e caixa (29/12/2026): o lucro é o mesmo do Balanço; o caixa é dinheiro entrando e saindo no dia ── */
+  const cxs = () => Array.isArray(DB.caixa) ? DB.caixa : (DB.caixa = []);
+  /* o que ainda vai entrar ou sair com dia marcado */
+  function aVir(de, ate){
+    const L = []; cxs().forEach(c => dias(c, de < c.data ? c.data : de, ate).forEach(x => { if (!(c.pagos || {})[x]) L.push({id:c.id + x, data:x, tipo:c.tipo, t:c.titulo, v:+c.valor || 0, f:() => agCaixa(c.id, x)}); }));
+    devem().forEach(x => { if (x.prev && x.prev >= de && x.prev <= ate) L.push({id:x.e.id, data:x.prev, tipo:'e', t:gcNomeTela(x.c), v:x.v, f:() => agPrev(x)}); });
+    return L.sort((a, b) => a.data.localeCompare(b.data));
+  }
+  const devem = () => gcDB().flatMap(c => geDoCliente(c).map(e => ({c, e, v:geCalc(e, c).aReceber, prev:(DB.cfg.agPrev || {})[e.id] || ''}))).filter(x => x.v > 0.009);
+  /* o que já entrou ou saiu, no dia em que aconteceu */
+  function foi(){
+    const L = []; gcDB().forEach(c => geDoCliente(c).forEach(e => { const v = geCalc(e, c).recebido; if (v > 0.009) L.push({data:e.recebidoEm || e.data || '', tipo:'e', v}); }));
+    ctReceitas().forEach(x => { if (x.sit !== 'estornada' && x.recebido) L.push({data:x.data || '', tipo:'e', v:+x.valor || 0}); });
+    cxs().forEach(c => Object.values(c.pagos || {}).forEach(y => L.push({data:y, tipo:c.tipo, v:+c.valor || 0}))); return L.filter(x => x.data);
+  }
+  function agPrev(x){
+    const d = janela('dlgAgPrev', 'dinheiro', gcNomeTela(x.c), `${brl2(x.v)} a receber · ${x.e.trecho || 'Emissão'}`, `<div class="ag-f"><div class="campo w"><label for="agpv">Dia combinado para receber</label><input type="date" id="agpv" value="${esc(x.prev)}"></div></div><p>Quando o dinheiro cair, registre na emissão do cliente: o Balanço e o caixa se acertam juntos.</p>`, '<button type="button" class="bt" data-em>Registrar Recebimento</button><button type="button" class="bt primario" data-ok>Salvar Dia</button>');
+    d.querySelector('[data-em]').onclick = () => { d.close(); geEditar(x.c.id, x.e.id); }; d.querySelector('[data-ok]').onclick = () => { const v = d.querySelector('#agpv').value, o = Object.assign({}, DB.cfg.agPrev); if (v) o[x.e.id] = v; else delete o[x.e.id]; DB.cfg.agPrev = o; salvar(); d.close(); agPintar(); avisar('Dia guardado.', 'ok', 2200); };
+  }
+  function agCaixa(id, dia, tipo){
+    const o = id ? cxs().find(c => c.id === id) : null; if (id && !o) return; const c = o || {tipo:tipo || 's', data:hojeISO(), rep:''}, pg = o && (o.pagos || {})[dia];
+    const d = janela('dlgAgCx', 'dinheiro', o ? c.titulo : c.tipo === 'e' ? 'Nova entrada' : 'Nova conta a pagar', o ? `${dataBR(dia)}${pg ? ' · ' + (c.tipo === 'e' ? 'recebido' : 'pago') + ' em ' + dataBR(pg) : ''}` : c.tipo === 'e' ? 'Dinheiro que não vem de emissão' : 'Fornecedor, sistema, imposto, anúncio', `<div class="ag-f"><div class="campo w"><label for="agx-t">O que é</label><input type="text" id="agx-t" maxlength="80" autocomplete="off" value="${esc(c.titulo || '')}"></div><div class="campo"><label for="agx-v">Valor (R$)</label><input type="text" inputmode="decimal" id="agx-v" autocomplete="off" value="${c.valor ? nBRdec(c.valor) : ''}"></div><div class="campo"><label for="agx-d">Vence em</label><input type="date" id="agx-d" value="${esc(c.data)}"></div><div class="campo w"><label for="agx-r">Repetir</label><select id="agx-r" data-ordem="natural">${REP.filter(x => x[0] !== 'sem').map(x => `<option value="${x[0]}"${(c.rep || '') === x[0] ? ' selected' : ''}>${x[1]}</option>`).join('')}</select></div></div>${o ? `<div class="ag-bts"><button type="button" class="bt" data-pg>${pg ? 'Desfazer' : c.tipo === 'e' ? 'Marcar como Recebido' : 'Marcar como Pago'}</button></div>` : ''}`, `${o ? '<button type="button" class="bt vermelho-solido" data-ex>Excluir</button>' : ''}<button type="button" class="bt primario" data-ok>Salvar</button>`);
+    const e = k => d.querySelector('#agx-' + k), fim = m => { salvar(); d.close(); agPintar(); avisar(m, 'ok', 2400); };
+    d.querySelector('[data-ok]').onclick = () => { const v = Number(e('v').value.replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); if (e('t').value.trim().length < 2) return erroNoCampo(e('t'), 'Escreva o que é.'); if (!(v > 0)) return erroNoCampo(e('v'), 'Escreva o valor.'); if (!e('d').value) return erroNoCampo(e('d'), 'Escolha o dia.'); const n = {titulo:e('t').value.trim(), valor:centavos(v), data:e('d').value, rep:e('r').value}; if (o) Object.assign(o, n); else cxs().push(Object.assign({id:uid(), tipo:c.tipo, pagos:{}, criado:Date.now()}, n)); fim('Guardado.'); };
+    if (o){ d.querySelector('[data-pg]').onclick = () => { o.pagos = Object.assign({}, o.pagos); if (pg) delete o.pagos[dia]; else o.pagos[dia] = hojeISO(); fim(pg ? 'Desfeito.' : o.tipo === 'e' ? 'Recebido.' : 'Pago.'); };
+      let cf = 0; d.querySelector('[data-ex]').onclick = ev => { if (!cf){ cf = 1; ev.target.textContent = o.rep ? 'Excluir todos os meses?' : 'Confirma excluir?'; return; } DB.caixa = cxs().filter(x => x !== o); fim('Excluído.'); }; }
+  }
+  function agMeta(){
+    const d = janela('dlgAgMeta', 'trofeu', 'Meta de lucro do mês', 'Vale para todos os meses, até você mudar', `<div class="ag-f"><div class="campo w"><label for="agmt">Quanto a VEM quer lucrar por mês (R$)</label><input type="text" inputmode="numeric" id="agmt" autocomplete="off" value="${DB.cfg.agMeta ? nBR(DB.cfg.agMeta) : ''}"></div></div>`, `${DB.cfg.agMeta ? '<button type="button" class="bt" data-sem>Tirar a Meta</button>' : ''}<button type="button" class="bt primario" data-ok>Salvar</button>`), g = v => { if (v) DB.cfg.agMeta = v; else delete DB.cfg.agMeta; salvar(); d.close(); agPintar(); };
+    if (d.querySelector('[data-sem]')) d.querySelector('[data-sem]').onclick = () => g(0); d.querySelector('[data-ok]').onclick = () => { const i = d.querySelector('#agmt'), v = Number(i.value.replace(/,\d*$/, '').replace(/\D/g, '')); if (!(v > 0)) return erroNoCampo(i, 'Escreva o valor da meta.'); g(v); };
+  }
+  function metas(d){
+    const h = hojeISO(), m = ym(h), B = balLinhas(), T = balSomar(B.filter(x => x.ym === m)), mt = +DB.cfg.agMeta || 0, pc = mt ? Math.max(0, Math.round(T.lucro / mt * 100)) : 0, fl = Math.max(0, mt - T.lucro), rest = fimMes(m) - +h.slice(8);
+    const ult = B.filter(x => x.ym && x.ym < m && x.ym >= ym(acpDia(m + '-01', -170))), nv = new Set(ult.map(x => x.ref)).size, med = nv >= 3 ? soma(ult.map(x => x.lucro)) / nv : 0;
+    const meses = Array.from({length:6}, (_, i) => { const x = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 4 + i, 1)); return `${x.getUTCFullYear()}-${pad2(x.getUTCMonth() + 1)}`; }), F = foi(), A = aVir(m + '-01', meses[5] + '-31'), atr = aVir('2000-01-01', acpDia(m + '-01', -1));
+    const S = (l, k, t) => soma(l.filter(x => ym(x.data) === k && x.tipo === t).map(x => x.v)), G = meses.map(k => ({k, e:S(F, k, 'e'), s:S(F, k, 's'), pe:S(A, k, 'e'), ps:S(A, k, 's')})), mx = Math.max(1, ...G.flatMap(g => [g.e + g.pe, g.s + g.ps])), at = G.find(g => g.k === m), semDia = devem().filter(x => !x.prev), P = atr.concat(A), C = 2 * Math.PI * 52;
+    const bar = (v, p, c) => `<span class="ag-cb" style="--c:${c}"><i style="height:${p / mx * 100}%"></i><u style="height:${v / mx * 100}%"></u></span>`;
+    d.innerHTML = `<div class="ag-cab"><h2>Metas e caixa</h2><button type="button" class="bt" data-ent><svg><use href="#i-mais"/></svg>Entrada</button><button type="button" class="bt primario" data-sai><svg><use href="#i-mais"/></svg>Conta a Pagar</button></div>
+      <div class="ag-mt"><section class="ag-meta"><header><h3>Meta de ${MES[+m.slice(5) - 1]}</h3><button type="button" class="bt p" data-meta>${mt ? 'Mudar' : 'Definir Meta'}</button></header>
+        <div class="ag-an"><svg viewBox="0 0 120 120" role="img" aria-label="${mt ? pc + '% da meta' : 'Sem meta definida'}"><circle cx="60" cy="60" r="52"/><circle class="v" cx="60" cy="60" r="52" stroke-dasharray="${Math.min(100, pc) / 100 * C} ${C}"/></svg><div><b>${mt ? pc + '%' : brl(T.lucro)}</b><span>${mt ? 'da meta' : 'de lucro no mês'}</span></div></div>
+        <div class="ag-m3"><div><small>Lucro no mês</small><b>${brl(T.lucro)}</b></div>${mt ? `<div><small>${fl > 0 ? 'Falta' : 'Passou'}</small><b>${brl(fl > 0 ? fl : T.lucro - mt)}</b></div>` : ''}<div><small>${rest ? 'Dias que restam' : 'Último dia'}</small><b>${rest || 'Hoje'}</b></div></div>
+        ${mt && fl > 0 && med > 0 ? `<p>No ritmo dos últimos meses (${brl(med)} por emissão), faltam cerca de <b>${plural(Math.ceil(fl / med), 'emissão', 'emissões')}</b>.</p>` : mt && !fl ? '<p>Meta batida. Parabéns!</p>' : ''}</section>
+      <section class="ag-meta"><header><h3>Caixa de ${MES[+m.slice(5) - 1]}</h3><span class="ag-leg"><i style="--c:#1fa971"></i>Entra<i style="--c:#D9622B"></i>Sai<em></em>Previsto</span></header>
+        <div class="ag-m3 q"><div><small>Entrou</small><b>${brl(at.e)}</b></div><div><small>A entrar</small><b>${brl(at.pe)}</b></div><div><small>Saiu</small><b>${brl(at.s)}</b></div><div><small>A pagar</small><b>${brl(at.ps)}</b></div></div>
+        <div class="ag-gc" role="img" aria-label="Entradas e saídas de seis meses">${G.map(g => `<div class="${g.k === m ? 'eu' : ''}" data-dica="${esc(`Entrou ${brl(g.e)} · a entrar ${brl(g.pe)} · saiu ${brl(g.s)} · a pagar ${brl(g.ps)}`)}"><span>${bar(g.e, g.pe, '#1fa971')}${bar(g.s, g.ps, '#D9622B')}</span><small>${MES[+g.k.slice(5) - 1].slice(0, 3)}</small></div>`).join('')}</div>
+        <p>Sobra prevista no mês: <b>${brl(at.e + at.pe - at.s - at.ps)}</b></p></section></div>
+      ${semDia.length ? `<button type="button" class="ag-li" data-sem style="--c:#E08A17;margin-bottom:14px">${ic('dinheiro', '#E08A17')}<span><b>${brl2(soma(semDia.map(x => x.v)))} a receber sem dia combinado</b><small>${plural(semDia.length, 'emissão', 'emissões')}: toque para marcar o dia</small></span></button>` : ''}
+      <div class="ag-cab"><h2>Próximas entradas e saídas</h2></div>${P.length ? `<div class="ag-lista">${P.slice(0, 12).map((x, i) => `<button type="button" class="ag-li" data-i="${i}" style="--c:${x.tipo === 'e' ? '#1fa971' : '#D9622B'}">${ic(x.tipo === 'e' ? 'baixar' : 'subir', x.tipo === 'e' ? '#1fa971' : '#D9622B')}<span><b>${esc(x.t)}</b><small>${x.data < h ? 'Era ' : ''}${dataBR(x.data)}</small></span><b>${x.tipo === 'e' ? '+' : '−'} ${brl2(x.v)}</b></button>`).join('')}</div>` : vz('Nada marcado', 'Lance uma conta a pagar ou marque o dia de um recebimento.')}`;
+    ligar(d, P); d.querySelector('[data-meta]').onclick = agMeta; d.querySelector('[data-ent]').onclick = () => agCaixa(null, null, 'e'); d.querySelector('[data-sai]').onclick = () => agCaixa(null, null, 's');
+    if (d.querySelector('[data-sem]')) d.querySelector('[data-sem]').onclick = () => { const w = janela('dlgAgSem', 'dinheiro', 'Sem dia combinado', 'Toque para marcar quando vai entrar', `<div class="ag-lista">${semDia.map((x, i) => `<button type="button" class="ag-li" data-i="${i}">${ic('usuarios', '#1fa971')}<span><b>${esc(gcNomeTela(x.c))}</b><small>${esc(x.e.trecho || 'Emissão')}</small></span><b>${brl2(x.v)}</b></button>`).join('')}</div>`); w.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { w.close(); agPrev(semDia[+b.dataset.i]); }); };
+  }
+  /* ── Agenda (29/12/2026, 09h23, pedido do Jadiel): voos, check-in, retornos, aniversários e compromissos num calendário só ── */
+  const TIPO = {voo:['Voos', '#3D7BF0', 'aviao'], checkin:['Check-in', '#0EA5C6', 'ok'], retorno:['Retornos', '#8B5CF6', 'relogio'], niver:['Aniversários', '#D6457F', 'estrela'], comp:['Compromissos', '#C98A00', 'calendario'], doc:['Documentos', '#D9622B', 'documento'], tarefa:['Próximos passos', '#5B6BD6', 'livro'], caixa:['Dinheiro', '#2E9E4F', 'dinheiro'], etapa:['Acompanhamento', '#1B9A6B', 'alvo']};
+  const FILTRO = 'torre-agenda'; let vejo = {voo:1, checkin:1, retorno:1, niver:1, comp:1, doc:1, tarefa:1, caixa:1, etapa:0}; try { vejo = Object.assign(vejo, JSON.parse(localStorage.getItem(FILTRO) || '{}')); } catch(_){}
+  const comps = () => Array.isArray(DB.compromissos) ? DB.compromissos : (DB.compromissos = []);
+  const REP = [['', 'Não repete'], ['sem', 'Toda semana'], ['mes', 'Todo mês'], ['ano', 'Todo ano']];
+  const pad2 = n => String(n).padStart(2, '0'), fimMes = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).getUTCDate();
+  /* 29/02 vira 28/02 no ano comum; dia 31 cai no último dia do mês */
+  const noMes = (m, dia) => `${m}-${pad2(Math.min(dia, fimMes(m)))}`;
+  function dias(c, de, ate){
+    if (!c.rep) return c.data >= de && c.data <= ate ? [c.data] : []; const L = [];
+    if (c.rep === 'sem'){ let x = c.data; if (x < de){ const n = Math.ceil((Date.parse(de) - Date.parse(x)) / 6048e5); x = acpDia(x, n * 7); } for (; x <= ate; x = acpDia(x, 7)) L.push(x); return L; }
+    let m = ym(de); while (m <= ym(ate)){ if (c.rep === 'mes' || m.slice(5) === c.data.slice(5, 7)){ const x = noMes(m, +c.data.slice(8)); if (x >= de && x <= ate && x >= c.data) L.push(x); } m = ym(acpDia(m + '-01', 32)); } return L;
+  }
+  function eventos(de, ate, todos){
+    const E = [], h = hojeISO(), quer = k => todos || vejo[k], por = (k, x) => E.push(Object.assign({k}, x));
+    if (quer('voo')) voos().forEach(v => { if (v.data >= de && v.data <= ate) por('voo', {id:'voo-' + [v.quem, v.data, v.hora].join('-'), data:v.data, hora:v.hora, c:pn(bonito(v.quem)), t:v.trecho, s:v.quem + (v.loc ? ' · ' + v.loc : ''), f:() => agVoo(v)}); });
+    const V = quer('checkin') ? voos() : [];
+    gcDB().forEach(c => { if (c.ativo === false) return; const it = quer('checkin') || quer('etapa') ? acpItens(c).filter(i => !i.orfa && i.data && i.data >= de && i.data <= ate) : [], g = {};
+      it.forEach(i => { const st = acpStatus(i, h); if (i.etapa === 'checkin'){ if (!quer('checkin')) return; const v = V.find(x => x.ems.some(e => e.id === i.emissaoId)), k = 'ck' + i.data + (v ? v.data + v.hora + v.trecho : i.emissaoId); if (g[k]) return; g[k] = 1; por('checkin', {id:k + c.id, data:i.data, hora:'', c:pn(gcNomeTela(c)), t:'Check-in de ' + gcNomeTela(c), s:v ? v.trecho : '', ok:v ? checkin(v) === 'feito' : st === 'feito', f:() => v ? agVoo(v) : acpAbrirCliente(c.id)}); }
+        else if (quer('etapa') && st !== 'pulado'){ const k = 'et' + i.data; if (!g[k]){ g[k] = {id:k + c.id, data:i.data, hora:'', t:gcNomeTela(c), nomes:[], ok:true, f:() => acpAbrirCliente(c.id)}; E.push(Object.assign(g[k], {k:'etapa'})); } const n = (ACP_ETAPAS[i.etapa] || {}).n || i.etapa; if (!g[k].nomes.includes(n)) g[k].nomes.push(n); g[k].s = g[k].nomes.join(', '); if (st !== 'feito') g[k].ok = false; } }); });
+    if (quer('retorno')) abertos().forEach(p => { if (p.retorno && p.retorno >= de && p.retorno <= ate) por('retorno', {id:'ret-' + p.id, data:p.retorno, hora:'', c:pn(p.nome), t:'Retomar com ' + p.nome, s:rota(p), f:() => agPedido(p.id)}); });
+    if (quer('tarefa')) peds().forEach(p => (p.tarefas || []).forEach(x => { if (x.data >= de && x.data <= ate) por('tarefa', {id:'tar-' + p.id + x.id, data:x.data, hora:'', c:pn(p.nome), t:x.t, s:p.nome + ' · ' + rota(p), ok:!!x.ok, f:() => agPedido(p.id)}); }));
+    if (quer('caixa')) aVir(de, ate).forEach(x => por('caixa', {id:'cx-' + x.id, data:x.data, hora:'', c:x.t, t:(x.tipo === 'e' ? 'Receber: ' : 'Pagar: ') + x.t, s:brl2(x.v), f:x.f}));
+    (DB.pessoas || []).forEach(p => {
+      if (quer('niver') && /^\d{4}-\d{2}-\d{2}$/.test(p.nasc || '')) dias({data:p.nasc, rep:'ano'}, de, ate).forEach(x => { const an = +x.slice(0, 4) - +p.nasc.slice(0, 4); por('niver', {id:'niv-' + p.id + x.slice(0, 4), data:x, hora:'', c:pn(bonito(p.nome)), t:'Aniversário de ' + bonito(p.nome), s:an > 0 ? `faz ${an} ${an === 1 ? 'ano' : 'anos'}` : '', f:() => agNiver(p, x)}); });
+      if (quer('doc')) [['passVal', 'Passaporte'], ['docVal', 'Documento']].forEach(([k, n]) => { if (p[k] && p[k] >= de && p[k] <= ate) por('doc', {id:k + p.id, data:p[k], hora:'', t:`${n} de ${nomeCurto(p.nome)} vence`, s:'', f:() => agSimples('documento', `${n} de ${nomeCurto(p.nome)}`, 'Vence em ' + dataBR(p[k]))}); });
+    });
+    if (quer('comp')) comps().forEach(c => dias(c, de, ate).forEach(x => por('comp', {id:'cmp-' + c.id + x, data:x, hora:c.hora || '', t:c.titulo, s:[c.cliente, c.obs].filter(Boolean).join(' · '), ok:(c.feitos || []).includes(x), f:() => agCompromisso(c.id, x)})));
+    return E.sort((a, b) => (a.data + (a.hora || '99')).localeCompare(b.data + (b.hora || '99')));
+  }
+  function agSimples(i, t, s, b, pe){ return janela('dlgAgEv', i, t, s, b || '', pe); }
+  function agNiver(p, x){
+    const z = p.fone || (gcDB().find(c => semAcento(c.nome) === semAcento(p.nome)) || {}).zap || '', txt = `Oi, ${pn(bonito(p.nome))}!\nAqui é da VEM.\nFeliz aniversário!\nQue este novo ano traga muita saúde e boas viagens.`;
+    agSimples('estrela', 'Aniversário de ' + bonito(p.nome), dataBR(x), `<pre style="margin:0;white-space:pre-wrap;font:inherit;font-size:calc(15px * var(--esc));line-height:1.6;color:var(--giz)">${esc(txt)}</pre><div class="ag-bts">${dig(z).length >= 12 ? `<a class="bt zap" target="_blank" rel="noopener" href="${esc(wa(z, txt))}">Dar Parabéns no WhatsApp</a>` : '<span class="fraco">Sem WhatsApp no cadastro desta pessoa.</span>'}</div>`);
+  }
+  window.agCompromisso = function(id, dia){
+    const o = id ? comps().find(c => c.id === id) : null; if (id && !o) return; const c = o || {data:dia || _ag.dia || hojeISO(), rep:''}, ok = o && (o.feitos || []).includes(dia);
+    const d = janela('dlgAgComp', 'calendario', o ? 'Compromisso' : 'Novo compromisso', o ? dataBR(dia) : 'Entra na agenda e no aviso do dia', `<div class="ag-f"><div class="campo w"><label for="agc-t">O que é</label><input type="text" id="agc-t" maxlength="120" autocomplete="off" value="${esc(c.titulo || '')}" placeholder="Ex.: Ligar para a operadora"></div>
+      <div class="campo"><label for="agc-d">Dia</label><input type="date" id="agc-d" value="${esc(c.data)}"></div><div class="campo"><label for="agc-h">Hora</label><input type="time" id="agc-h" value="${esc(c.hora || '')}"></div>
+      <div class="campo"><label for="agc-r">Repetir</label><select id="agc-r" data-ordem="natural">${REP.map(x => `<option value="${x[0]}"${(c.rep || '') === x[0] ? ' selected' : ''}>${x[1]}</option>`).join('')}</select></div><div class="campo"><label for="agc-c">Cliente</label><select id="agc-c"><option value="">Nenhum</option>${gcDB().map(x => gcNomeTela(x)).map(x => `<option${c.cliente === x ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+      <div class="campo w"><label for="agc-o">Observação</label><input type="text" id="agc-o" maxlength="300" autocomplete="off" value="${esc(c.obs || '')}"></div></div>${o ? `<div class="ag-bts"><button type="button" class="bt" data-feito>${ok ? 'Desmarcar' : 'Marcar como Feito'}</button></div>` : ''}`, `${o ? '<button type="button" class="bt vermelho-solido" data-ex>Excluir</button>' : ''}<button type="button" class="bt primario" data-ok>Salvar</button>`);
+    const v = k => d.querySelector('#agc-' + k), fim = m => { salvar(); d.close(); agPintar(); avisar(m, 'ok', 2600); };
+    d.querySelector('[data-ok]').onclick = () => { if (v('t').value.trim().length < 2) return erroNoCampo(v('t'), 'Escreva o que é.'); if (!v('d').value) return erroNoCampo(v('d'), 'Escolha o dia.'); const n = {titulo:v('t').value.trim(), data:v('d').value, hora:v('h').value, rep:v('r').value, cliente:v('c').value, obs:v('o').value.trim()}; if (o) Object.assign(o, n); else comps().push(Object.assign({id:uid(), feitos:[], criado:Date.now()}, n)); _ag.dia = n.data; _ag.mes = ym(n.data); fim('Compromisso guardado.'); };
+    if (o){ d.querySelector('[data-feito]').onclick = () => { o.feitos = ok ? o.feitos.filter(x => x !== dia) : (o.feitos || []).concat(dia).slice(-200); fim(ok ? 'Voltou para a agenda.' : 'Feito.'); };
+      let conf = false; d.querySelector('[data-ex]').onclick = ev => { if (!conf){ conf = true; ev.target.textContent = o.rep ? 'Excluir todos os dias?' : 'Confirma excluir?'; return; } DB.compromissos = comps().filter(x => x !== o); fim('Compromisso excluído.'); }; }
+  };
+  function celular(){
+    const h = hojeISO(), AL = {voo:['-PT3H'], checkin:['PT8H'], niver:['PT8H'], retorno:['PT8H'], comp:['-PT30M'], doc:['-P30D'], tarefa:['PT8H'], caixa:['PT8H'], etapa:['PT8H']};
+    const E = eventos(h, acpDia(h, 180)).filter(e => !e.ok).map(e => ({uid:'agencia-' + e.id, dia:e.data, ini:e.hora || '', t:e.t, d:(e.s ? e.s + '\n' : '') + 'Agenda da VEM, na Torre de Controle.', alarmes:e.k === 'comp' && !e.hora ? ['PT8H'] : AL[e.k]}));
+    if (!E.length) return avisar('Nada para levar nos próximos 180 dias.', 'alerta', 3500);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([montarICS(E)], {type:'text/calendar;charset=utf-8'})); a.download = `Agenda VEM ${h}.ics`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+    avisar(`Arquivo com ${plural(E.length, 'evento', 'eventos')}. Abra no celular e toque em Adicionar.`, 'ok', 6000);
+  }
+  const trocaAg = d => `<div class="ag-seg"><button type="button" data-modo="cal" class="${_ag.modo === 'cal' ? 'on' : ''}">Calendário</button><button type="button" data-modo="voos" class="${_ag.modo === 'voos' ? 'on' : ''}">Voos</button></div>`;
+  const ligaAg = d => d.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { _ag.modo = b.dataset.modo; viagens(d); });
+  function agenda(d){
+    const h = hojeISO(); if (!_ag.mes) _ag.mes = ym(h); if (!_ag.dia) _ag.dia = h; const m = _ag.mes, sem = new Date(m + '-01T12:00:00Z').getUTCDay(), ini = acpDia(m + '-01', -sem), n = Math.ceil((sem + fimMes(m)) / 7) * 7, fim = acpDia(ini, n - 1);
+    const E = eventos(ini, fim), por = {}; E.forEach(e => (por[e.data] = por[e.data] || []).push(e)); const D = por[_ag.dia] || (ym(_ag.dia) === m ? [] : eventos(_ag.dia, _ag.dia)), P = eventos(acpDia(h, 1), acpDia(h, 7)).filter(e => !e.ok);
+    const it = (e, i, g) => `<button type="button" class="ag-ev${e.ok ? ' ok' : ''}" data-${g}="${i}" style="--c:${TIPO[e.k][1]}"><span class="ag-ic"><svg><use href="#i-${TIPO[e.k][2]}"/></svg></span><span><b>${esc(e.t)}</b><small>${esc([g === 'p' ? dataCurta(e.data) : '', e.hora, e.s].filter(Boolean).join(' · ') || TIPO[e.k][0])}</small></span></button>`;
+    d.innerHTML = `<div class="ag-cab"><h2>Agenda</h2>${trocaAg(d)}<button type="button" class="bt" data-cel><svg><use href="#i-baixar"/></svg>Levar ao Celular</button><button type="button" class="bt primario" data-novo><svg><use href="#i-mais"/></svg>Compromisso</button></div>
+      <div class="ag-cal"><section class="ag-mesq"><header><button type="button" data-mv="-1" aria-label="Mês anterior"><svg><use href="#i-seta-e"/></svg></button><b>${MES[+m.slice(5) - 1][0].toUpperCase() + MES[+m.slice(5) - 1].slice(1)} ${m.slice(0, 4)}</b><button type="button" data-mv="1" aria-label="Próximo mês"><svg><use href="#i-seta-d"/></svg></button>${m !== ym(h) || _ag.dia !== h ? '<button type="button" class="ag-hj" data-hj>Hoje</button>' : ''}</header>
+        <div class="ag-sem" aria-hidden="true">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map(x => `<span>${x}</span>`).join('')}</div>
+        <div class="ag-gr">${Array.from({length:n}, (_, i) => { const x = acpDia(ini, i), l = por[x] || []; return `<button type="button" data-dia="${x}" class="${ym(x) !== m ? 'fora' : ''}${x === h ? ' hoje' : ''}" aria-pressed="${x === _ag.dia}" aria-label="${dataBR(x)}, ${l.length ? plural(l.length, 'evento', 'eventos') : 'sem eventos'}"><i>${+x.slice(8)}</i><span class="ag-pts">${[...new Set(l.map(e => e.k))].slice(0, 4).map(k => `<u style="--c:${TIPO[k][1]}"></u>`).join('')}</span><span class="ag-chs">${l.slice(0, l.length > 3 ? 2 : 3).map(e => `<em class="${e.ok ? 'ok' : ''}" style="--c:${TIPO[e.k][1]}">${esc(e.c || e.t)}</em>`).join('')}${l.length > 3 ? `<em class="mais">mais ${l.length - 2}</em>` : ''}</span></button>`; }).join('')}</div>
+        <div class="ag-fil" role="group" aria-label="O que aparece">${Object.entries(TIPO).map(([k, t]) => `<button type="button" data-f="${k}" aria-pressed="${!!vejo[k]}" style="--c:${t[1]}">${t[0]}</button>`).join('')}</div></section>
+      <aside class="ag-lado"><h3>${_ag.dia === h ? 'Hoje' : dataLongaPlano(_ag.dia).replace(/^./, x => x.toUpperCase())}</h3>${D.length ? D.map((e, i) => it(e, i, 'd')).join('') : '<p>Dia livre.</p>'}${_ag.dia === h ? `<h3>Próximos 7 dias</h3>${P.length ? P.slice(0, 6).map((e, i) => it(e, i, 'p')).join('') + (P.length > 6 ? `<p>e mais ${P.length - 6}</p>` : '') : '<p>Nada marcado.</p>'}` : ''}</aside></div>`;
+    ligaAg(d); const Q = (s, f) => d.querySelectorAll(s).forEach(b => b.onclick = () => f(b));
+    Q('[data-dia]', b => { _ag.dia = b.dataset.dia; if (ym(_ag.dia) !== m) _ag.mes = ym(_ag.dia); agenda(d); const x = d.querySelector(`[data-dia="${_ag.dia}"]`); if (x) x.focus({preventScroll:true}); });
+    Q('[data-mv]', b => { _ag.mes = ym(acpDia(m + '-01', b.dataset.mv === '1' ? 32 : -1)); _ag.dia = _ag.mes === ym(h) ? h : _ag.mes + '-01'; agenda(d); }); Q('[data-hj]', () => { _ag.mes = ym(h); _ag.dia = h; agenda(d); });
+    Q('[data-f]', b => { vejo[b.dataset.f] = vejo[b.dataset.f] ? 0 : 1; try { localStorage.setItem(FILTRO, JSON.stringify(vejo)); } catch(_){} agenda(d); });
+    Q('[data-d]', b => D[+b.dataset.d].f()); Q('[data-p]', b => P[+b.dataset.p].f()); Q('[data-novo]', () => agCompromisso(null)); Q('[data-cel]', celular);
+  }
   function viagens(d){
+    if (_ag.modo === 'cal') return agenda(d);
     const h = hojeISO(), T = voos(), F = {todas:v => v.data >= h, 7:v => v.data >= h && v.data <= acpDia(h, 7), 30:v => v.data >= h && v.data <= acpDia(h, 30), foram:v => v.data < h}, L = T.filter(F[_ag.per] || F.todas); if (_ag.per === 'foram') L.reverse();
-    let mes = ''; d.innerHTML = `<div class="ag-cab"><h2>Embarques dos clientes</h2><div class="ag-seg">${[['7', '7 dias'], ['30', '30 dias'], ['todas', 'Todos'], ['foram', 'Passados']].map(x => `<button type="button" data-per="${x[0]}" class="${_ag.per === x[0] ? 'on' : ''}">${x[1]} <i>${T.filter(F[x[0]]).length}</i></button>`).join('')}</div></div>
+    let mes = ''; d.innerHTML = `<div class="ag-cab"><h2>Agenda</h2>${trocaAg(d)}</div><div class="ag-cab" style="margin-top:-4px"><div class="ag-seg">${[['7', '7 dias'], ['30', '30 dias'], ['todas', 'Todos'], ['foram', 'Passados']].map(x => `<button type="button" data-per="${x[0]}" class="${_ag.per === x[0] ? 'on' : ''}">${x[1]} <i>${T.filter(F[x[0]]).length}</i></button>`).join('')}</div></div>
       ${L.length ? L.map((v, i) => { const s = _ag.per !== 'foram' && v.data <= acpDia(h, 7) ? checkin(v) : null, m = ym(v.data), t = m !== mes ? (mes = m, `<div class="ag-mes">${MES[+m.slice(5) - 1][0].toUpperCase() + MES[+m.slice(5) - 1].slice(1)} de ${m.slice(0, 4)}</div>`) : ''; const f = Math.round((Date.parse(v.data) - Date.parse(h)) / 864e5), [tg, co] = s ? SIT[s] : [f < 0 ? 'Concluído' : f === 0 ? 'Hoje' : f === 1 ? 'Amanhã' : `Em ${f} dias`, f < 0 ? 'var(--grafite)' : '#3D7BF0'];
         return `${t}<button type="button" class="ag-li so2" data-i="${i}" style="margin-bottom:10px;--c:${co}"><span class="ag-dia"><b>${v.data.slice(8)}</b><small>${v.hora || 's/ hora'}</small></span><span><b>${esc(v.trecho)}</b><small>${esc([v.quem, v.cia, plural(v.pax, 'pessoa', 'pessoas')].filter(Boolean).join(' · '))}</small></span><span class="ag-tag" style="--c:${co}">${tg}</span></button>`; }).join('') : vz('Nenhum embarque aqui', 'Troque o período acima.')}`;
-    d.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { _ag.per = b.dataset.per; viagens(d); }); d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => agVoo(L[+b.dataset.i]));
+    ligaAg(d); d.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { _ag.per = b.dataset.per; viagens(d); }); d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => agVoo(L[+b.dataset.i]));
   }
   window.agVoo = function(v){
     const s = checkin(v), D = [['Cliente', v.quem], ['Dia', dataBR(v.data)], ['Saída', v.hora || 'Não informada'], ['Chegada', v.chegada || 'Não informada'], ['Companhia', v.cia || 'Não informada'], ['Classe', v.classe || 'Não informada'], ['Pessoas', String(v.pax)], ['Localizador', v.loc || 'Não informado']];
-    const d = janela('dlgAgVoo', 'aviao', v.trecho, s ? SIT[s][0] : v.quem, `<div class="ag-dd">${D.map(x => `<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}</div><div class="ag-bts">${v.loc ? '<button type="button" class="bt" data-loc>Copiar Localizador</button>' : ''}${v.c && v.c.zap ? `<a class="bt zap" target="_blank" rel="noopener" href="${esc(wa(v.c.zap))}">Conversa no WhatsApp</a>` : ''}<button type="button" class="bt primario" data-f>${v.c ? 'Abrir Acompanhamento' : 'Abrir Emissão'}</button></div>`);
+    const d = janela('dlgAgVoo', 'aviao', v.trecho, s ? SIT[s][0] : v.quem, `<div class="ag-dd">${D.map(x => `<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}</div><div class="ag-bts">${v.loc ? '<button type="button" class="bt" data-loc>Copiar Localizador</button>' : ''}${v.c && v.c.zap ? `<a class="bt zap" target="_blank" rel="noopener" href="${esc(wa(v.c.zap))}">Conversa no WhatsApp</a>` : ''}<button type="button" class="bt primario" data-f>${v.c ? 'Abrir Acompanhamento' : 'Abrir Emissão'}</button>${s ? `<button type="button" class="bt" data-ck>${s === 'feito' ? 'Desmarcar Check-in' : 'Registrar Check-in'}</button>` : ''}</div>`);
+    if (d.querySelector('[data-ck]')) d.querySelector('[data-ck]').onclick = () => { const ids = new Set(v.ems.map(e => e.id)), its = acpItens(v.c).filter(i => i.etapa === 'checkin' && ids.has(i.emissaoId)).map(i => i.id), st = s === 'feito' ? 'pendente' : 'feito';
+      acpMudar(v.c.id, pega => its.forEach(i => { const x = pega(i); if (!x) return; x.status = st; if (st === 'feito'){ x.feitoEm = Date.now(); x.feitoDia = hojeISO(); } else { delete x.feitoEm; delete x.feitoDia; } (x.hist = x.hist || []).push({status:st, em:Date.now()}); }));
+      agPintar(); agVoo(v); avisar(st === 'feito' ? 'Check-in registrado.' : 'Check-in voltou para a lista.', 'ok', 2600); };
     if (d.querySelector('[data-loc]')) d.querySelector('[data-loc]').onclick = async ev => { await copiarParaAreaDeTransferencia(v.loc); ev.target.textContent = '✓ Copiado'; };
     d.querySelector('[data-f]').onclick = () => { d.close(); if (v.c) acpAbrirCliente(v.c.id); else abrirFichaReserva(v.r.id); };
   };
@@ -95935,7 +96175,7 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
     d.querySelector('[data-v]').onclick = () => { d.close(); _ag.ct = 'mov'; _ag.quem = id; _ag.mv = 30; contas(document.getElementById('p-ag-contas')); };
   }
   /* ── desenho ──────────────────────────────────────────────────────────────── */
-  const TELA = {'ag-hoje':hoje, 'ag-pedidos':pedidos, 'ag-viagens':viagens, 'ag-contas':contas};
+  const TELA = {'ag-hoje':hoje, 'ag-pedidos':pedidos, 'ag-viagens':viagens, 'ag-contas':contas, 'ag-metas':metas};
   function agPintar(){
     if (vistaAtual !== 'agencia' || !soVem()) return; const b = document.querySelector('#v-agencia .aba.on'), a = b ? b.dataset.aba : 'ag-hoje';
     try { TELA[a](document.getElementById('p-' + a)); } catch(e){ console.error(e); }
@@ -95956,6 +96196,7 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
   window.agReceberPedidos = () => { lida = 0; return receberPedidos(); };
   if (typeof tstAvisos === 'function'){ const o = tstAvisos; tstAvisos = function(L){ o.apply(this, arguments); if (!soVem()) return; const h = hojeISO(), nv = peds().filter(p => p.etapa === 'novo');
     if (nv.length > 3) L.push({g:3, c:'cli', t:`${nv.length} pedidos de cotação novos`, s:nv.slice(0, 3).map(p => p.nome).join(', ') + ' e outros', f:() => { _ag.et = 'novo'; irPara('agencia'); irParaAba('agencia', 'ag-pedidos'); }}); else nv.forEach(p => L.push({g:3, c:'cli', t:'Pedido novo: ' + p.nome, s:rota(p), f:() => agPedido(p.id)}));
+    eventos(h, h, true).filter(e => (e.k === 'comp' && !e.ok) || e.k === 'niver').forEach(e => L.push({g:e.k === 'comp' ? 2 : 1, c:'cli', t:e.t, s:[e.hora, e.s].filter(Boolean).join(' · ') || 'Hoje', f:e.f}));
     abertos().filter(p => p.etapa !== 'novo' && p.retorno && p.retorno <= h).forEach(p => L.push({g:2, c:'cli', t:'Retomar com ' + p.nome, s:rota(p), f:() => agPedido(p.id)})); }; }
   const pronta = () => { try { acompanha(); if (soVem()){ if (!pronta.ja && _antes === 'agencia' && vistaAtual === 'mesa') irPara('agencia'); pronta.ja = true; receberPedidos(); } } catch(e){ console.error(e); } };
   let _antes = ''; try { _antes = localStorage.getItem(LEMBRA); } catch(_){}
@@ -96065,7 +96306,8 @@ function rtNavHTML(p, pr){
     'imposto':G('Como ler o imposto de renda', 'A apuração mês a mês do ganho com a venda de milhas, por titular.', 'O limite de isenção é por mês e por pessoa. A tabela mostra o ganho e se houve imposto a pagar.', 'Somar o ano todo ou juntar titulares: a conta é de cada pessoa, em cada mês.', 'Confira os meses com imposto e leve o resumo ao seu contador.'),
     'ag-hoje':G('Como ler o dia da agência', 'O que pede a sua atenção nos clientes, em ordem de urgência.', 'Os quatro números abrem a lista de cada assunto ao toque.', 'Deixar pedido novo para depois: é a primeira linha da lista por esse motivo.', 'Resolva de cima para baixo. Cada linha abre direto no lugar certo.'),
     'ag-pedidos':G('Como ler os pedidos', 'Cada pedido de cotação anda por quatro etapas até fechar.', 'Os dias no cartão contam desde a última mudança. Em laranja, está parado há mais de dois dias ou o retorno venceu.', 'Enviar a cotação e não marcar o retorno.', 'Arraste o cartão ou abra-o para mudar a etapa. Não fechou? Registre o motivo.'),
-    'ag-viagens':G('Como ler os embarques', 'Todos os voos dos clientes, por data.', 'A etiqueta mostra quantos dias faltam. Perto do voo, passa a mostrar o check-in.', 'Confiar só na data da emissão: a companhia pode mudar o horário.', 'Veja os próximos 7 dias toda manhã e abra o acompanhamento do cliente.'),
+    'ag-viagens':G('Como ler a agenda', 'Tudo o que tem dia marcado na agência: voos, check-in, retornos, aniversários, documentos e compromissos seus.', 'Cada cor é um assunto. Toque no dia para ver o que há nele e nos nomes embaixo do mês para mostrar ou esconder.', 'Anotar compromisso fora daqui. O que não está na agenda não vira aviso.', 'Toque em Compromisso para marcar o seu. Para o celular lembrar mesmo com a Torre fechada, use Levar ao Celular.'),
+    'ag-metas':G('Como ler metas e caixa', 'De um lado, o lucro do mês contra a sua meta. Do outro, o dinheiro que entra e sai.', 'O lucro é o mesmo do Balanço. No caixa, a barra cheia é o que já aconteceu e a listrada é o que está previsto.', 'Confundir lucro com caixa. O lucro conta na venda; o caixa, só no dia em que o dinheiro cai.', 'Defina a meta, lance as contas a pagar e marque o dia de cada recebimento.'),
     'ag-contas':G('Como ler as contas', 'As contas que a VEM acompanha: titulares e clientes.', 'Cada cartão mostra os três maiores saldos, o próximo vencimento e a última movimentação.', 'Somar contas diferentes para uma emissão: cada uma sai de uma conta só.', 'Em Movimentação, escolha a pessoa para ver o que entrou e saiu.')
   };
   const abaOn = () => (document.querySelector(`#v-${vistaAtual} .abas .aba.on`) || {dataset:{}}).dataset.aba || '';
