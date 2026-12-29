@@ -12330,10 +12330,47 @@ function loteProtegido(lote){
   if (!lote || !PROG_CLUBE_SEGURA.includes(lote.prog)) return false;
   return DB.assinaturas.some(a => a.status === 'ativa' && a.prog === lote.prog && a.contaId === lote.contaId);
 }
+/* ── lote que se atualiza sozinho (28/12/2026) ───────────────────────────────
+   Cada saída (emissão, resgate, venda, transferência) gasta primeiro o lote que
+   vence antes. Nada é gravado no lote: a conta é refeita pelo Diário, então
+   editar, cancelar ou apagar a saída devolve as milhas sozinho. Só contam as
+   saídas depois do momento em que a quantidade foi anotada (`desde`); no lote
+   do extrato, só as dos dias seguintes à leitura. Lote antigo, sem `desde`,
+   conta a partir de LOTE_INICIO: do que saiu antes, a Torre pergunta. Acerto de
+   saldo não entra, porque não diz quando as milhas saíram. */
+const LOTE_INICIO = 1798507800000;
+const loteSaida = x => Number(x.qtd) < 0 && x.tipo !== 'ajusteSaida' && x.tipo !== 'ajusteEntrada' && x.data;
+function loteConta(l, x){
+  if (l.auto === 'ext' && !l.desde) return x.data > (l.lidoEm || l.entrada || '');
+  const t = Number(l.desde) || LOTE_INICIO, dia = isoLocal(new Date(t));
+  return x.data > dia || (x.data === dia && Number(x.criadoEm || 0) > t);
+}
+function lotesContados(){
+  const ls = (DB.lotes || []).map(l => ({...l, anotado:Number(l.qtd) || 0, qtd:Number(l.qtd) || 0, usos:[]}));
+  if (!ls.length) return ls;
+  const chaves = new Set(ls.map(l => l.contaId + '|' + l.prog)), ordem = [...ls].sort((a, b) => (a.vence || '9999').localeCompare(b.vence || '9999'));
+  (DB.lancamentos || []).filter(x => chaves.has(x.contaId + '|' + x.prog) && loteSaida(x))
+    .sort((a, b) => a.data.localeCompare(b.data) || (Number(a.criadoEm) || 0) - (Number(b.criadoEm) || 0))
+    .forEach(x => { let q = Math.abs(Number(x.qtd));
+      for (const l of ordem){ if (q <= 0) break;
+        if (l.qtd <= 0 || l.contaId !== x.contaId || l.prog !== x.prog || (l.vence && l.vence < x.data) || !loteConta(l, x)) continue;
+        const t = Math.min(q, l.qtd); l.qtd -= t; q -= t; l.usos.push({q:t, data:x.data, id:x.id, nota:x.nota || ''}); } });
+  return ls;
+}
+const lotesVivos = () => lotesContados().filter(l => l.qtd > 0 || !l.usos.length);
+/* saídas anteriores ao início da conta automática, que podem ter gasto o lote antigo */
+function lotePergunta(l){
+  if (l.desde || l.auto === 'ext' || !l.entrada) return null;
+  const S = (DB.lancamentos || []).filter(x => x.contaId === l.contaId && x.prog === l.prog && loteSaida(x) && x.data > l.entrada && !loteConta(l, x));
+  return S.length ? {q:soma(S.map(x => Math.abs(Number(x.qtd)))), de:S.map(x => x.data).sort()[0]} : null;
+}
+function loteAindaTenho(id){ const l = DB.lotes.find(x => x.id === id); if (!l) return; l.desde = Date.now(); salvar(); renderSaldo(); renderFita(); avisar('Certo: a quantidade anotada continua valendo.', 'ok'); }
+function loteJaUsei(id){ const l = DB.lotes.find(x => x.id === id); if (!l || !l.entrada) return; l.desde = new Date(l.entrada + 'T23:59:59').getTime(); salvar(); renderSaldo(); renderFita(); avisar('Baixa feita. Se precisar, toque em Já usados para desfazer.', 'ok', 4500); }
+
 /* lotes que realmente correm risco na janela de dias informada */
 function lotesEmRisco(dias){
   const teto = dias == null ? 90 : dias;
-  return DB.lotes.filter(l => {
+  return lotesVivos().filter(l => {
     if (loteProtegido(l)) return false;
     const d = diasAte(l.vence);
     return d !== null && d >= 0 && d <= teto;
@@ -15696,8 +15733,16 @@ function avisos(){
       ir:r.quem === 'terceiro' ? ['emitidos'] : ['rota', 'rt-plano'], fn:`abrirFichaReserva('${r.id}')`});
   });
 
-  DB.lotes.forEach(lo => {
+  lotesContados().forEach(lo => {
     const dias = diasAte(lo.vence);
+    if (lo.usos.length && lo.qtd <= 0){
+      /* baixa automática é dedução: perto do prazo, e se a conta ainda tem saldo, vale conferir uma vez */
+      const sd = (DB.saldos || []).find(s => s.contaId === lo.contaId && s.prog === lo.prog);
+      if (dias !== null && dias >= 0 && dias <= 30 && !loteProtegido(lo) && sd && Number(sd.qtd) > 0) L.push({ grau:1, tipo:'lote', dias, ref:'lote-conf:' + lo.id,
+        curto:`Conferir ${prog(lo.prog).n}`, t:`Confira ${nBR(lo.anotado)} ${prog(lo.prog).n} que venceriam em ${dataBR(lo.vence)}`,
+        s:`${nomeConta(lo.contaId)} · a Torre considera que já foram usadas`, ir:['saldo','sl-validade'] });
+      return;
+    }
     if (dias === null || dias > 90) return;
     if (loteProtegido(lo)) return;
     /* lembrete em etapas (como o AwardWallet): 90, 60 e 30 dias, e todo dia na
@@ -16970,7 +17015,7 @@ function heroiMilhasNoLugar(el){
    as milhas que vencem a cada mês do próximo ano. */
 function renderHeroiVencimentos(){
   const alvo = $('#heroiArea'); if (!alvo) return;
-  const lotes = (DB.lotes || []).filter(l => l.vence && Number(l.qtd) > 0);
+  const lotes = lotesVivos().filter(l => l.vence && Number(l.qtd) > 0);
   if (!lotes.length){ montarHeroi(alvo, {rot:'Milhas que vencem', vazio:'Nenhum lote anotado. Toque em Anotar Lote e informe a quantidade e a data de validade: a Torre avisa antes de a milha virar pó.'}); return; }
   const futuros = lotes.filter(l => !loteProtegido(l) && (diasAte(l.vence) ?? -1) >= 0).sort((a, b) => String(a.vence).localeCompare(String(b.vence)));
   const em90 = futuros.filter(l => diasAte(l.vence) <= 90), em30 = futuros.filter(l => diasAte(l.vence) <= 30);
@@ -28953,7 +28998,7 @@ function renderSaldo(){
   window._gruposSaldo = grupos;
 
   /* lotes */
-  const ls = [...DB.lotes].sort((a, b) => (a.vence || '9999').localeCompare(b.vence || '9999'));
+  const ls = lotesVivos().sort((a, b) => (a.vence || '9999').localeCompare(b.vence || '9999'));
   $('#slLotes').innerHTML = ls.length ? `<table class="tb-dados">
     <thead><tr><th class="c">Vence em</th><th class="c">Programa</th><th>Titular</th><th class="n">Quantidade</th><th class="n">Vale</th><th>Origem</th><th class="c">Situação</th><th></th></tr></thead>
     <tbody>${ls.map(l => {
@@ -29197,7 +29242,7 @@ function editarSaldo(id){
   };
 }
 function editarLote(id){
-  const l = id ? DB.lotes.find(x => x.id === id)
+  const l = id ? lotesContados().find(x => x.id === id)
               : {contaId:(DB.contas[0] || {}).id, prog:'smiles', qtd:0, entrada:hojeISO(), vence:somaDias(180), origem:''};
   abrirFolha({
     titulo: id ? 'Editar Lote' : 'Anotar Lote com Prazo',
@@ -29264,6 +29309,9 @@ function editarLote(id){
     const novo = {id:l.id || uid(), contaId:$('#ltConta').value, prog:$('#ltProg').value,
       qtd:rgNum($('#ltQtd').value), entrada:$('#ltEntrada').value,
       vence:$('#ltVence').value, origem:$('#ltOrigem').value.trim()};
+    /* a quantidade digitada é a de agora: a conta das saídas recomeça daqui */
+    if (!id || novo.qtd !== l.qtd || (l.usos || []).length || novo.contaId !== l.contaId || novo.prog !== l.prog) novo.desde = Date.now();
+    else if (l.desde) novo.desde = l.desde;
     if (!conferirAntesDeSalvar('lotes', novo, 'um lote')) return;
     if (id) DB.lotes[DB.lotes.findIndex(x => x.id === id)] = novo; else DB.lotes.push(novo);
     salvar(); fecharFolha(); renderSaldo(); renderFita(); avisar('Lote anotado.', 'ok');
@@ -52413,7 +52461,7 @@ function _icsMaisDia(iso){ const d = new Date(String(iso).slice(0, 10) + 'T12:00
 function _icsDobra(l){ const out = []; let s = l; while (s.length > 74){ out.push(s.slice(0, 74)); s = ' ' + s.slice(74); } out.push(s); return out.join('\r\n'); }
 function eventosAgenda(esc0){
   const E = [], hoje = hojeISO();
-  if (esc0.venc) (DB.lotes || []).forEach(lo => {
+  if (esc0.venc) lotesVivos().forEach(lo => {
     if (!lo.vence || lo.vence < hoje || (typeof loteProtegido === 'function' && loteProtegido(lo))) return;
     E.push({uid:'venc-' + (lo.id || lo.prog + lo.vence + lo.qtd), dia:lo.vence, t:`Vencem ${nBR(lo.qtd)} pontos ${prog(lo.prog).n}`,
       d:`Conta: ${nomeConta(lo.contaId)}. Use, transfira ou proteja antes desta data. (Torre de Controle)`, alarmes:['-P30D', '-P7D', '-P1D']});
@@ -73485,6 +73533,10 @@ const ehOfertaAssinatura = l => OFERTA_ASSINATURA.test(String((l && (l.loja && l
 .ltz-rel span{ display:block; margin-top:5px; font:700 calc(9px * var(--esc))/1 var(--f-b, inherit); letter-spacing:.14em; text-transform:uppercase; color:var(--grafite); }
 .ltz-rel.fim{ grid-template-columns:1fr; } .ltz-rel.fim b{ font-size:calc(18px * var(--esc)); }
 .ltz-pe{ grid-column:1 / -1; display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding-top:10px; border-top:1px dashed color-mix(in srgb, var(--giz) 12%, transparent); font-size:calc(11.5px * var(--esc)); color:var(--grafite); }
+.ltz-uso{ grid-column:1 / -1; display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; padding:10px 12px; border-radius:12px; font-size:calc(13px * var(--esc)); line-height:1.4; color:var(--grafite); background:color-mix(in srgb, var(--giz) 4%, var(--sup-1)); }
+.ltz-uso > span{ flex:1 1 220px; min-width:0; } .ltz-uso b{ color:var(--giz); } .ltz-uso .bts{ display:flex; gap:8px; flex-wrap:wrap; }
+.ltz-us{ margin:0 14px 14px; } .ltz-us > summary{ cursor:pointer; width:max-content; max-width:100%; padding:8px 2px; font-weight:600; font-size:calc(13.5px * var(--esc)); color:var(--anil); }
+.ltz-us .ltz-uso{ margin-top:8px; }
 .ltz-pe b{ display:block; font:700 calc(14px * var(--esc))/1.2 var(--f-b, inherit); color:var(--giz); font-variant-numeric:tabular-nums; }
 .ltz-pe .ac{ margin-left:auto; display:flex; gap:6px; }
 .ltz-c.urg .ltz-rel b{ animation:ltzPulsa 1.6s ease-in-out infinite; }
@@ -73503,19 +73555,30 @@ const ehOfertaAssinatura = l => OFERTA_ASSINATURA.test(String((l && (l.loja && l
     const [d, h, m, s] = partes(ms);
     return `<div class="ltz-rel" data-ltz="${esc(l.vence)}"><div><b data-u="d">${d}</b><span>${d === 1 ? 'dia' : 'dias'}</span></div><div><b data-u="h">${dd(h)}</b><span>horas</span></div><div><b data-u="m">${dd(m)}</b><span>min</span></div><div><b data-u="s">${dd(s)}</b><span>seg</span></div></div>`;
   };
+  /* o que já saiu do lote, com a volta a um toque */
+  const quando = us => { const d = us.map(u => u.data).sort(), a = d[0], b = d[d.length - 1]; return a === b ? 'em ' + dataBR(a) : 'de ' + dataBR(a) + ' a ' + dataBR(b); };
+  const btTenho = l => `<button type="button" class="bt p" onclick="loteAindaTenho('${l.id}')">Ainda tenho</button>`;
+  const linhaUso = l => {
+    if (l.usos.length) return `<div class="ltz-uso"><span><b>${nBR(l.anotado - l.qtd)}</b> de ${nBR(l.anotado)} já usadas ${quando(l.usos)}</span><span class="bts" style="flex:none">${btTenho(l)}</span></div>`;
+    const p = lotePergunta(l);
+    return p ? `<div class="ltz-uso"><span>Saíram <b>${nBR(p.q)}</b> desta conta depois desta anotação. Você ainda tem estas milhas?</span><span class="bts" style="flex:none">${btTenho(l)}<button type="button" class="bt p" onclick="loteJaUsei('${l.id}')">Já usei</button></span></div>` : '';
+  };
+  const usados = () => { const u = lotesContados().filter(l => l.usos.length && l.qtd <= 0); if (!u.length) return '';
+    return `<details class="ltz-us"><summary>Já usados (${u.length})</summary>${u.map(l => `<div class="ltz-uso"><span><b>${nBR(l.anotado)} ${esc(prog(l.prog).n)}</b> · ${esc(nomeCurtoConta(l.contaId))} · usadas ${quando(l.usos)} · venceriam em ${dataBR(l.vence)}</span><span class="bts" style="flex:none">${btTenho(l)}</span></div>`).join('')}</details>`; };
   const o = renderSaldo;
   renderSaldo = function(){
     const r = o.apply(this, arguments);
+    try { const a = $('#slLotes'); if (a){ const u = usados(); if (u) a.insertAdjacentHTML('beforeend', u); } } catch(e){ console.error(e); }
     try {
       const alvo = $('#slLotes'); const tb = alvo && alvo.querySelector('table.tb-dados'); if (!tb) return r;
-      const ls = [...DB.lotes].sort((a, b) => (a.vence || '9999').localeCompare(b.vence || '9999'));
+      const ls = lotesVivos().sort((a, b) => (a.vence || '9999').localeCompare(b.vence || '9999'));
       tb.outerHTML = `<div class="ltz">${ls.map(l => {
         const d = diasAte(l.vence), prot = loteProtegido(l);
         const [zl, st] = prot ? ['var(--jade)', 'protegido pelo clube'] : d < 0 ? ['var(--grafite)', 'vencido'] : d <= 30 ? ['var(--brasa)', 'urgente'] : d <= 90 ? ['var(--ouro)', 'atenção'] : ['var(--jade)', 'tranquilo'];
         return `<article class="ltz-c${!prot && d >= 0 && d <= 30 ? ' urg' : ''}" style="--zl:${zl}">
           <div class="ltz-logo">${discoProg(l.prog)}</div>
           <div class="ltz-cab"><div><b>${esc(prog(l.prog).n)}</b><small data-dica="${esc(nomeConta(l.contaId))}">${esc(nomeCurtoConta(l.contaId))} · vence em ${dataBR(l.vence)}</small></div><span class="ltz-st">${st}</span></div>
-          ${relogio(l)}
+          ${relogio(l)}${linhaUso(l)}
           <div class="ltz-pe"><span><b>${nBR(l.qtd)}</b>milhas</span><span><b>${brl(l.qtd / 1000 * faixasDe(l.prog).alvo)}</b>valem</span><span><b>${esc(l.origem || 'n/d')}</b>origem</span>
             <span class="ac"><button class="bt p fantasma icone" onclick="editarLote('${l.id}')" data-dica="Editar" aria-label="Editar lote"><svg><use href="#i-lapis"/></svg></button><button class="bt p fantasma icone" onclick="apagar('lotes','${l.id}','o lote')" data-dica="Apagar" aria-label="Apagar lote"><svg><use href="#i-lixo"/></svg></button></span></div>
         </article>`; }).join('')}</div>`;
