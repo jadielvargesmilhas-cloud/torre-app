@@ -9910,11 +9910,13 @@ setTimeout(() => document.documentElement.classList.remove('restaurando'), 3000)
             <!-- Duas abas: a vitrine (cartões) abre por padrão; as tabelas ficam na
                  segunda. Uma de cada vez na tela. -->
             <div class="pv-abas-linha">
-            <div class="pv-abas" id="ptAbas" role="tablist" aria-label="O que ver na prateleira">
-              <button type="button" role="tab" data-pt-aba="vitrine" class="on" aria-selected="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7.5" height="7" rx="1.6"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7" rx="1.6"/></svg>Vitrine de venda</button>
-              <button type="button" role="tab" data-pt-aba="tabelas" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 14.8h18M9 9.5V20"/></svg>Tabelas</button>
+            <div class="pv-abas" id="ptAbas" role="tablist" aria-label="O que ver no estoque">
+              <button type="button" role="tab" data-pt-aba="prateleira" class="on" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M3.5 8.5h17M3.5 19.5h17M5 3.5v16M19 3.5v16M8 5h3v3.5H8zM13.5 14h3v5.500h-3zM8 15.500h3v4H8z"/></svg>Prateleira</button>
+              <button type="button" role="tab" data-pt-aba="vitrine" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7.5" height="7" rx="1.6"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7" rx="1.6"/></svg>Vitrine</button>
+              <button type="button" role="tab" data-pt-aba="tabelas" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 14.8h18M9 9.5V20"/></svg>Tabela</button>
             </div>
             </div>
+            <section id="ptEstoque" aria-label="Estoque por conta"></section>
             <section class="pv-vitrine" id="ptVitrine" hidden></section>
             <div class="grade g4" id="prateleiraResumo" hidden></div>
             <div class="pilha" style="gap:18px" id="ptTabelas" hidden>
@@ -15005,7 +15007,7 @@ const TITULOS = {
   cartoes: ['Cartões', 'Faturas, limites e o que a operação compromete'],
   clientes:['Clientes', 'Passageiros cadastrados e documentos'],
   vendas:  ['Vendas', 'O que foi vendido e o resultado'],
-  prateleira: ['Prateleira', 'Milhas prontas para vender, suas e de terceiros'],
+  prateleira: ['Estoque', 'O que há em cada conta e o que está à venda'],
   imposto: ['Imposto de Renda', 'Imposto de renda, ganho de capital e DARF'],
   ajustes: ['Ajustes', 'Provedores, programas e dados']
 };
@@ -40275,7 +40277,7 @@ function pintarMercadoCT(r){
   if (!ref){
     if (!prtTem()){ porSeMudou(cx, ''); return; }   /* valor de mercado é assunto de quem vende */
     porSeMudou(cx, `<div class="ctm ctm-sem"><svg><use href="#i-grafico"/></svg><span>Quer saber se vale a pena? Importe a leitura do Rota 360 de
-      ${esc(prog(r.prog).n)} em <button type="button" class="ctc-link" onclick="irPara('prateleira')">Vendas → Prateleira</button>
+      ${esc(prog(r.prog).n)} em <button type="button" class="ctc-link" onclick="irPara('prateleira')">Vendas → Estoque</button>
       e aqui aparece quanto essas milhas valem no mercado.</span></div>`);
     return;
   }
@@ -45798,7 +45800,7 @@ function medidorCPF(usados, limite){
 }
 
 /* ── quais contas estão à venda, e de quem são (29/12/2026) ──
-   A escolha é a mesma do Estoque VEM, no Balanço (DB.cfg.estoqueFora). De terceiros = amigo, cliente ou outro. */
+   A escolha é a mesma da aba Prateleira (DB.cfg.estoqueFora). De terceiros = amigo, cliente ou outro. */
 const prtFora = id => (((DB || {}).cfg || {}).estoqueFora || []).includes(id);
 const prtTerceiro = c => /amig|cliente|outro/i.test((c || {}).papel || '');
 let _prtDono = 'todas'; try { _prtDono = localStorage.getItem('torre-prateleira-dono') || 'todas'; } catch(_){}
@@ -45812,7 +45814,7 @@ function prtBarra(){
 }
 function prtContas(){
   const S = new Set((DB.cfg || {}).estoqueFora || []);
-  abrirFolha({titulo:'Contas à Venda', largura:'media', corpo:`<p class="fraco" style="margin:0 0 12px">Desligue a conta cujas milhas são só para uso próprio. Ela sai da Prateleira e do Estoque VEM; os saldos continuam na Carteira.</p><div class="cfgt">${(DB.contas || []).map(c => `<label class="cfgt-l"><svg aria-hidden="true"><use href="#i-usuarios"/></svg><span><b>${esc(nomeCurto(c.nome))}</b><small>${esc(c.papel || 'Conta')}</small></span><input type="checkbox" role="switch" data-prt-c="${esc(c.id)}"${S.has(c.id) ? '' : ' checked'} aria-label="Vender as milhas de ${esc(nomeCurto(c.nome))}"></label>`).join('')}</div>`, pe:'<button type="button" class="bt perigo" onclick="fecharFolha()">Fechar</button>'});
+  abrirFolha({titulo:'Contas à Venda', largura:'media', corpo:`<p class="fraco" style="margin:0 0 12px">Desligue a conta cujas milhas são só para uso próprio. Ela sai da Vitrine e da soma do Estoque; os saldos continuam na Carteira.</p><div class="cfgt">${(DB.contas || []).map(c => `<label class="cfgt-l"><svg aria-hidden="true"><use href="#i-usuarios"/></svg><span><b>${esc(nomeCurto(c.nome))}</b><small>${esc(c.papel || 'Conta')}</small></span><input type="checkbox" role="switch" data-prt-c="${esc(c.id)}"${S.has(c.id) ? '' : ' checked'} aria-label="Vender as milhas de ${esc(nomeCurto(c.nome))}"></label>`).join('')}</div>`, pe:'<button type="button" class="bt perigo" onclick="fecharFolha()">Fechar</button>'});
   setTimeout(() => document.querySelectorAll('[data-prt-c]').forEach(i => i.onchange = () => { const s = new Set((DB.cfg || {}).estoqueFora || []); if (i.checked) s.delete(i.dataset.prtC); else s.add(i.dataset.prtC); DB.cfg.estoqueFora = [...s]; salvar(); renderVender(); }), 0);
 }
 document.addEventListener('click', ev => { const t = ev.target.closest ? ev.target : null; if (!t) return; const b = t.closest('[data-prt-dono]');
@@ -46305,7 +46307,7 @@ const teclas = (...ks) => `<span class="gm-teclas">${ks.map(k => `<kbd>${k}</kbd
 function mockTorre(o){
   return `<div class="gm-torre">
     <div class="gm-trilho">${['Painel', 'Milhas', 'Viagens', 'Vendas'].map(t => `<span class="${t === 'Vendas' && o.pnl ? 'destaque' : ''}">${t}</span>`).join('')}</div>
-    <div class="gm-coluna"><b>Vendas</b>${['Prateleira', 'Cotar e Emitir', 'Vendas'].map(t => `<span class="${t === 'Prateleira' && o.prateleira ? 'destaque' : t === 'Prateleira' && o.aberta ? 'on' : ''}">${t}</span>`).join('')}</div>
+    <div class="gm-coluna"><b>Vendas</b>${['Estoque', 'Cotar e Emitir', 'Vendas'].map(t => `<span class="${t === 'Estoque' && o.prateleira ? 'destaque' : t === 'Estoque' && o.aberta ? 'on' : ''}">${t}</span>`).join('')}</div>
     <div class="gm-area">
       <div class="gm-card"><div class="gm-olho">PREÇO DE MERCADO</div>
         ${o.importado ? `<div class="gm-curva">${[27.25, 26, 25, 25, 25, 25].map((v, i) => `<i style="height:${18 + (v - 25) * 14}px"${i === 2 ? ' class="minha"' : ''}></i>`).join('')}</div>`
@@ -46358,8 +46360,8 @@ function abrirGuiaFavorito(aba){
     ${passoGuia(2, 'Mostre a barra de favoritos',
       `Aperte ${teclas('Ctrl', 'Shift', 'B')} (no Mac, ${teclas('Cmd', 'Shift', 'B')}). Aparece uma faixa fina logo abaixo do endereço: é ali que o botão vai morar. Se ela já aparece, pule este passo.`,
       mockNavegador({endereco:ENDERECO_TORRE, favoritos:[], destaqueBarra:true, conteudo:mockTorre({})}))}
-    ${passoGuia(3, 'Vá até a Prateleira',
-      `Na barra da esquerda, clique em <b>Vendas</b>; na coluna ao lado, em <b>Prateleira</b>. No cartão <b>Preço de mercado</b>, embaixo, está o botão tracejado <b>Enviar para a Torre</b>.`,
+    ${passoGuia(3, 'Vá até o Estoque',
+      `Na barra da esquerda, clique em <b>Vendas</b>; na coluna ao lado, em <b>Estoque</b>, aba <b>Tabela</b>. No cartão <b>Preço de mercado</b>, embaixo, está o botão tracejado <b>Enviar para a Torre</b>.`,
       mockNavegador({endereco:ENDERECO_TORRE, favoritos:[], conteudo:mockTorre({pnl:true, prateleira:true, botaoFav:true})}))}
     ${passoGuia(4, 'Arraste o botão até a barra de favoritos',
       `Clique no botão, <b>segure</b>, leve até a barra de favoritos e <b>solte</b>. Não é um clique simples: é arrastar. Pode usar este aqui mesmo:`,
@@ -46378,7 +46380,7 @@ function abrirGuiaFavorito(aba){
       mockNavegador({endereco:'app.rota360viagens.com.br/mercado', favoritos:[{n:'Enviar para a Torre', destaque:true}],
         conteudo:mockRota({}) + '<div class="gm-coletor"><b>TORRE DE CONTROLE 4.0</b>Lendo <b>Smiles</b>… (2 de 4)</div>'}))}
     ${passoGuia(3, 'A Torre abre com os preços',
-      `A Torre abre na Prateleira, com um aviso verde listando os programas importados. A venda sugerida de cada posição já usa o preço novo.`,
+      `A Torre abre no Estoque, com um aviso verde listando os programas importados. A venda sugerida de cada posição já usa o preço novo.`,
       mockNavegador({endereco:ENDERECO_TORRE, favoritos:[{n:'Enviar para a Torre'}], conteudo:mockTorre({aberta:true, importado:true, aviso:true})}))}
     <li class="gm-dica"><svg><use href="#i-info"/></svg><div><b>Apareceu "Abrir a Torre com os preços" no canto?</b> O navegador segurou a janela porque a leitura demorou. Clique nesse botão e pronto.</div></li>
   </ol>`;
@@ -46393,7 +46395,7 @@ function abrirGuiaFavorito(aba){
         <div class="gm-salvar-l destaque"><span>Tipo</span><b>Página da Web, completa</b></div>
         <div class="gm-salvar-pe"><span class="gm-bt primario">Salvar</span></div></div>`)}
     ${passoGuia(3, 'Na Torre, importe o arquivo',
-      `<b>Vendas → Prateleira</b>, cartão <b>Preço de mercado</b>, botão <b>Importar leitura do Rota 360</b>. Escolha o arquivo salvo — dá para escolher vários de uma vez.`,
+      `<b>Vendas → Estoque</b>, aba <b>Tabela</b>, cartão <b>Preço de mercado</b>, botão <b>Importar leitura do Rota 360</b>. Escolha o arquivo salvo — dá para escolher vários de uma vez.`,
       mockNavegador({endereco:ENDERECO_TORRE, conteudo:mockTorre({pnl:true, prateleira:true, botaoImportar:true})}))}
   </ol>`;
 
@@ -55449,8 +55451,8 @@ function exControles(){
   .pv-qtd button{ font-size:calc(17px * var(--esc)); }
   .pv-kpi b{ font-size:calc(17px * var(--esc)); }
   /* no celular, uma conta por linha (pedido do Jadiel, 15/11): nome à esquerda, milhas à direita */
-  .pv-contas{ flex-direction:column; flex-wrap:nowrap; gap:8px; }
-  .pv-conta{ width:100%; border-radius:16px; padding:7px 14px 7px 7px; }
+  .pv-contas{ flex-direction:column; flex-wrap:nowrap; gap:8px; min-width:0; width:100%; box-sizing:border-box; }
+  .pv-conta{ width:100%; box-sizing:border-box; border-radius:16px; padding:7px 14px 7px 7px; }
   .pv-conta > span:last-child{ flex:1 1 auto; flex-direction:row; align-items:center; justify-content:space-between; gap:12px; }
   .pv-conta small{ white-space:nowrap; flex:none; }
   .pv-sep-contas{ width:auto; height:1px; align-self:stretch; margin:2px 4px; }
@@ -55475,19 +55477,23 @@ const PV_CHAVE = 'torre-prateleira-conta';
 let ptSel = null, ptContasDisp = [], ptUltimas = [];
 try { ptSel = localStorage.getItem(PV_CHAVE); } catch(_){}
 /* qual porta da Azul está aberta no cartão (Fidelidade, Pelo Mundo, Viagens) */
-const PV_ABA = 'torre-prateleira-aba';
-let ptAba = 'vitrine';
-try { if (localStorage.getItem(PV_ABA) === 'tabelas') ptAba = 'tabelas'; } catch(_){}
+/* Estoque (29/12/2026, pedido do Jadiel): Prateleira = tudo o que há em cada conta (era o Estoque VEM, no Balanço); Vitrine = o que está à venda; Tabela = as posições linha a linha */
+const PV_ABA = 'torre-estoque-aba', PT_ABAS = ['prateleira', 'vitrine', 'tabelas'];
+let ptAba = 'prateleira';
+try { const a = localStorage.getItem(PV_ABA); if (PT_ABAS.includes(a)) ptAba = a; } catch(_){}
+/* na Prateleira o quadro do alto fala de todas as contas; o seletor de conta só vale na Vitrine e na Tabela */
+const ptGeral = () => ptAba === 'prateleira' && !(typeof ptProg !== 'undefined' && ptProg);
 function ptAplicarAba(){
   const v = $('#ptVitrine'), t = $('#ptTabelas'); if (!t) return;
   const temContas = ptContasDisp.length > 0;
   if (v) v.hidden = ptAba !== 'vitrine' || !temContas;
   t.hidden = ptAba !== 'tabelas';
+  const es = $('#ptEstoque'); if (es){ es.hidden = !ptGeral(); if (!es.hidden) try { balEstoque(es); } catch(e){ console.error('estoque', e); } }
   document.querySelectorAll('#ptAbas [data-pt-aba]').forEach(b => { const on = b.dataset.ptAba === ptAba; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
 }
 function ptEscolherAba(a){
-  ptAba = a === 'tabelas' ? 'tabelas' : 'vitrine'; try { localStorage.setItem(PV_ABA, ptAba); } catch(_){}
-  ptAplicarAba();
+  ptAba = PT_ABAS.includes(a) ? a : 'prateleira'; try { localStorage.setItem(PV_ABA, ptAba); } catch(_){}
+  renderVender();
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#ptAbas [data-pt-aba]'); if (b) ptEscolherAba(b.dataset.ptAba); });
 const PV_CANAL = 'torre-prateleira-canais';
@@ -55519,7 +55525,7 @@ function ptVendas(contaIds, prg, canal){
 }
 
 function ptFiltrarPosicoes(todas){
-  todas = todas.filter(l => prtDonoPassa(l.conta));
+  if (!ptGeral()) todas = todas.filter(l => prtDonoPassa(l.conta));
   const ids = [...new Set(todas.map(l => l.conta.id))];
   ptContasDisp = ids.map(id => todas.find(l => l.conta.id === id).conta)
     .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR', {sensitivity:'base'}));
@@ -55527,11 +55533,11 @@ function ptFiltrarPosicoes(todas){
      a tela no grupo quando as contas chegassem. */
   if (!ids.length){ ptUltimas = todas; return todas; }
   if (ptSel !== '*' && !ids.includes(ptSel)) ptSel = ptContasDisp[0].id;
-  ptUltimas = ptSel === '*' ? todas : todas.filter(l => l.conta.id === ptSel);
+  ptUltimas = ptSel === '*' || ptGeral() ? todas : todas.filter(l => l.conta.id === ptSel);
   return ptUltimas;
 }
-const ptContaPassa = id => !prtFora(id) && prtDonoPassa((DB.contas || []).find(c => c.id === id)) && (!ptSel || ptSel === '*' || !ptContasDisp.length || id === ptSel);
-const ptRotuloConta = () => ptSel && ptSel !== '*' && ptContasDisp.length > 1
+const ptContaPassa = id => !prtFora(id) && (ptGeral() || prtDonoPassa((DB.contas || []).find(c => c.id === id)) && (!ptSel || ptSel === '*' || !ptContasDisp.length || id === ptSel));
+const ptRotuloConta = () => !ptGeral() && ptSel && ptSel !== '*' && ptContasDisp.length > 1
   ? ' · ' + nomeCurto((ptContasDisp.find(c => c.id === ptSel) || {}).nome || '') : '';
 
 /* A mesma regra da coluna "Venda sugerida": o preço que você fixou para a conta,
@@ -56026,7 +56032,7 @@ function ptRenderVitrine(){
       + '<i class="pv-sep-contas" aria-hidden="true"></i>' : '')
     + ptContasDisp.map(c => chip(c.id, esc(iniciaisDe(c.nome)), c.nome, milCurto(totConta(c.id)) + ' milhas')).join('');
   cx.innerHTML = `<div class="pv-cab">
-      <div class="pv-tit"><div class="pv-tit-linha"><div class="olho ouro" style="margin:0">Vitrine de venda</div></div>
+      <div class="pv-tit"><div class="pv-tit-linha"><div class="olho ouro" style="margin:0">Vitrine</div></div>
         <p>${grupo ? 'Todas as contas juntas, um cartão por programa. No alto, o custo real e as últimas vendas; embaixo, o custo e a meta de cada conta.' : 'Só as milhas desta conta, um cartão por programa. Quanto tem, quanto custou cada milheiro e por quanto você quer vender. Toque na meta para mudar.'}</p></div>
       ${prtBarra()}
       <div class="pv-contas" role="group" aria-label="Escolher a conta">${chips}</div>
@@ -56196,7 +56202,7 @@ function ppRender(){
         <div class="pp-mi"><b>${nBR(x.l.qtd)}</b><span>milhas</span></div>
         <div class="pp-valores">
           <div data-dica="Quanto custou, hoje, cada mil milhas desta conta (${x.fc})."><small>Custo atual</small><b>${brl2(Number(x.l.cpm) || 0)}</b><em>${x.fc}</em></div>
-          <div data-dica="Valor proposto para vender cada mil milhas desta conta (${fonte(x.m)}). Para mudar, ajuste a meta na Vitrine de venda."><small>Valor proposto</small><b class="${x.m.fonte === 'minha' ? 'ouro' : 'jade'}">${brl2(x.m.v)}</b><em>${fonte(x.m)}</em></div>
+          <div data-dica="Valor proposto para vender cada mil milhas desta conta (${fonte(x.m)}). Para mudar, ajuste a meta na Vitrine."><small>Valor proposto</small><b class="${x.m.fonte === 'minha' ? 'ouro' : 'jade'}">${brl2(x.m.v)}</b><em>${fonte(x.m)}</em></div>
         </div>
         <div class="pp-cpf" data-dica="${esc(x.l.pol && x.l.pol.nota ? x.l.pol.nota : 'Vagas de CPF desta conta.')}"><div class="pp-cpf-top"><small>CPFs</small><b class="${x.cpf.cls}">${x.cpf.txt}</b></div>${x.cpf.html}</div>
       </article>`).join('')}</div>`;
@@ -61785,7 +61791,7 @@ function eqPermsDoPerfil(pk){
   }));
   return P;
 }
-function eqTem(c, key, acao){ if (key === 'negocio|Prateleira' && c && c.perms && c.perms[key] == null) key = 'inicio|Prateleira'; return !!(c && c.perms && String(c.perms[key] || '').includes(acao)); }
+function eqTem(c, key, acao){ if (key === 'negocio|Estoque' && c && c.perms && c.perms[key] == null) key = c.perms['negocio|Prateleira'] != null ? 'negocio|Prateleira' : 'inicio|Prateleira'; return !!(c && c.perms && String(c.perms[key] || '').includes(acao)); }
 function eqResumoAreas(c){
   const r = [];
   eqCatalogo().forEach(a => {
@@ -79401,7 +79407,7 @@ div.sec-cab.st-cab{ display:block !important; }
     const a = antes(r), n = depois(r), cs = () => getComputedStyle(r);
     const acerta = (prop, alvo, medir) => { for (let i = 0; i < 2; i++){ const d = medir(); if (Math.abs(d - alvo) <= 0.5) return;
       r.style.setProperty(prop, ((parseFloat(cs()[prop === 'margin-top' ? 'marginTop' : 'marginBottom']) || 0) + alvo - d) + 'px', 'important'); } };
-    if (a && !a.classList.contains('fxs')) acerta('margin-top', a.id === 'pad3Guia' ? 24 : 40, () => r.getBoundingClientRect().top - a.getBoundingClientRect().bottom);
+    if (a && !a.classList.contains('fxs') && !r.matches('.pv-cab')) acerta('margin-top', a.id === 'pad3Guia' ? 24 : 40, () => r.getBoundingClientRect().top - a.getBoundingClientRect().bottom);
     if (n && !n.classList.contains('fxs')) acerta('margin-bottom', 14, () => n.getBoundingClientRect().top - r.getBoundingClientRect().bottom);
   }
   /* título fora de caixa (h2 solto na página) entra no mesmo padrão */
@@ -93413,7 +93419,7 @@ function balAbrir(aba){
 function balDesenhar(){
   const d = document.getElementById('dlgBalanco'); if (!d || !_bal) return;
   const igual = d.dataset.aba === _bal.aba; d.dataset.aba = _bal.aba;
-  const A = {resultado:['Resultado', 'i-grafico', balResultado], contratos:['Contratos', 'i-documento', balContratos], estoque:['Estoque VEM', 'i-caixa', balEstoque], hotmart:['Hotmart', 'i-carrinho', balHotmart]};
+  const A = {resultado:['Resultado', 'i-grafico', balResultado], contratos:['Contratos', 'i-documento', balContratos], hotmart:['Hotmart', 'i-carrinho', balHotmart]};
   if (!d.querySelector('#balCorpo')) d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-grafico"/></svg></span><div><h2>Balanço da VEM</h2><p>O que a empresa ganhou, por categoria e por fonte.</p></div></div></div>
     <div class="dr-corpo"><div class="eq-vista">
       <div class="dr-abas gfi-abas bal-abas" role="tablist" aria-label="Partes do balanço">${Object.entries(A).map(([k, [n, ic]]) => `<button type="button" role="tab" data-bal="${k}" aria-selected="${k === _bal.aba}"><svg aria-hidden="true"><use href="#${ic}"/></svg>${n}</button>`).join('')}</div>
@@ -93422,8 +93428,8 @@ function balDesenhar(){
   d.querySelector('#balF').onclick = () => d.close();
   d.querySelectorAll('[data-bal]').forEach(b => b.onclick = () => { _bal.aba = b.dataset.bal; _bal.pg = 0; balDesenhar(); });
   d.querySelectorAll('[data-bal]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.bal === _bal.aba)));
-  const cp = d.querySelector('.dr-corpo'), topo = cp.scrollTop; d.querySelector('#balPe').innerHTML = '';
-  A[_bal.aba][2](d.querySelector('#balCorpo'), d.querySelector('#balPe')); cp.scrollTop = igual ? topo : 0;
+  const cp = d.querySelector('.dr-corpo'), topo = cp.scrollTop; const pe = document.getElementById('balPe'); pe.innerHTML = '';
+  A[_bal.aba][2](d.querySelector('#balCorpo'), pe); cp.scrollTop = igual ? topo : 0;
 }
 function balResultado(el, pe){
   const p = _bal, todas = balLinhas(), f = todas.filter(x => (!p.cat || x.cat === p.cat) && (!p.fonte || x.fonte === p.fonte));
@@ -93504,10 +93510,13 @@ function balContratos(el, pe){
   pe.innerHTML = '<button type="button" class="bt primario" id="ctNovo"><svg><use href="#i-mais"/></svg>Novo contrato</button>'; pe.querySelector('#ctNovo').onclick = () => ctEditar(null);
 }
 /* ── estoque: as contas da Carteira que são da empresa ── */
+let _estVer = 'conta'; const _estRefaz = el => balEstoque(el);
 function balEstoqueCalc(){
   const fora = new Set((DB.cfg || {}).estoqueFora || []), porConta = {};
   (DB.lancamentos || []).forEach(l => { if (l.contaId) (porConta[l.contaId] = porConta[l.contaId] || []).push(l); });
-  return (DB.contas || []).map(c => { const e = estoqueMedio(porConta[c.id] || []); const pr = Object.keys(e).filter(p => Math.round(e[p].qtd) > 0).map(p => ({p, n:(prog(p) || {}).n || p, qtd:Math.round(e[p].qtd), custo:centavos(e[p].custo)})).sort((a, b) => b.custo - a.custo || b.qtd - a.qtd);
+  return (DB.contas || []).map(c => { const e = estoqueMedio(porConta[c.id] || []); const q = {}; (DB.saldos || []).forEach(x => { if (x.contaId === c.id && Number(x.qtd) > 0) q[x.prog] = (q[x.prog] || 0) + Number(x.qtd); });
+    /* a quantidade é o saldo da conta (o mesmo da Carteira e da Vitrine); dos lançamentos vem só o custo do milheiro (29/12/2026: somando lançamentos, conta com emissão antiga sem baixa aparecia com milhas que não existem mais) */
+    const pr = Object.keys(q).map(p => ({p, n:(prog(p) || {}).n || p, qtd:Math.round(q[p]), custo:e[p] && e[p].qtd > 0 && e[p].custo > 0 ? centavos(q[p] * e[p].custo / e[p].qtd) : 0})).sort((a, b) => b.custo - a.custo || b.qtd - a.qtd);
     return {id:c.id, nome:c.nome, vem:!fora.has(c.id), pr, qtd:soma(pr.map(x => x.qtd)), custo:centavos(soma(pr.map(x => x.custo)))}; });
 }
 function balEstoque(el){
@@ -93515,11 +93524,12 @@ function balEstoque(el){
   const cs = balEstoqueCalc(), v = cs.filter(c => c.vem), P = {};
   v.forEach(c => c.pr.forEach(x => { const t = P[x.p] = P[x.p] || {n:x.n, qtd:0, custo:0}; t.qtd += x.qtd; t.custo = centavos(t.custo + x.custo); }));
   const tab = l => `<div class="bal-rol"><table class="bal-tab"><thead><tr><th>Programa</th><th>Milhas</th><th>Custo do milheiro</th><th>Dinheiro parado</th></tr></thead><tbody>${l.map(x => `<tr><td>${esc(x.n)}</td><td>${gcNumTxt(x.qtd)}</td><td>${x.custo ? gcReais(x.custo / x.qtd * 1000) : 'sem custo'}</td><td>${gcReais(x.custo)}</td></tr>`).join('')}</tbody></table></div>`;
-  el.innerHTML = `<div class="ge-stats"><div class="ge-stat"><small>Milhas da VEM</small><b>${gcNumTxt(soma(v.map(c => c.qtd)))}</b></div><div class="ge-stat bolso"><small>Dinheiro parado</small><b>${gcReais(soma(v.map(c => c.custo)))}</b></div><div class="ge-stat"><small>Contas</small><b>${v.length} de ${cs.length}</b></div><div class="ge-stat"><small>Milheiro médio</small><b>${mil(soma(v.map(c => c.custo)), soma(v.map(c => soma(c.pr.filter(x => x.custo).map(x => x.qtd))))) || 'sem custo'}</b></div></div>
-    <div class="bal-ver"><div class="seg" role="group" aria-label="Como ver o estoque"><button type="button" data-ev="conta" class="${_bal.est !== 'prog' ? 'on' : ''}">Por conta</button><button type="button" data-ev="prog" class="${_bal.est === 'prog' ? 'on' : ''}">Por programa</button></div><small class="fraco">${_bal.est === 'prog' ? 'só as contas da VEM' : 'toque na conta para abrir; desmarque as pessoais'}</small></div>
-    ${_bal.est === 'prog' ? (Object.keys(P).length ? `<div class="bal-est">${tab(Object.values(P).sort((a, b) => b.custo - a.custo))}</div>` : '<p class="ct31-vazio">Nenhuma conta marcada como da VEM.</p>') : `<div class="bal-duas">${cs.map(c => `<details class="bal-est${c.vem ? '' : ' fora'}"><summary><input type="checkbox" data-est="${esc(c.id)}"${c.vem ? ' checked' : ''} aria-label="A conta de ${esc(c.nome)} é da VEM"><div><b>${esc(nomeCurto(c.nome))}</b><small>${c.pr.length ? c.pr.length + (c.pr.length === 1 ? ' programa' : ' programas') + (c.custo ? ' · milheiro ' + mil(c.custo, soma(c.pr.filter(x => x.custo).map(x => x.qtd))) : '') : 'sem saldo'}</small></div><div class="ct31-v"><b>${gcNumTxt(c.qtd)}</b><small>${gcReais(c.custo)}</small></div></summary>${c.pr.length ? tab(c.pr) : ''}</details>`).join('')}</div>`}`;
-  el.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => { _bal.est = b.dataset.ev; balDesenhar(); });
-  el.querySelectorAll('[data-est]').forEach(i => { i.onclick = ev => ev.stopPropagation(); i.onchange = () => { const s = new Set((DB.cfg || {}).estoqueFora || []); if (i.checked) s.delete(i.dataset.est); else s.add(i.dataset.est); DB.cfg.estoqueFora = [...s]; salvar(); balDesenhar(); }; });
+  const tq = soma(v.map(c => c.qtd)), tc = centavos(soma(v.map(c => c.custo))), md = mil(tc, soma(v.map(c => soma(c.pr.filter(x => x.custo).map(x => x.qtd)))));
+  el.innerHTML = `<p class="est-r"><span><b>${gcNumTxt(tq)}</b> pontos e milhas</span><span><b>${gcReais(tc)}</b> parados</span>${md ? `<span>milheiro médio <b>${md}</b></span>` : ''}${v.length < cs.length ? `<span><b>${cs.length - v.length}</b> ${cs.length - v.length === 1 ? 'conta' : 'contas'} fora</span>` : ''}</p>
+    <div class="bal-ver"><div class="seg" role="group" aria-label="Como ver o estoque"><button type="button" data-ev="conta" class="${_estVer !== 'prog' ? 'on' : ''}">Por conta</button><button type="button" data-ev="prog" class="${_estVer === 'prog' ? 'on' : ''}">Por programa</button></div><small class="fraco">${_estVer === 'prog' ? 'só as contas marcadas' : 'toque na conta para abrir; desmarque as de uso próprio'}</small></div>
+    ${_estVer === 'prog' ? (Object.keys(P).length ? `<div class="bal-est">${tab(Object.values(P).sort((a, b) => b.custo - a.custo))}</div>` : '<p class="ct31-vazio">Nenhuma conta marcada.</p>') : `<div class="bal-duas">${cs.map(c => `<details class="bal-est${c.vem ? '' : ' fora'}"><summary><input type="checkbox" data-est="${esc(c.id)}"${c.vem ? ' checked' : ''} aria-label="Contar as milhas de ${esc(c.nome)} no estoque"><div><b>${esc(nomeCurto(c.nome))}</b><small class="est-l">${c.pr.length ? '<span>' + c.pr.length + (c.pr.length === 1 ? ' programa' : ' programas') + '</span>' + (c.custo ? '<span>milheiro ' + mil(c.custo, soma(c.pr.filter(x => x.custo).map(x => x.qtd))) + '</span>' : '') : 'sem saldo'}</small></div><div class="ct31-v"><b>${gcNumTxt(c.qtd)}</b><small>${gcReais(c.custo)}</small></div></summary>${c.pr.length ? tab(c.pr) : ''}</details>`).join('')}</div>`}`;
+  el.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => { _estVer = b.dataset.ev; _estRefaz(el); });
+  el.querySelectorAll('[data-est]').forEach(i => { i.onclick = ev => ev.stopPropagation(); i.onchange = () => { const s = new Set((DB.cfg || {}).estoqueFora || []); if (i.checked) s.delete(i.dataset.est); else s.add(i.dataset.est); DB.cfg.estoqueFora = [...s]; salvar(); renderVender(); }; });
 }
 /* ── Hotmart: a planilha de vendas, uma vez por mês ── */
 function hmTabela(txt){
@@ -95670,6 +95680,9 @@ async function tstPainel(d){
 <style id="prt-css">
 .prt-barra{ display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:2px 0 12px; flex:1 1 100%; }
 #v-prateleira .pv-cab{ flex-wrap:wrap; }
+.est-r{ display:flex; flex-wrap:wrap; gap:4px 20px; margin:0; font-size:calc(14px * var(--esc)); color:var(--grafite); } .est-r b{ color:var(--giz); font-variant-numeric:tabular-nums; }
+#ptEstoque .est-l{ display:flex; flex-wrap:wrap; gap:0 12px; } .est-l > span{ white-space:nowrap; }
+#ptEstoque .bal-est, #ptEstoque .bal-duas{ min-width:0; }
 @media (max-width:640px){ .prt-barra .seg{ width:100%; } .prt-barra .seg button{ flex:1 1 auto; padding-inline:8px; font-size:min(calc(13px * var(--esc)), 14px); } .prt-barra > .bt{ width:100%; } }
 </style>
 <script id="prt-js">
@@ -95678,7 +95691,7 @@ async function tstPainel(d){
   { const o = irParaAba; irParaAba = function(g, a){ if (g === 'mesa' && a === 'ms-vender') return prtTem() ? irPara('prateleira') : undefined; return o.apply(this, arguments); }; }
   { const o = irItemMenu; irItemMenu = function(v, a){ if (v === 'mesa' && a === 'ms-vender') return prtTem() ? irPara('prateleira') : irPara('mesa'); return o.apply(this, arguments); }; }
   { const o = irPara; irPara = function(v){ if (v === 'prateleira' && !prtTem()) return o.call(this, 'mesa'); return o.apply(this, arguments); }; }
-  { const ng = AREAS.find(a => a.k === 'negocio'); if (ng && typeof CURTO_MODULO !== 'undefined') CURTO_MODULO.prateleira = 'Prateleira'; }
+  { const ng = AREAS.find(a => a.k === 'negocio'); if (ng && typeof CURTO_MODULO !== 'undefined') CURTO_MODULO.prateleira = 'Estoque'; }
 })();
 </script>
 <style id="ag-css">
@@ -95859,8 +95872,8 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
   /* Clientes e Balanço deixam de ser janela e viram área, com menu à esquerda como o resto (29/12/2026, 12h31, pedido do Jadiel) */
   TITULOS.clivem = ['Clientes', 'Quem a VEM atende, por categoria']; TITULOS.balvem = ['Balanço', 'O que a empresa ganhou'];
   const CVS = [['cv-todos', 'Todos os clientes', '#i-usuarios'], ['cv-avulsa', 'Viagem avulsa', '#i-aviao'], ['cv-gestao', 'Gestão anual', '#i-carteira'], ['cv-educacao', 'Mentoria e turma', '#i-bussola'], ['cv-torre', 'Assinantes', '#i-estrela']];
-  const BVS = [['bv-resultado', 'Resultado', '#i-grafico'], ['bv-contratos', 'Contratos', '#i-documento'], ['bv-estoque', 'Estoque VEM', '#i-caixa'], ['bv-hotmart', 'Hotmart', '#i-carrinho']];
-  Object.assign(CURTO_ITEM, {'Todos os clientes':'Todos', 'Viagem avulsa':'Avulsa', 'Gestão anual':'Gestão', 'Mentoria e turma':'Mentoria', 'Metas e caixa':'Metas', 'Estoque VEM':'Estoque', 'Contratos':'Contrato', 'Imposto de Renda':'Imposto'});
+  const BVS = [['bv-resultado', 'Resultado', '#i-grafico'], ['bv-contratos', 'Contratos', '#i-documento'], ['bv-hotmart', 'Hotmart', '#i-carrinho']];
+  Object.assign(CURTO_ITEM, {'Todos os clientes':'Todos', 'Viagem avulsa':'Avulsa', 'Gestão anual':'Gestão', 'Mentoria e turma':'Mentoria', 'Metas e caixa':'Metas', 'Contratos':'Contrato', 'Imposto de Renda':'Imposto'});
   AREAS.push({k:'ag-clientes', n:'Clientes', sub:'Por categoria', ic:'#i-clientes', vistas:['clivem'], menu:[{g:'Categorias', itens:CVS.map(x => ['clivem', ...x])}, {g:'Cadastro', itens:[['clientes', 'bl-clientes', 'Passageiros', '#i-bilhete']]}]});
   AREAS.push({k:'ag-balanco', n:'Balanço', sub:'Dinheiro da VEM', ic:'#i-grafico', vistas:['balvem'], menu:[{g:'Resultado', itens:[['balvem', ...BVS[0]], ['agencia', 'ag-metas', 'Metas e caixa', '#i-trofeu']]}, {g:'Controle', itens:BVS.slice(1).map(x => ['balvem', ...x])}, {g:'Fiscal', itens:[['imposto', 'bl-ir', 'Imposto de Renda', '#i-imposto']]}]});
   document.querySelector('main.palco').insertAdjacentHTML('beforeend', `<section class="vista" id="v-clivem"><div class="abas" data-grupo="clivem">${CVS.map((x, i) => `<button class="aba${i ? '' : ' on'}" data-aba="${x[0]}">${x[1]}</button>`).join('')}</div>${CVS.map((x, i) => `<div class="painel-aba${i ? '' : ' on'}" id="p-${x[0]}"></div>`).join('')}</section>
@@ -96169,7 +96182,7 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
     const meses = Array.from({length:6}, (_, i) => { const x = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 4 + i, 1)); return `${x.getUTCFullYear()}-${pad2(x.getUTCMonth() + 1)}`; }), F = foi(), A = aVir(m + '-01', meses[5] + '-31'), atr = aVir('2000-01-01', acpDia(m + '-01', -1));
     const S = (l, k, t) => soma(l.filter(x => ym(x.data) === k && x.tipo === t).map(x => x.v)), G = meses.map(k => ({k, e:S(F, k, 'e'), s:S(F, k, 's'), pe:S(A, k, 'e'), ps:S(A, k, 's')})), mx = Math.max(1, ...G.flatMap(g => [g.e + g.pe, g.s + g.ps])), at = G.find(g => g.k === m), semDia = devem().filter(x => !x.prev), P = atr.concat(A), C = 2 * Math.PI * 52;
     const bar = (v, p, c) => `<span class="ag-cb" style="--c:${c}"><i style="height:${p / mx * 100}%"></i><u style="height:${v / mx * 100}%"></u></span>`;
-    d.innerHTML = `<div class="ag-cab"><h2 class="igual">Metas e caixa</h2><button type="button" class="bt" data-ent><svg><use href="#i-mais"/></svg>Entrada</button><button type="button" class="bt primario" data-sai><svg><use href="#i-mais"/></svg>Conta a Pagar</button></div>
+    d.innerHTML = `<div class="ag-cab"><h2 class="igual">Metas e caixa</h2><button type="button" class="bt" data-ent><svg><use href="#i-baixar"/></svg>Entrada</button><button type="button" class="bt primario" data-sai><svg><use href="#i-mais"/></svg>Conta a Pagar</button></div>
       <div class="ag-mt"><section class="ag-meta"><header><h3>Meta de ${MES[+m.slice(5) - 1]}</h3><button type="button" class="bt p" data-meta>${mt ? 'Mudar' : 'Definir Meta'}</button></header>
         <div class="ag-an"><svg viewBox="0 0 120 120" role="img" aria-label="${mt ? pc + '% da meta' : 'Sem meta definida'}"><circle cx="60" cy="60" r="52"/><circle class="v" cx="60" cy="60" r="52" stroke-dasharray="${Math.min(100, pc) / 100 * C} ${C}"/></svg><div${mt ? '' : ' class="s"'}><b>${mt ? pc + '%' : brl(T.lucro)}</b><span>${mt ? 'da meta' : 'de lucro no mês'}</span></div></div>
         <div class="ag-m3"><div><small>Lucro no mês</small><b>${brl(T.lucro)}</b></div>${mt ? `<div><small>${fl > 0 ? 'Falta' : 'Passou'}</small><b>${brl(fl > 0 ? fl : T.lucro - mt)}</b></div>` : ''}<div><small>${rest ? 'Dias que restam' : 'Último dia'}</small><b>${rest || 'Hoje'}</b></div></div>
@@ -96346,7 +96359,7 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
     if (!_bal || _bal.aba !== k){ const h = hojeISO(); _bal = {aba:k, modo:'ano', ano:+h.slice(0, 4), ym:h.slice(0, 7), cat:'', fonte:'', sel:'', ver:'mes', pg:0, est:'conta', hm:null}; if (k === 'hotmart' || k === 'resultado') hmSincronizar(true); }
     balDesenhar();
   }
-  { const o = balAbrir; balAbrir = function(aba){ if (!soVem() || !logada()) return o.apply(this, arguments); document.querySelectorAll('dialog[open]').forEach(d => d.close()); _bal = null; irItemMenu('balvem', 'bv-' + (aba || 'resultado')); }; }
+  { const o = balAbrir; balAbrir = function(aba){ if (aba === 'estoque'){ document.querySelectorAll('dialog[open]').forEach(d => d.close()); irPara('prateleira'); return ptEscolherAba('prateleira'); } if (!soVem() || !logada()) return o.apply(this, arguments); document.querySelectorAll('dialog[open]').forEach(d => d.close()); _bal = null; irItemMenu('balvem', 'bv-' + (aba || 'resultado')); }; }
   /* fechou uma janela por cima da tela: a lista pode ter mudado */
   document.addEventListener('close', ev => { if (ev.target && ev.target.tagName === 'DIALOG' && (vistaAtual === 'clivem' || vistaAtual === 'balvem')) setTimeout(agPintar, 0); }, true);
   /* ── desenho ──────────────────────────────────────────────────────────────── */
@@ -96427,6 +96440,14 @@ function rtNavHTML(p, pr){
 #pad3Guia{ border-bottom:1px solid var(--fio-suave); padding-bottom:4px; } #pad3Guia > .guia-bt{ margin-top:0; color:var(--anil-claro); }
 .vista .guia-aba{ display:none !important; }   /* um "Como ler" só, sempre no mesmo lugar */
 .vista .sec-cab{ min-height:44px; align-items:center; }
+/* ações na linha do título */
+.sec-cab > .cab-ac{ display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-left:auto; order:4; flex:0 0 auto; max-width:100%; align-self:center; } .cab-ac:not(:has(.bt)){ display:none; }
+.cab-ac .bt{ order:1; width:auto !important; flex:0 0 auto !important; margin:0 !important; min-height:40px; white-space:nowrap; } .cab-ac .bt.primario{ order:9; } .cab-ac .bal-pe{ margin:0; width:auto !important; flex-wrap:nowrap; }
+.cab-ac .cb-c{ display:none; } .cab-ac .so-c > .cb-l{ display:none; } .cab-ac .so-c > .cb-c{ display:inline; }
+.cab-ac .bt.so-ic{ width:44px !important; min-height:44px; padding:0 !important; justify-content:center; position:relative; gap:0; } .cab-ac .so-ic > .cb-l, .cab-ac .so-ic > .cb-c{ display:none; } .cab-ac .so-ic > .cont, .cab-ac .so-ic > .ag-ct2{ position:absolute; top:-6px; right:-6px; margin:0; }
+.sec-cab:has(> .cab-ac) > .esticar{ display:none; } .sec-cab > .ag-seg{ order:2; } .sec-cab.cab-2 > :not(.sec-tit, .cab-ac, .esticar, #opoAbas){ order:6; flex:1 1 100% !important; }
+@media (max-width:420px){ .sec-cab > .cab-ac{ gap:6px; } .cab-ac .bt.so-ic{ width:40px !important; min-height:40px; } }
+.vd-topo.sec-cab{ justify-content:flex-start; } .cab-vazia, .ag-cab.ag-cab:has(> h2.igual):not(:has(> :not(h2.igual))){ display:none !important; }
 /* texto no lugar do número ("nenhuma no ar") encolhe para não invadir o vizinho */
 .mpn-passo .mpn-num.pad3-txt{ font-size:calc(15px * var(--esc)) !important; line-height:1.25; letter-spacing:-.01em; white-space:normal !important; min-height:1.5em; display:flex; align-items:center; justify-content:center; }
 #ccHeroi{ margin:0 0 4px; }
@@ -96459,7 +96480,7 @@ function rtNavHTML(p, pr){
   const G = (t, a, b, c, d) => ({t, blocos:[{i:'i-info', n:'O que é', p:[a]}, {i:'i-grafico', n:'Como se lê o número', p:[b]}, {i:'i-alerta', n:'O que costuma dar errado', p:[c]}, {i:'i-alvo', n:'O que fazer aqui', p:[d]}]});
   const GUIA = {
     'ms-hoje':G('Como ler o painel de bordo', 'É a visão do dia: quanto a carteira vale, o que está pronto para emitir e o que está atrasado.', 'O anel mostra a parte da carteira que já é milha de companhia aérea, pronta para emitir. O que falta para 100% ainda são pontos de banco, a transferir.', 'Olhar só o total. Dez programas com pouco saldo em cada um não emitem uma passagem; veja também o saldo por pessoa e por programa.', 'Comece pela ação atrasada, no alto. Depois, toque no nome de uma pessoa para ver só o saldo dela.'),
-    'prateleira':G('Como ler a prateleira', 'É a vitrine das milhas que você pode vender: um cartão por programa, com quanto tem, quanto custou e por quanto você quer vender.', 'O lucro na meta é a sua meta de venda menos o custo médio, por milheiro. O anel mostra em qual programa está a maior parte do que está à venda.', 'Esquecer as vagas de CPF: sem vaga, a milha existe, mas não emite para outra pessoa.', 'Escolha a pessoa, confira a meta de cada programa e toque nela para mudar.'),
+    'prateleira':G('Como ler o estoque', 'Prateleira é tudo o que há em cada conta. Vitrine é o que está à venda, com a sua meta de preço. Tabela mostra as mesmas milhas linha a linha.', 'O milheiro é o que você pagou dividido pelas milhas, vezes mil. O quadro do alto mostra só milha de companhia aérea com vaga de CPF, pronta para vender.', 'Esquecer as vagas de CPF: sem vaga, a milha existe, mas não emite para outra pessoa.', 'Na Prateleira, desmarque a conta que é só de uso próprio. Na Vitrine, toque na meta para mudar o preço.'),
     'ms-lancamentos':G('Como ler os lançamentos', 'É o livro da Torre: todo ponto que entrou e saiu, com data, conta e custo.', 'O milheiro médio é o total pago dividido pelos pontos que entraram, vezes mil. É dele que saem o custo das emissões e o lucro das vendas.', 'Lançar pontos sem o custo. A média cai e a passagem parece mais barata do que foi.', 'Lance a entrada no dia em que ela acontece. Para achar uma linha, use os filtros de programa, pessoa e tipo.'),
     'fb-ofertas':G('Como ler as ofertas', 'Reúne tudo o que está no ar agora: transferências, compras, clubes, cartões e lojas.', 'O anel mostra o tipo com mais ofertas abertas. O número ao lado de cada opção é quantas estão no ar.', 'Correr atrás do bônus maior sem destino para os pontos. Ponto sem plano fica parado e pode vencer.', 'Veja primeiro a que fecha antes. Depois, abra o tipo que interessa para ler as regras.'),
     'cartao':G('Como ler a aba de cartões', 'São as campanhas de cartão novo com bônus: o banco dá pontos a quem pede o cartão e cumpre as metas.', 'O bônus só vem com a meta. Divida o gasto pedido pelo número de faturas e compare com o que você já gasta por mês.', 'Pedir o cartão e não cumprir o prazo da meta, ou esquecer a anuidade do segundo ano.', 'Leia o prazo para pedir, a meta de gasto e a regra de isenção. Se o gasto já cabe no seu mês, vale olhar.'),
@@ -96492,7 +96513,6 @@ function rtNavHTML(p, pr){
     'cv-torre':G('Como ler os assinantes', 'Quem paga ou testa só o app da Torre.', 'Teste grátis também aparece aqui, com a data em que termina.', 'Confundir com mentoria: assinante não tem aula nem atendimento de viagem.', 'Abra a pessoa para ver o plano e o prazo.'),
     'bv-resultado':G('Como ler o resultado', 'O que a VEM ganhou com clientes, por mês, categoria ou pessoa.', 'Seu lucro é a venda menos o custo. Já no bolso tira o que falta receber.', 'Olhar só o total vendido, que não é ganho.', 'Toque num mês para ver de quem veio.'),
     'bv-contratos':G('Como ler os contratos', 'Cada serviço combinado com cada cliente.', 'A categoria do contrato é o que coloca a pessoa em Viagem avulsa, Gestão, Educação ou Assinatura.', 'Deixar contrato aberto depois que o serviço acabou.', 'Toque no contrato para mudar a categoria, as datas ou encerrar.'),
-    'bv-estoque':G('Como ler o estoque', 'As milhas que são da VEM e quanto dinheiro está parado nelas.', 'O milheiro médio é o custo dividido pelas milhas.', 'Deixar conta pessoal marcada: ela aumenta o estoque e entra na Prateleira.', 'Desmarque as contas que são só de uso próprio.'),
     'bv-hotmart':G('Como ler a Hotmart', 'As vendas de mentoria, turma e assinatura feitas na Hotmart.', 'O valor que você recebe já vem com a taxa descontada.', 'Lançar a mesma venda também à mão.', 'Se a ligação automática falhar, traga as vendas pela planilha.'),
     'ag-contas':G('Como ler as contas', 'As contas que a VEM acompanha: titulares e clientes.', 'Cada cartão mostra os três maiores saldos, o próximo vencimento e a última movimentação.', 'Somar contas diferentes para uma emissão: cada uma sai de uma conta só.', 'Em Movimentação, escolha a pessoa para ver o que entrou e saiu.')
   };
@@ -96515,15 +96535,51 @@ function rtNavHTML(p, pr){
     if (Math.abs(x) > .6 && Math.abs(x) < 160) el.style.setProperty('margin-top', (parseFloat(getComputedStyle(el).marginTop) || 0) - x + 'px', 'important');
   }
   const seguinte = (el, r) => { for (let e = el; e && e !== r; e = e.parentElement){ let n = e.nextElementSibling; while (n && (!visivel(n) || getComputedStyle(n).position === 'fixed')) n = n.nextElementSibling; if (n) return n; } return null; };
+  /* ── botões na linha do título (29/12/2026, 14h14, pedido do Jadiel) ── os botões de ação da tela ficam sempre à direita do nome dela.
+     Se faltar largura: o filtro desce, os botões secundários viram ícone (com o nome na dica) e, por fim, o principal encurta. */
+  const DO_TITULO = {'ms-lancamentos':'#btNovoLancamento', 'fb-clubes':'#btCalcClube, #btCatalogoClubes, #btLerClube, #btNovaAssinatura', 'fb-compras':'.ds-bts-topo > .bt', 'sl-validade':'#btNovoLote, .linha:has(> #btNovoLote) > .bt', 'em-controle':'#btCotaNova', 'rt-plano':'.linha:has(> #segRoteiro) > .bt', 'rt-viagens':'.linha:has(> #segViagens) > .bt', 'bl-clientes':'#btAzulPax, #btNovoCliente'};
+  const CURTOS = {'Conta a Pagar':'Pagar', 'Registrar Emissão':'Registrar', 'Registrar Resgate':'Registrar', 'Anotar Lote':'Anotar', 'Informar vagas de uma conta':'Informar', 'Compromisso':'Marcar', 'Baixar planilha':'Baixar'};
+  const RO = new ResizeObserver(l => l.forEach(x => { const c = x.target.closest('.sec-cab'); if (c && c.isConnected) cabe(c); }));
+  function veste(b, casa){
+    if (b._casa) return; b._casa = casa; let t = [...b.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()); if (!t.length) t = [...b.children].filter(n => n.tagName === 'SPAN' && n.textContent.trim()); if (!t.length || !b.querySelector('svg')) return;
+    const nome = t.map(n => n.textContent.trim()).join(' '), s = document.createElement('span'); s.className = 'cb-l'; s.textContent = nome; t[0].replaceWith(s); t.slice(1).forEach(n => n.remove());
+    const c = document.createElement('span'); c.className = 'cb-c'; c.textContent = CURTOS[nome] || (/^(Novo|Nova) /.test(nome) ? nome.slice(0, 4) : nome); c.setAttribute('aria-hidden', 'true'); s.after(c);
+    if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', nome); if (!b.dataset.dica) b._dica = nome;
+  }
+  function noTitulo(r, cab){
+    let ac = cab.querySelector(':scope > .cab-ac'); const aba = r.id.replace(/^p-/, ''), novos = [];
+    if (SO_AG.includes(vistaAtual)) r.querySelectorAll('.ag-cab').forEach((c, i) => { const ig = c.querySelector(':scope > h2.igual'); novos.push(...[...c.querySelectorAll(':scope > .bt')].map(b => [b, c])); if (ig) c.querySelectorAll(':scope > .ag-seg').forEach(b => novos.push([b, c])); });
+    const pe = vistaAtual === 'balvem' && document.getElementById('balPe'); if (pe && !cab.contains(pe)) novos.push([pe, r]);
+    if (DO_TITULO[aba]) r.querySelectorAll(DO_TITULO[aba]).forEach(b => { if (!cab.contains(b)) novos.push([b, b.parentElement]); });
+    cab.querySelectorAll(':scope > .bt:not(#btHoje)').forEach(b => novos.push([b, cab]));
+    if (ac) [...cab.querySelectorAll('.cab-ac > *, :scope > .ag-seg')].forEach(b => { if (b._casa && !b._casa.isConnected) b.remove(); });
+    if (!ac && !novos.length) return; if (!ac){ ac = document.createElement('div'); ac.className = 'cab-ac'; cab.appendChild(ac); RO.observe(cab); const t = cab.querySelector('.sec-tit'); if (t) RO.observe(t); }
+    novos.forEach(([b, c]) => { if (b.matches('.ag-seg')){ b._casa = c; ac.before(b); return; } if (b.id === 'balPe'){ b._casa = r; ac.appendChild(b); return; } veste(b, c); ac.appendChild(b); c.classList.toggle('cab-vazia', c !== cab && ![...c.children].some(x => !x.matches('.esticar') || x.textContent.trim())); });
+    if (pe) pe.querySelectorAll(':scope > .bt').forEach(b => veste(b, pe));
+    cabe(cab);
+  }
+  function cabe(cab){
+    const ac = cab.querySelector(':scope > .cab-ac'), tit = cab.querySelector(':scope > .sec-tit'); if (!ac || !tit || !visivel(cab)) return;
+    const bts = [...ac.querySelectorAll('.bt')].filter(b => b.checkVisibility()), segs = [...cab.children].filter(e => e !== ac && e !== tit && !e.matches('.esticar, #opoAbas') && visivel(e));
+    cab.classList.remove('cab-2'); bts.forEach(b => b.classList.remove('so-ic', 'so-c'));
+    const L = cab.clientWidth + .5, w = e => e.getBoundingClientRect().width, G = 14, rg = document.createRange(); rg.selectNodeContents(tit); const T0 = rg.getBoundingClientRect().right - tit.getBoundingClientRect().left;
+    const A = () => bts.length ? G + soma(bts.map(w)) + (parseFloat(getComputedStyle(ac).columnGap) || 0) * (bts.length - 1) : 0; segs.forEach(e => e.style.setProperty('flex', '0 0 auto'));
+    if (segs.length && T0 + soma(segs.map(e => e.scrollWidth + G)) + A() > L) cab.classList.add('cab-2'); segs.forEach(e => e.style.removeProperty('flex'));
+    const sec = bts.filter(b => !b.matches('.primario') && b.querySelector('svg') && b.querySelector('.cb-l')), pri = bts.filter(b => b.querySelector('.cb-l') && !sec.includes(b)), ocupa = () => T0 + A() + (cab.classList.contains('cab-2') ? 0 : soma(segs.map(e => w(e) + G))) > L;
+    for (const [l, k] of [[sec, 'so-ic'], [pri, 'so-c'], [pri, 'so-ic']]) if (l.length && ocupa()) l.forEach(b => { b.classList.remove('so-c'); b.classList.add(k); });
+    bts.forEach(b => { if (!b._dica) return; if (b.classList.contains('so-ic') || b.classList.contains('so-c')) b.dataset.dica = b._dica; else delete b.dataset.dica; });
+  }
+  const SO_AG = ['agencia', 'clivem', 'balvem'];
   let feito = '', em = false;
   function arruma(){
     if (em) return; const r = raizDe(); if (!r) return; em = true;
     try {
-      const q = quadro(r), b = document.getElementById('opoAbas'), cab = [...r.querySelectorAll('.sec-cab')].find(visivel);
+      let cab = null; { const acha = () => [...r.querySelectorAll('.sec-cab > .sec-tit')].find(visivel); let t = acha(); if (!t && SO_AG.includes(vistaAtual) && r.children.length){ padronizarSecao(); t = acha(); }   /* a tela da Agência se redesenha inteira ao salvar: o título volta junto */ if (t) noTitulo(r, t.parentElement); } cab = [...r.querySelectorAll('.sec-cab')].find(visivel);
+      const q = quadro(r), b = document.getElementById('opoAbas');
       /* no celular o quadro ocupa a tela inteira: a barra fica no alto, para não obrigar a rolar para trocar de opção */
       const cel = matchMedia('(max-width:640px)').matches; if (b && r.contains(b) && q && !q.contains(b) && !cel){ b.classList.add('pad3-baixo'); if (q.nextElementSibling !== b) q.after(b); }
       else if (b){ b.classList.remove('pad3-baixo'); if (cab && r.contains(b) && b.parentElement !== cab) cab.appendChild(b); }
-      const barra = b && r.contains(b) && b.classList.contains('pad3-baixo') ? b : [document.getElementById('segAtendimento'), document.getElementById('segComprasInt')].find(x => visivel(x) && r.contains(x) && q && q.nextElementSibling === x) || null;
+      const barra = b && r.contains(b) && b.classList.contains('pad3-baixo') ? b : [document.getElementById('segAtendimento'), document.getElementById('segComprasInt'), document.querySelector('.pv-abas-linha')].find(x => { if (!visivel(x) || !r.contains(x) || !q) return false; const n = q.nextElementSibling; return n === x || !!n && n.id === 'pad3Guia' && n.nextElementSibling === x; }) || null;
       let g = document.getElementById('pad3Guia'); const k = chave();
       if (!k || document.getElementById('eqBloq')){ if (g) g.remove(); g = null; feito = ''; }
       else {
@@ -96542,9 +96598,9 @@ function rtNavHTML(p, pr){
   window.pad3 = arruma;
   let t2 = 0; const conferir = () => { clearTimeout(t2); t2 = setTimeout(() => { try { arruma(); } catch(e){ console.error(e); } }, 480); };
   const depois = fn => function(){ const x = fn.apply(this, arguments); try { arruma(); } catch(e){ console.error(e); } conferir(); return x; };
-  padronizarSecao = depois(padronizarSecao); atualizarArea = depois(atualizarArea); prBarraCampanhas = depois(prBarraCampanhas);
+  padronizarSecao = depois(padronizarSecao); atualizarArea = depois(atualizarArea); prBarraCampanhas = depois(prBarraCampanhas); balDesenhar = depois(balDesenhar);
   let tm = 0; const logo = () => { clearTimeout(tm); tm = setTimeout(() => { try { arruma(); } catch(e){ console.error(e); } }, 60); };
-  document.querySelectorAll('#v-agencia .painel-aba').forEach(p => new MutationObserver(() => { try { arruma(); } catch(e){ console.error(e); } }).observe(p, {childList:true}));
+  document.querySelectorAll('#v-agencia .painel-aba, #v-clivem .painel-aba, #v-balvem .painel-aba').forEach(p => new MutationObserver(() => { try { arruma(); } catch(e){ console.error(e); } }).observe(p, {childList:true}));
   addEventListener('resize', logo); { const o = montarHeroi; montarHeroi = function(){ const x = o.apply(this, arguments); logo(); return x; }; }
 })();
 </script>
