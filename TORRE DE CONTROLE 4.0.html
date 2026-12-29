@@ -9205,8 +9205,7 @@ tr.lanc-tot > td{ padding:14px 16px !important; }
 .pn-graf{ margin-top:26px; }
 </style>
 <style>
-@media (max-width:600px){ #segModoRoteiro{ display:grid !important; grid-template-columns:repeat(2, minmax(0, 1fr)); width:100%; }
-  #segModoRoteiro button{ white-space:nowrap; justify-content:center; } }
+
 </style>
 <style>
 /* os botões do checklist ficam à direita, logo abaixo do lápis de editar */
@@ -32662,8 +32661,6 @@ function renderJornadaRota(p){
   host.innerHTML = `
     <div class="rt-topo">
       <button type="button" class="rt-voltar" onclick="voltarListaRoteiros()"><svg><use href="#i-seta-e"/></svg>${filtroRoteiro === 'nac' ? 'Jornadas nacionais' : filtroRoteiro === 'int' ? 'Jornadas internacionais' : 'Todas as jornadas'}</button>
-      <div class="esticar"></div>
-      <div class="seg" id="segModoRoteiro"><button class="${modoRoteiro === 'jornada' ? 'on' : ''}" onclick="modoRoteiro='jornada';renderPlano()">Jornada ROTA</button><button class="${modoRoteiro === 'trechos' ? 'on' : ''}" onclick="modoRoteiro='trechos';renderPlano()">Trechos${trechosDe(p).length ? ` <span class="cont-disco">${trechosDe(p).length}</span>` : ''}</button><button class="${modoRoteiro === 'dias' ? 'on' : ''}" onclick="modoRoteiro='dias';renderPlano()">Dia a dia</button><button class="${modoRoteiro === 'viagem' ? 'on' : ''}" onclick="modoRoteiro='viagem';renderPlano()">Viagem inteira</button></div>
     </div>
     <div class="rt-cab">
       <div style="min-width:0"><div class="rt-nome">${esc(p.nome)}</div>
@@ -32672,6 +32669,7 @@ function renderJornadaRota(p){
       <div class="esticar"></div>
       <button class="bt p fantasma" onclick="editarPlanoViagem('${p.id}')"><svg><use href="#i-lapis"/></svg>Viagem</button>
     </div>
+    ${rtNavHTML(p, pr)}
     <section class="heroi pl-heroi" id="plHeroi"></section>
     ${modoRoteiro === 'jornada' ? `
     ${pr.pct === 100 ? `<div class="rt-embarque">
@@ -95906,6 +95904,34 @@ html.ag-dono #v-mesa .acp-painel{ display:none !important; }   /* os contatos de
   /* só age quando o estado muda de fato: mexer na classe sem mudar nada chamaria este observador de novo, sem fim */
   new MutationObserver(() => { const d = logada() && soVem(); if (d !== H.classList.contains('ag-dono')) acompanha(); }).observe(H, {attributes:true, attributeFilter:['class']});
 })();
+</script>
+<style id="rtn-css">
+/* As quatro partes da viagem (29/12/2026, pedido do Jadiel): eram um seletor pequeno no canto, com cara de filtro.
+   Viraram a navegação da viagem: faixa inteira, ícone, nome e a situação de cada parte. */
+.rtn{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin:16px 0 18px; }
+.rtn button{ position:relative; display:flex; align-items:center; gap:13px; min-height:78px; padding:14px 16px; text-align:left; border-radius:18px; border:1.5px solid var(--fio); background:var(--sup-1); color:var(--giz); font:inherit; cursor:pointer; overflow:hidden; transition:transform .2s, border-color .2s, box-shadow .2s, background .2s; }
+:root[data-theme="papel"] .rtn button{ background:var(--sup-0); }
+.rtn button:hover{ transform:translateY(-2px); border-color:color-mix(in srgb, var(--c) 55%, var(--fio)); box-shadow:0 16px 30px -22px var(--c); }
+.rtn button:focus-visible{ outline:2.5px solid var(--c); outline-offset:2px; }
+.rtn i{ display:grid; place-items:center; flex:none; width:46px; height:46px; border-radius:50%; color:var(--c); background:color-mix(in srgb, var(--c) 13%, transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--c) 45%, transparent); transition:background .2s, color .2s; }
+.rtn svg{ width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.rtn span{ min-width:0; } .rtn b{ display:block; font-size:calc(16px * var(--esc)); font-weight:600; line-height:1.2; letter-spacing:-.01em; } .rtn small{ display:block; margin-top:3px; font-size:calc(13.5px * var(--esc)); line-height:1.3; color:var(--grafite); }
+.rtn button[aria-current]{ border-color:var(--c); background:linear-gradient(150deg, color-mix(in srgb, var(--c) 17%, var(--sup-1)), var(--sup-1) 75%) !important; box-shadow:0 18px 34px -24px var(--c); }
+.rtn button[aria-current]::after{ content:''; position:absolute; inset:auto 0 0; height:4px; background:var(--c); }
+.rtn button[aria-current] i{ color:#fff; background:linear-gradient(145deg, color-mix(in srgb, var(--c) 78%, #fff), var(--c)); box-shadow:0 10px 20px -10px var(--c); }
+@media (max-width:1240px){ .rtn{ gap:10px; } .rtn button{ gap:10px; padding:12px; } .rtn i{ width:40px; height:40px; } .rtn svg{ width:20px; height:20px; } .rtn b{ font-size:calc(14.5px * var(--esc)); } .rtn small{ font-size:calc(13px * var(--esc)); } }
+@media (max-width:760px){ .rtn{ gap:7px; margin:14px 0; } .rtn button{ flex-direction:column; justify-content:flex-start; gap:7px; min-height:0; padding:11px 3px 13px; text-align:center; border-radius:16px; } .rtn b{ font-size:min(calc(12.5px * var(--esc)), 14px); } .rtn small{ display:none; } }
+</style>
+<script id="rtn-js">
+function rtNavHTML(p, pr){
+  const nt = trechosDe(p).length, d = p.inicio && p.fim ? Math.round((Date.parse(p.fim) - Date.parse(p.inicio)) / 864e5) + 1 : 0;
+  return `<nav class="rtn" id="segModoRoteiro" aria-label="Partes da viagem">${[
+    ['jornada', 'Jornada ROTA', 'rota', '#C98A00', `${pr.feitos} de ${pr.total}`],
+    ['trechos', 'Trechos', 'aviao', '#3D7BF0', nt ? plural(nt, 'trecho', 'trechos') : 'Nenhum ainda'],
+    ['dias', 'Dia a dia', 'calendario', '#D6457F', d > 0 ? plural(d, 'dia', 'dias') : 'Sem datas'],
+    ['viagem', 'Viagem inteira', 'mapa', '#1B9A6B', 'Tudo junto']
+  ].map(x => `<button type="button" style="--c:${x[3]}"${modoRoteiro === x[0] ? ' aria-current="page"' : ''} onclick="modoRoteiro='${x[0]}';renderPlano()"><i><svg><use href="#i-${x[2]}"/></svg></i><span><b>${x[1]}</b><small>${x[4]}</small></span></button>`).join('')}</nav>`;
+}
 </script>
 </body>
 </html>
