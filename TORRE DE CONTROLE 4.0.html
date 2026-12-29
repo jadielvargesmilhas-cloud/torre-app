@@ -10731,7 +10731,7 @@ setTimeout(() => document.documentElement.classList.remove('restaurando'), 3000)
         </div>
 
         <!-- 20/12/2026: Rotas · guia de emissão por região (dados em guia-rotas.json) -->
-        <div class="painel-aba" id="p-rt-rotas"><div id="grRaiz"></div></div>
+        <div class="painel-aba" id="p-rt-rotas"><section class="heroi" id="grHeroi" hidden></section><div id="grRaiz"></div></div>
 
         <div class="painel-aba" id="p-rt-metas" hidden>
           <div class="pilha" style="gap:18px">
@@ -94627,24 +94627,40 @@ html.lp-sem-vendas #trilhoNav .tb[data-area="negocio"]{ display:none !important;
     r.className = 'gr-res ' + (dif > 0 ? 'bom' : 'ruim');
     r.innerHTML = `Em milhas: ${reais(custo)} · Em dinheiro: ${reais(din)}<br>` + (dif > 0 ? `✅ Milhas valem a pena: economia de ${reais(dif)}.` : `💵 Compre em dinheiro: as milhas sairiam ${reais(-dif)} mais caras.`);
   }
+  /* 29/12/2026, 09h05 (Jadiel): Rotas no padrão da Torre. Quadro com anel, títulos, cartões brancos e ícones em círculo */
+  const GR_IC = {'am-sul':['#1B9A6B','<path d="M3 19l6-10 4 6.500 2.500-3.500L21 19z"/><path d="M7.300 12l1.700 1.400 1.600-1.200"/>'], 'am-norte':['#3D7BF0','<path d="M4 20V10h5v10M9 20V5l3-2 3 2v15M15 20v-8h5v8M3 20h18M12 7.500v.01M12 11v.01M12 14.500v.01"/>'], 'caribe':['#0EA5C6','<path d="M12.500 20c-.5-5 0-8 1.500-11M14 9c-3-3-6-3-8-1 3-.5 5 0 8 1zM14 9c0-3.500 2-5.500 5-5-2 1-3.500 2.500-5 5zM14 9c3-1 5.500.5 6 3.500-1.800-2-3.500-3-6-3.500zM5 20.500c2.500-1.500 11.500-1.500 14 0"/>'],
+    'europa':['#8B5CF6','<path d="M12 3v3M12 6l-1.500 8L7 20.500M12 6l1.500 8 3.500 6.500M9.800 14h4.400M8.700 17.500h6.600M5.500 20.500h13"/>'], 'africa':['#D9822B','<path d="M12 20.500v-8M12 14l-3.500-3M12 13l3.500-3M4 9.500c1.500-4 14.500-4 16 0-2 1.200-14 1.200-16 0zM5 20.500h14"/>'], 'oriente':['#C98A00','<path d="M5 20.500v-6h14v6M7 14.500c0-4 5-4.500 5-8 0 3.500 5 4 5 8M12 6.500V4M10 20.500v-2.500a2 2 0 0 1 4 0v2.500M3.500 20.500h17"/>'],
+    'asia':['#D6457F','<path d="M3.500 6c5.500 1.500 11.500 1.500 17 0M5.500 10.500h13M8 7v13.500M16 7v13.500M12 7.200v3.300"/>'], 'oceania':['#0F8F9C','<path d="M4 17c0-5 3-8 6-9 0 4 .5 7 1 9M9.500 17c.5-5 3-8.500 6-10 0 4 .5 7.500 1.500 10M3 17h18M5 20.500h14"/>']};
+  const grIc = k => { const x = GR_IC[k] || GR_IC[Object.keys(GR_IC).find(y => String(k).startsWith(y.slice(0, 5)))] || ['#3D7BF0', '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>']; return `<span class="gr-ic" style="--c:${x[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${x[1]}</svg></span>`; };
+  let grUlt = '';
+  function grQuadro(){
+    const H = document.getElementById('grHeroi'); if (!H || !GR) return; const reg = GR.regioes.find(r => r.k === grRegiao), des = reg && reg.destinos.find(d => d.k === grDestino);
+    const D = des ? [des] : reg ? reg.destinos : GR.regioes.flatMap(r => r.destinos), C = D.flatMap(d => d.caminhos), P = D.flatMap(d => d.portas), m = grMeus(), chave = [grRegiao, grDestino, grSel.join()].join('|'); H.hidden = false; if (chave === grUlt && H.innerHTML) return; grUlt = chave;
+    const n = {}; C.forEach(c => c.progs.forEach(p => { n[p] = (n[p] || 0) + 1; })); const NM = {avios:'Avios', tap:'TAP Miles&Go'}, nome = p => NM[p] || (GR.programas[p] || {}).n || p, meus = C.filter(c => c.progs.some(p => m.has(p))).length;
+    montarHeroi(H, {rot:des ? 'Caminhos com milhas' : 'Destinos no guia', valor:des ? `${C.length}<small> ${C.length === 1 ? 'caminho' : 'caminhos'}</small>` : `${D.length}<small> ${D.length === 1 ? 'destino' : 'destinos'}</small>`,
+      linha:`<span><b>${e(des ? des.n : reg ? reg.n : 'Mundo todo')}</b></span><span class="heroi-chip">guia de ${e(dataTx(GR.gerado))}</span>`,
+      numeros:[des ? [nBR(P.length), P.length === 1 ? 'porta de entrada' : 'portas de entrada'] : reg ? [nBR(P.length), 'portas de entrada'] : [nBR(GR.regioes.length), 'regiões'], des ? [nBR(Object.keys(n).length), 'programas que chegam lá'] : [nBR(C.length), 'caminhos com milhas'], grSel.length ? [nBR(meus), 'com o seu saldo'] : reg ? [nBR(Object.keys(n).length), 'programas que chegam lá'] : [nBR(P.length), 'portas de entrada']],
+      fatias:fatiasHeroi(Object.keys(n).map(p => ({p, v:n[p]})), x => nome(x.p)), fmtFatia:v => `${v} ${v === 1 ? 'caminho' : 'caminhos'}`, compRot:'Caminhos por programa', dirRot:'', dirSub:'', serie:[], semSerie:''});
+  }
   function grPintar(){
     const raiz = document.getElementById('grRaiz'); if (!raiz) return;
     if (!GR){ raiz.innerHTML = grErro ? `<div class="gr-aviso">${e(grErro)}</div>` : '<p class="gr-sub">Carregando o guia…</p>'; return; }
-    const chips = `<div class="gr-sub" style="margin-bottom:4px">Tenho saldo em:</div><div class="gr-progs">${GR_PROGS.map(([k, n]) => `<button type="button" class="gr-chip${grSel.includes(k) ? ' on' : ''}" data-gr-prog="${k}" aria-pressed="${grSel.includes(k)}">${n}</button>`).join('')}</div>`;
+    grQuadro();
+    const chips = `<div class="gr-saldo"><span>Tenho saldo em</span></div><div class="gr-progs">${GR_PROGS.map(([k, n]) => `<button type="button" class="gr-chip${grSel.includes(k) ? ' on' : ''}" data-gr-prog="${k}" aria-pressed="${grSel.includes(k)}">${n}</button>`).join('')}</div>`;
     const reg = GR.regioes.find(r => r.k === grRegiao), des = reg && reg.destinos.find(d => d.k === grDestino);
     let h = '';
     if (!reg){
-      h = `<h2>Rotas · por onde emitir</h2><p class="gr-sub">Escolha a região. Cada número traz a fonte e a data; o que passou de ${GR_DIAS} dias aparece como "conferir antes".</p>${chips}
-        <div class="gr-grade">${GR.regioes.map(r => `<button type="button" class="gr-card" data-gr-reg="${r.k}"><span class="gr-em">${r.em}</span><b>${e(r.n)}</b><small>${r.destinos.length > 1 ? r.destinos.length + ' destinos' : e(r.destinos[0].cidades)}</small></button>`).join('')}</div>`;
+      h = `<div class="gr-tit"><h2 class="st-tit">Por onde emitir</h2><p class="st-sub">Escolha a região. O que passou de ${GR_DIAS} dias aparece como "conferir antes".</p></div>${chips}
+        <div class="gr-grade">${GR.regioes.map(r => `<button type="button" class="gr-card" data-gr-reg="${r.k}">${grIc(r.k)}<b>${e(r.n)}</b><small>${r.destinos.length > 1 ? e(r.destinos.map(d => d.n).slice(0, 3).join(', ')) + (r.destinos.length > 3 ? ` e mais ${r.destinos.length - 3}` : '') : e(r.destinos[0].cidades)}</small></button>`).join('')}</div>`;
     } else if (!des){
-      h = `<button type="button" class="gr-volta" data-gr-volta="reg">‹ Regiões</button><h2>${reg.em} ${e(reg.n)}</h2>${chips}
-        <div class="gr-grade" style="grid-template-columns:1fr">${reg.destinos.map(d => `<button type="button" class="gr-card" data-gr-des="${d.k}"><b>${e(d.n)}</b><small>${e(d.cidades)}</small></button>`).join('')}</div>`;
+      h = `<button type="button" class="gr-volta" data-gr-volta="reg">‹ Regiões</button><div class="gr-tit"><h2 class="st-tit">${e(reg.n)}</h2><p class="st-sub">Escolha o destino.</p></div>${chips}
+        <div class="gr-grade">${reg.destinos.map(d => `<button type="button" class="gr-card" data-gr-des="${d.k}">${grIc(reg.k)}<b>${e(d.n)}</b><small>${e(d.cidades)}</small></button>`).join('')}</div>`;
     } else {
       const abas = [['portas','Portas'],['onde','Onde procurar'],['passos','Passo a passo'],['conta','Faz a conta']];
       const corpo = grAba === 'portas' ? grPortas(des) : grAba === 'passos' ? grPassos(des) : grAba === 'conta' ? grConta() : grOnde(des);
       const txt = `Olá! Vim pela Torre (Rotas) e travei na emissão para ${des.n}. Pode me ajudar?`;
       h = `<button type="button" class="gr-volta" data-gr-volta="${reg.destinos.length > 1 ? 'des' : 'reg'}">‹ ${reg.destinos.length > 1 ? e(reg.n) : 'Regiões'}</button>
-        <h2>${e(des.n)}</h2><p class="gr-sub">${e(des.cidades)}</p>${chips}
+        <div class="gr-tit"><h2 class="st-tit">${e(des.n)}</h2><p class="st-sub">${e(des.cidades)}</p></div>${chips}
         <div class="gr-abas" role="tablist">${abas.map(([k, n]) => `<button type="button" role="tab" data-gr-aba="${k}" class="${grAba === k ? 'on' : ''}" aria-selected="${grAba === k}">${n}</button>`).join('')}</div>
         <div id="grCorpo">${corpo}</div>
         <a class="gr-bt zap" href="https://wa.me/${GR_ZAP}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Travou? Peça à VEM</a>
@@ -94680,6 +94696,28 @@ html.lp-sem-vendas #trilhoNav .tb[data-area="negocio"]{ display:none !important;
 })();
 </script>
 
+<style id="gr2-css">
+/* Rotas no padrão da Torre (29/12/2026) */
+#grRaiz{ scroll-margin-top:96px; max-width:none; margin:0; font-size:calc(15px * var(--esc)); --gr-l:var(--fio); --gr-f:var(--ag-f, var(--sup-1)); --gr-o:var(--ouro); }
+#grRaiz .gr-tit{ display:grid; gap:4px; margin-bottom:16px; }
+#grRaiz .gr-saldo{ font-size:calc(14px * var(--esc)); font-weight:600; color:var(--giz); margin-bottom:8px; }
+#grRaiz .gr-progs{ gap:8px; margin:0 0 20px; } #grRaiz .gr-chip{ min-height:42px; padding:0 17px; font-size:calc(14px * var(--esc)); font-weight:500; background:var(--ag-f); transition:border-color .15s; } #grRaiz .gr-chip:hover{ border-color:var(--ouro); }
+#grRaiz .gr-chip.on{ color:#1a1405; border-color:transparent; background:linear-gradient(145deg, #ffe28a, #f2c230 50%, #d9a315); }
+#grRaiz .gr-chip.on::before{ content:'✓ '; font-weight:700; }
+#grRaiz .gr-grade{ gap:14px; grid-template-columns:repeat(auto-fill, minmax(min(100%, 215px), 1fr)); }
+#grRaiz .gr-card{ display:grid; align-content:start; gap:4px; min-height:158px; padding:18px; border-radius:20px; background:var(--ag-f); transition:transform .2s, border-color .2s, box-shadow .2s; }
+#grRaiz .gr-card:hover{ transform:translateY(-2px); border-color:color-mix(in srgb, var(--ouro) 55%, var(--fio)); box-shadow:0 18px 32px -24px rgba(0,0,0,.5); }
+#grRaiz .gr-card b{ font-size:calc(16px * var(--esc)); line-height:1.25; color:var(--giz); } #grRaiz .gr-card small{ font-size:calc(13.5px * var(--esc)); line-height:1.4; opacity:1; color:var(--grafite); }
+.gr-ic{ display:grid; place-items:center; width:46px; height:46px; margin-bottom:9px; border-radius:50%; color:var(--c); background:color-mix(in srgb, var(--c) 13%, transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--c) 45%, transparent); }
+.gr-ic svg{ width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+#grRaiz .gr-volta{ min-height:42px; margin-bottom:8px; padding:0; color:var(--anil-claro); font-weight:600; opacity:1; }
+#grRaiz .gr-abas{ display:flex; gap:4px; width:max-content; max-width:100%; margin:0 0 16px; padding:4px; border:1px solid var(--fio); border-radius:14px; background:var(--sup-1); }
+#grRaiz .gr-abas button{ flex:1 0 auto; min-height:42px; padding:0 16px; border:0; border-radius:10px; font-size:calc(14px * var(--esc)); font-weight:500; color:var(--grafite); opacity:1; } #grRaiz .gr-abas button.on{ color:var(--giz); background:var(--sup-2); border:0; }
+#grRaiz .gr-item, #grRaiz details{ border-radius:16px; background:var(--ag-f); } #grRaiz .gr-item{ padding:15px 17px; } #grRaiz details{ padding:0 17px; }
+#grRaiz .gr-fonte{ font-size:calc(13px * var(--esc)); } #grRaiz .gr-selo, #grRaiz .gr-pt{ font-size:calc(12.5px * var(--esc)); } #grRaiz .gr-pq{ font-size:calc(14px * var(--esc)); }
+#grRaiz .gr-bt.zap{ width:max-content; max-width:100%; min-height:46px; padding:0 22px; border-radius:12px; }
+@media (max-width:640px){ #grRaiz .gr-grade{ gap:10px; grid-template-columns:repeat(2, minmax(0,1fr)); } #grRaiz .gr-card{ padding:14px; min-height:150px; } #grRaiz .gr-abas{ width:100%; overflow-x:auto; } #grRaiz .gr-abas button{ padding:0 10px; } #grRaiz .gr-bt.zap{ width:100%; } }
+</style>
 <style id="r31b-css">
 /* ══ TORRE DO ASSINANTE (24/12/2026, regra 31-A) ═══════════════════════════════ */
 html.eq-vendo .trilho-dir .tb-gc{ display:none !important; }   /* quem não é da VEM (e o Ver Como) nunca vê Clientes */
@@ -95974,6 +96012,7 @@ function rtNavHTML(p, pr){
 /* texto no lugar do número ("nenhuma no ar") encolhe para não invadir o vizinho */
 .mpn-passo .mpn-num.pad3-txt{ font-size:calc(15px * var(--esc)) !important; line-height:1.25; letter-spacing:-.01em; white-space:normal !important; min-height:1.5em; display:flex; align-items:center; justify-content:center; }
 #ccHeroi{ margin:0 0 4px; }
+#opoAbas .seg.seg-coluna{ display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important; } #opoAbas .seg.seg-coluna > button{ width:auto !important; }
 .vista .painel-aba > .pilha:first-child{ margin-top:0 !important; }
 </style>
 <script id="pad3-js">
@@ -96053,8 +96092,9 @@ function rtNavHTML(p, pr){
     if (em) return; const r = raizDe(); if (!r) return; em = true;
     try {
       const q = quadro(r), b = document.getElementById('opoAbas'), cab = [...r.querySelectorAll('.sec-cab')].find(visivel);
-      if (b && r.contains(b) && q && !q.contains(b)){ b.classList.add('pad3-baixo'); if (q.nextElementSibling !== b) q.after(b); }
-      else if (b) b.classList.remove('pad3-baixo');
+      /* no celular o quadro ocupa a tela inteira: a barra fica no alto, para não obrigar a rolar para trocar de opção */
+      const cel = matchMedia('(max-width:640px)').matches; if (b && r.contains(b) && q && !q.contains(b) && !cel){ b.classList.add('pad3-baixo'); if (q.nextElementSibling !== b) q.after(b); }
+      else if (b){ b.classList.remove('pad3-baixo'); if (cab && r.contains(b) && b.parentElement !== cab) cab.appendChild(b); }
       const barra = b && r.contains(b) && b.classList.contains('pad3-baixo') ? b : [document.getElementById('segAtendimento'), document.getElementById('segComprasInt')].find(x => visivel(x) && r.contains(x) && q && q.nextElementSibling === x) || null;
       let g = document.getElementById('pad3Guia'); const k = chave();
       if (!k || document.getElementById('eqBloq')){ if (g) g.remove(); g = null; feito = ''; }
