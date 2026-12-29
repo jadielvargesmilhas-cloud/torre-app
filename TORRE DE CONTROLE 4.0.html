@@ -95561,6 +95561,16 @@ html.ag-dono #v-mesa .acp-painel{ display:none !important; }   /* os contatos de
   .ag-modo-cel button{ display:flex; align-items:center; justify-content:center; gap:8px; min-height:44px; border:0; border-radius:11px; background:none; color:var(--grafite); font:600 calc(14px * var(--esc)) var(--f-b); }
   .ag-modo-cel button[aria-pressed=true]{ color:#1a1405; background:linear-gradient(145deg, #ffe28a, #f2c230 50%, #d9a315); }
 }
+/* 29/12/2026, 08h39 (pedido do Jadiel): só o lado atual aparece, com a setinha; o toque abre o outro por cima, sem empurrar o menu */
+.ag-modo, .ag-modo-cel{ position:relative; z-index:30; }
+html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
+.ag-modo button[aria-pressed=true], .ag-modo-cel button[aria-pressed=true]{ order:0; }
+.ag-modo button[aria-pressed=false], .ag-modo-cel button[aria-pressed=false]{ position:absolute; left:0; right:0; top:calc(100% + 6px); min-height:52px; opacity:0; visibility:hidden; transform:translateY(-8px); border-radius:14px; box-shadow:0 18px 36px -10px rgba(0,0,0,.6), inset 0 0 0 1.5px rgba(242,194,48,.6); transition:opacity .18s, transform .18s, visibility .18s; }
+.ag-modo button[aria-pressed=false]{ align-content:center; color:#fff; background:#1b2f5c; } .ag-modo button[aria-pressed=false]:hover{ background:#26407a; }
+.ag-modo-cel button[aria-pressed=false]{ color:var(--giz) !important; background:var(--ag-f) !important; }
+.ag-aberto button[aria-pressed=false]{ opacity:1; visibility:visible; transform:none; }
+.ag-modo .ag-st, .ag-modo-cel .ag-st{ width:15px; height:15px; stroke-width:2.6; transition:transform .2s; } button[aria-pressed=false] > .ag-st{ display:none; } .ag-aberto .ag-st{ transform:rotate(180deg); }
+@media (prefers-reduced-motion:reduce){ .ag-modo button, .ag-modo-cel button, .ag-st{ transition:none !important; } }
 /* telas */
 :root{ --ag-f:var(--sup-1); } :root[data-theme="papel"]{ --ag-f:var(--sup-0); }
 #v-agencia .painel-aba{ display:none; } #v-agencia .painel-aba.on{ display:block; }
@@ -95666,17 +95676,22 @@ html.ag-dono #v-mesa .acp-painel{ display:none !important; }   /* os contatos de
   document.querySelector('#trilhoNav .ag-bal').onclick = () => balAbrir();
   /* as permissões da Equipe e o Ver Como não conhecem a Agência: ela não é parte que se libera */
   if (typeof eqCatalogo === 'function'){ const o = eqCatalogo; eqCatalogo = function(){ const l = o.apply(this, arguments), i = l.findIndex(x => x.k === 'agencia'); if (i >= 0) l.splice(i, 1); return l; }; }
-  const chave = '<button type="button" data-l="milhas" aria-pressed="true"><svg><use href="#i-saldo"/></svg>Milhas</button><button type="button" data-l="agencia" aria-pressed="false"><svg><use href="#i-balcao"/></svg>Agência</button>';
+  const chave = '<button type="button" data-l="milhas" aria-pressed="true"><svg><use href="#i-saldo"/></svg>Milhas<svg class="ag-st" aria-hidden="true"><use href="#i-baixo"/></svg></button><button type="button" data-l="agencia" aria-pressed="false"><svg><use href="#i-balcao"/></svg>Agência<svg class="ag-st" aria-hidden="true"><use href="#i-baixo"/></svg></button>';
   document.querySelector('.trilho .marca').insertAdjacentHTML('afterend', `<div class="ag-modo" role="group" aria-label="Lado da Torre">${chave}</div>`);
   document.querySelector('main.palco').insertAdjacentHTML('afterbegin', `<div class="ag-modo-cel" role="group" aria-label="Lado da Torre">${chave}</div>`);
   const ultima = {milhas:'mesa', agencia:'agencia'};
   const cls = (c, on) => { if (H.classList.contains(c) !== on) H.classList.toggle(c, on); };
   function lado(l){
     cls('ag-on', l === 'agencia');
-    document.querySelectorAll('.ag-modo button, .ag-modo-cel button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.l === l)));
+    document.querySelectorAll('.ag-modo button, .ag-modo-cel button').forEach(b => { const eu = b.dataset.l === l; b.setAttribute('aria-pressed', String(eu)); b.setAttribute('aria-label', eu ? `Você está em ${b.dataset.l === 'milhas' ? 'Milhas' : 'Agência'}. Trocar de lado` : `Ir para ${b.dataset.l === 'milhas' ? 'Milhas' : 'Agência'}`); if (eu) b.setAttribute('aria-expanded', String(b.parentElement.classList.contains('ag-aberto'))); else b.removeAttribute('aria-expanded'); });
     try { localStorage.setItem(LEMBRA, l); } catch(_){}
   }
-  document.querySelectorAll('.ag-modo button, .ag-modo-cel button').forEach(b => b.onclick = () => { if ((b.dataset.l === 'agencia') !== H.classList.contains('ag-on')){ lado(b.dataset.l); irPara(ultima[b.dataset.l]); } });
+  document.querySelectorAll('.ag-modo button, .ag-modo-cel button').forEach(b => b.onclick = () => { const cx = b.parentElement;
+    if (b.getAttribute('aria-pressed') === 'true'){ const ab = cx.classList.toggle('ag-aberto'); b.setAttribute('aria-expanded', String(ab)); return; }
+    fecharLado(); lado(b.dataset.l); irPara(ultima[b.dataset.l]); const n = cx.querySelector('[aria-pressed=true]'); if (n) n.focus({preventScroll:true}); });
+  function fecharLado(){ document.querySelectorAll('.ag-aberto').forEach(c => { c.classList.remove('ag-aberto'); const b = c.querySelector('[aria-expanded]'); if (b) b.setAttribute('aria-expanded', 'false'); }); }
+  document.addEventListener('click', ev => { if (!ev.target.closest('.ag-modo, .ag-modo-cel')) fecharLado(); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') fecharLado(); });
   /* a tela aberta manda no lado: um aviso ou atalho que leva a Vendas já troca a chave */
   function acompanha(){
     const dono = logada() && soVem(); cls('ag-dono', dono);
