@@ -55444,6 +55444,9 @@ function exControles(){
 .pv-vendas .dif.brasa{ color:var(--brasa); border-color:color-mix(in srgb, var(--brasa) 45%, var(--fio)); }
 .pv-regua .v{ position:absolute; top:6px; width:10px; height:10px; transform:translateX(-50%) rotate(45deg); background:var(--lilas, var(--anil)); border-radius:2px; box-shadow:0 0 0 2px var(--sup-1, #111); }
 .pv-vitrine{ container-type:inline-size; }
+/* Custo, Meta e Últimas Vendas iguais: "R$" na linha de cima, valor na de baixo (29/12/2026, 15h09, pedido do Jadiel) */
+.pv-preco .pv-val, .pv-preco label.pv-meta{ display:flex !important; flex-direction:column; align-items:flex-start; gap:1px !important; width:100%; padding:0 !important; border:0 !important; border-radius:0; line-height:1.2; }
+.pv-preco .pv-val > span, .pv-preco label.pv-meta > span:not(.cent-esp){ font:600 calc(12px * var(--esc))/1.2 var(--f-m, inherit) !important; letter-spacing:0; }
 /* totais em duas colunas quando a vitrine fica estreita, para nenhum valor cortar */
 @container (max-width:900px){ .pv-kpis{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 @media (max-width:560px){
@@ -94673,8 +94676,10 @@ html.lp-sem-vendas #trilhoNav .tb[data-area="negocio"]{ display:none !important;
   function grMeus(){ const m = new Set(grSel); grSel.forEach(p => ((GR.programas[p] || {}).leva || []).forEach(q => m.add(q))); return m; }
   function grCaminho(c, i){
     const pts = c.progs.map(p => `<span class="gr-pt">${e((GR.programas[p] || {}).n || p)}</span>`).join('');
-    return `<div class="gr-item"><div><span class="gr-n">${i}</span><b>${e(c.t)}</b></div><div style="margin-top:4px">${pts}</div>
-      <div class="gr-val">${e(c.v)}</div><p class="gr-pq"><b>Por que este caminho:</b> ${e(c.pq)}</p>${grFonte(c)}</div>`;
+    /* 29/12/2026, 15h15 (Jadiel: "valores amontoados"): um valor por linha (campo l do guia-rotas.json), e o porquê com a fonte recolhidos */
+    const ls = c.l || [[c.v, '']], val = ls.length ? `<dl class="gr-vs">${c.u ? `<div class="u">${e(c.u)}</div>` : ''}${ls.map(x => `<div><dt>${e(x[0])}</dt><dd>${e(x[1])}${x[2] ? `<small>${e(x[2])}</small>` : ''}</dd></div>`).join('')}</dl>` : '';
+    return `<div class="gr-item gr-cam"><div class="gr-ct"><span class="gr-n">${i}</span><b>${e(c.t)}</b></div><div class="gr-pts">${pts}${grVelho(c) ? '<span class="gr-selo conf">Conferir antes</span>' : ''}</div>
+      ${val}${c.n ? `<p class="gr-nota">${e(c.n)}</p>` : ''}<details class="gr-mais"><summary>Por que e fonte</summary><p class="gr-pq">${e(c.pq)}</p>${grFonte(c)}</details></div>`;
   }
   function grOnde(d){
     let h = '';
@@ -94734,7 +94739,7 @@ html.lp-sem-vendas #trilhoNav .tb[data-area="negocio"]{ display:none !important;
     const n = {}; C.forEach(c => c.progs.forEach(p => { n[p] = (n[p] || 0) + 1; })); const NM = {avios:'Avios', tap:'TAP Miles&Go'}, nome = p => NM[p] || (GR.programas[p] || {}).n || p, meus = C.filter(c => c.progs.some(p => m.has(p))).length;
     montarHeroi(H, {rot:des ? 'Caminhos com milhas' : 'Destinos no guia', valor:des ? `${C.length}<small> ${C.length === 1 ? 'caminho' : 'caminhos'}</small>` : `${D.length}<small> ${D.length === 1 ? 'destino' : 'destinos'}</small>`,
       linha:`<span><b>${e(des ? des.n : reg ? reg.n : 'Mundo todo')}</b></span><span class="heroi-chip">guia de ${e(dataTx(GR.gerado))}</span>`,
-      numeros:[des ? [nBR(P.length), P.length === 1 ? 'porta de entrada' : 'portas de entrada'] : reg ? [nBR(P.length), 'portas de entrada'] : [nBR(GR.regioes.length), 'regiões'], des ? [nBR(Object.keys(n).length), 'programas que chegam lá'] : [nBR(C.length), 'caminhos com milhas'], grSel.length ? [nBR(meus), 'com o seu saldo'] : reg ? [nBR(Object.keys(n).length), 'programas que chegam lá'] : [nBR(P.length), 'portas de entrada']],
+      numeros:[des ? [nBR(P.length), P.length === 1 ? 'porta de entrada' : 'portas de entrada'] : reg ? [nBR(P.length), 'portas de entrada'] : [nBR(GR.regioes.length), 'regiões'], des ? [nBR(Object.keys(n).length), Object.keys(n).length === 1 ? 'programa que chega lá' : 'programas que chegam lá'] : [nBR(C.length), 'caminhos com milhas'], grSel.length ? [nBR(meus), 'com o seu saldo'] : des ? null : reg ? [nBR(Object.keys(n).length), 'programas que chegam lá'] : [nBR(P.length), 'portas de entrada']].filter(Boolean),
       fatias:fatiasHeroi(Object.keys(n).map(p => ({p, v:n[p]})), x => nome(x.p)), fmtFatia:v => `${v} ${v === 1 ? 'caminho' : 'caminhos'}`, compRot:'Caminhos por programa', dirRot:'', dirSub:'', serie:[], semSerie:''});
   }
   function grPintar(){
@@ -94812,6 +94817,14 @@ html.lp-sem-vendas #trilhoNav .tb[data-area="negocio"]{ display:none !important;
 #grRaiz .gr-abas{ display:flex; gap:4px; width:max-content; max-width:100%; margin:0 0 16px; padding:4px; border:1px solid var(--fio); border-radius:14px; background:var(--sup-1); }
 #grRaiz .gr-abas button{ flex:1 0 auto; min-height:42px; padding:0 16px; border:0; border-radius:10px; font-size:calc(14px * var(--esc)); font-weight:500; color:var(--grafite); opacity:1; } #grRaiz .gr-abas button.on{ color:var(--giz); background:var(--sup-2); border:0; }
 #grRaiz .gr-item, #grRaiz details{ border-radius:16px; background:var(--ag-f); } #grRaiz .gr-item{ padding:15px 17px; } #grRaiz details{ padding:0 17px; }
+#grRaiz .gr-cam{ padding:18px; } #grRaiz .gr-ct{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:start; } #grRaiz .gr-ct .gr-n{ margin:0; } #grRaiz .gr-ct b{ font-size:calc(16px * var(--esc)); line-height:1.35; }
+#grRaiz .gr-pts{ display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; } #grRaiz .gr-pts > *{ margin:0; padding:3px 10px; border-radius:99px; }
+#grRaiz .gr-vs{ margin:14px 0 0; } #grRaiz .gr-vs > div{ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; align-items:center; padding:11px 0; border-top:1px solid var(--gr-l); } #grRaiz .gr-vs > .u{ display:block; padding:0 0 8px; border:0; font-size:calc(13px * var(--esc)); color:var(--grafite); }
+#grRaiz .gr-vs dt{ font-size:calc(14.5px * var(--esc)); line-height:1.35; } #grRaiz .gr-vs dd{ margin:0; text-align:right; font-weight:700; font-size:calc(16.5px * var(--esc)); font-variant-numeric:tabular-nums; white-space:nowrap; } #grRaiz .gr-vs small{ display:block; margin-top:2px; font-weight:500; font-size:calc(12.5px * var(--esc)); color:var(--grafite); }
+#grRaiz .gr-nota{ margin:12px 0 0; font-size:calc(14px * var(--esc)); color:var(--grafite); line-height:1.45; } #grRaiz .gr-vs + .gr-nota{ margin-top:4px; }
+#grRaiz details.gr-mais{ border:0; border-top:1px solid var(--gr-l); border-radius:0; margin:12px 0 -10px; padding:0; background:none; } #grRaiz .gr-mais > summary{ min-height:44px; display:flex; align-items:center; gap:6px; padding:0; font-weight:600; font-size:calc(14px * var(--esc)); color:var(--anil-claro); list-style:none; } #grRaiz .gr-mais > summary::-webkit-details-marker{ display:none; } #grRaiz .gr-mais > summary::after{ content:'›'; transition:transform .15s; } #grRaiz .gr-mais[open] > summary::after{ transform:rotate(90deg); } #grRaiz .gr-mais > .gr-fonte{ margin-bottom:14px; }
+/* quadro no celular: número ímpar de itens, o último fica no meio (15h16) */
+@media (max-width:640px){ .sis .mpn-fluxo > .mpn-passo:last-child:nth-child(odd):not(:only-child){ grid-column:1 / -1; justify-self:center; width:50%; } }
 #grRaiz .gr-fonte{ font-size:calc(13px * var(--esc)); } #grRaiz .gr-selo, #grRaiz .gr-pt{ font-size:calc(12.5px * var(--esc)); } #grRaiz .gr-pq{ font-size:calc(14px * var(--esc)); }
 #grRaiz .gr-bt.zap{ width:max-content; max-width:100%; min-height:46px; padding:0 22px; border-radius:12px; }
 @media (max-width:640px){ #grRaiz .gr-grade{ gap:10px; grid-template-columns:repeat(2, minmax(0,1fr)); } #grRaiz .gr-card{ padding:14px; min-height:150px; } #grRaiz .gr-abas{ width:100%; overflow-x:auto; } #grRaiz .gr-abas button{ padding:0 10px; } #grRaiz .gr-bt.zap{ width:100%; } }
@@ -96454,6 +96467,7 @@ function rtNavHTML(p, pr){
 /* texto no lugar do número ("nenhuma no ar") encolhe para não invadir o vizinho */
 .mpn-passo .mpn-num.pad3-txt{ font-size:calc(15px * var(--esc)) !important; line-height:1.25; letter-spacing:-.01em; white-space:normal !important; min-height:1.5em; display:flex; align-items:center; justify-content:center; }
 #ccHeroi{ margin:0 0 4px; }
+.pad3-filtro{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0; } .pad3-filtro .sec-rot{ margin:0; } .pad3-filtro:not(:has(> :not([hidden]))){ display:none; }
 #opoAbas .seg.seg-coluna{ display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important; } #opoAbas .seg.seg-coluna > button{ width:auto !important; }
 .vista .painel-aba > .pilha:first-child{ margin-top:0 !important; }
 </style>
@@ -96527,14 +96541,14 @@ function rtNavHTML(p, pr){
   const raizDe = () => document.querySelector(`#v-${vistaAtual} > .painel-aba.on`) || document.getElementById('v-' + vistaAtual);
   /* o quadro da tela: o mesmo que o molde das seções escolhe */
   function quadro(r){
-    if (['agencia', 'clivem', 'balvem'].includes(vistaAtual)){ const p = r.querySelector('.ag-num') || r.querySelector('.ag-cab'); return visivel(p) ? p : null; }
+    if (['agencia', 'clivem', 'balvem'].includes(vistaAtual)){ const p = r.querySelector('.ag-num'); return visivel(p) ? p : null; }
     const h = [...r.querySelectorAll('#mpn, .heroi')].find(visivel); if (h) return h.parentElement && /HeroiSlot$/.test(h.parentElement.id || '') ? h.parentElement : h;
     return [...r.querySelectorAll('.painel-num')].find(visivel) || null;
   }
   /* mede na tela e acerta a margem até a distância ser exatamente a pedida (vale para qualquer caixa em volta) */
   const DIST = {quadro:16, barra:18, guia:14, resto:24};
   function encosta(de, el, d){
-    if (!visivel(de) || !visivel(el) || de.contains(el) || el.contains(de)) return; const x = el.getBoundingClientRect().top - de.getBoundingClientRect().bottom - d;
+    if (!visivel(de) || !visivel(el) || de.contains(el) || el.contains(de)) return; const dd = [...de.querySelectorAll(':scope > .heroi, :scope > #mpn')].filter(visivel).pop() || de;   /* a caixa em volta do quadro pode ter sobra embaixo: vale o quadro */ const x = el.getBoundingClientRect().top - dd.getBoundingClientRect().bottom - d;
     if (Math.abs(x) > .6 && Math.abs(x) < 160) el.style.setProperty('margin-top', (parseFloat(getComputedStyle(el).marginTop) || 0) - x + 'px', 'important');
   }
   const seguinte = (el, r) => { for (let e = el; e && e !== r; e = e.parentElement){ let n = e.nextElementSibling; while (n && (!visivel(n) || getComputedStyle(n).position === 'fixed')) n = n.nextElementSibling; if (n) return n; } return null; };
@@ -96551,13 +96565,13 @@ function rtNavHTML(p, pr){
   }
   function noTitulo(r, cab){
     let ac = cab.querySelector(':scope > .cab-ac'); const aba = r.id.replace(/^p-/, ''), novos = [];
-    if (SO_AG.includes(vistaAtual)) r.querySelectorAll('.ag-cab').forEach((c, i) => { const ig = c.querySelector(':scope > h2.igual'); novos.push(...[...c.querySelectorAll(':scope > .bt')].map(b => [b, c])); if (ig) c.querySelectorAll(':scope > .ag-seg').forEach(b => novos.push([b, c])); });
+    if (SO_AG.includes(vistaAtual)) r.querySelectorAll('.ag-cab').forEach(c => { novos.push(...[...c.querySelectorAll(':scope > .bt')].map(b => [b, c])); });
     const pe = vistaAtual === 'balvem' && document.getElementById('balPe'); if (pe && !cab.contains(pe)) novos.push([pe, r]);
     if (DO_TITULO[aba]) r.querySelectorAll(DO_TITULO[aba]).forEach(b => { if (!cab.contains(b)) novos.push([b, b.parentElement]); });
     cab.querySelectorAll(':scope > .bt:not(#btHoje)').forEach(b => novos.push([b, cab]));
-    if (ac) [...cab.querySelectorAll('.cab-ac > *, :scope > .ag-seg')].forEach(b => { if (b._casa && !b._casa.isConnected) b.remove(); });
+    if (ac) [...ac.children].forEach(b => { if (b._casa && !b._casa.isConnected) b.remove(); });
     if (!ac && !novos.length) return; if (!ac){ ac = document.createElement('div'); ac.className = 'cab-ac'; cab.appendChild(ac); RO.observe(cab); const t = cab.querySelector('.sec-tit'); if (t) RO.observe(t); }
-    novos.forEach(([b, c]) => { if (b.matches('.ag-seg')){ b._casa = c; ac.before(b); return; } if (b.id === 'balPe'){ b._casa = r; ac.appendChild(b); return; } veste(b, c); ac.appendChild(b); c.classList.toggle('cab-vazia', c !== cab && ![...c.children].some(x => !x.matches('.esticar') || x.textContent.trim())); });
+    novos.forEach(([b, c]) => { if (b.id === 'balPe'){ b._casa = r; ac.appendChild(b); return; } veste(b, c); ac.appendChild(b); c.classList.toggle('cab-vazia', c !== cab && ![...c.children].some(x => !x.matches('.esticar') || x.textContent.trim())); });
     if (pe) pe.querySelectorAll(':scope > .bt').forEach(b => veste(b, pe));
     cabe(cab);
   }
@@ -96579,22 +96593,30 @@ function rtNavHTML(p, pr){
     try {
       let cab = null; { const acha = () => [...r.querySelectorAll('.sec-cab > .sec-tit')].find(visivel); let t = acha(); if (!t && SO_AG.includes(vistaAtual) && r.children.length){ padronizarSecao(); t = acha(); }   /* a tela da Agência se redesenha inteira ao salvar: o título volta junto */ if (t) noTitulo(r, t.parentElement); } cab = [...r.querySelectorAll('.sec-cab')].find(visivel);
       const q = quadro(r), b = document.getElementById('opoAbas');
-      /* no celular o quadro ocupa a tela inteira: a barra fica no alto, para não obrigar a rolar para trocar de opção */
-      const cel = matchMedia('(max-width:640px)').matches; if (b && r.contains(b) && q && !q.contains(b) && !cel){ b.classList.add('pad3-baixo'); if (q.nextElementSibling !== b) q.after(b); }
-      else if (b){ b.classList.remove('pad3-baixo'); if (cab && r.contains(b) && b.parentElement !== cab) cab.appendChild(b); }
-      const barra = b && r.contains(b) && b.classList.contains('pad3-baixo') ? b : [document.getElementById('segAtendimento'), document.getElementById('segComprasInt'), document.querySelector('.pv-abas-linha')].find(x => { if (!visivel(x) || !r.contains(x) || !q) return false; const n = q.nextElementSibling; return n === x || !!n && n.id === 'pad3Guia' && n.nextElementSibling === x; }) || null;
+      /* 29/12/2026, 15h05, pedido do Jadiel: "Como ler" fica SEMPRE acima dos botões de opção.
+         Computador: título, quadro, Como ler, opções, conteúdo. Celular: título, Como ler, opções, quadro (para trocar de opção sem rolar). */
+      const cel = matchMedia('(max-width:640px)').matches;
       let g = document.getElementById('pad3Guia'); const k = chave();
       if (!k || document.getElementById('eqBloq')){ if (g) g.remove(); g = null; feito = ''; }
       else {
         if (!g){ g = document.createElement('div'); g.id = 'pad3Guia'; feito = ''; }
         if (feito !== k){ g.innerHTML = `<button type="button" class="mais-bt guia-bt">${esc(GUIA[k].t)}<svg><use href="#i-seta-d"/></svg></button>`; g.firstChild.onclick = ev => abrirGuia(GUIA[k], ev.currentTarget); feito = k; }
-        const de = barra || q || cab; if (de){ if (de.nextElementSibling !== g) de.after(g); } else { g.remove(); g = null; }   /* tela ainda sem título: espera a próxima passada */
+        const de = cel ? cab || q : q || cab; if (de){ if (de.nextElementSibling !== g) de.after(g); } else { g.remove(); g = null; }   /* tela ainda sem título: espera a próxima passada */
       }
-      /* filtro solto entre o título e o quadro (mês da fatura) desce para depois do "Como ler" */
-      if (cab && q && g) { let x = q.previousElementSibling; const pai = q.parentElement; while (x && x !== cab && !x.contains(cab)){ const a = x.previousElementSibling; if (visivel(x) && g.parentElement === pai){ x.style.setProperty('margin-top', '0'); g.after(x); } x = a; } }
-      if (cab && q && vistaAtual !== 'agencia') encosta(cab, q, DIST.quadro);
-      if (barra) encosta(q, barra, DIST.barra);
-      if (g){ const de = barra || q || cab; if (de) encosta(de, g, DIST.guia); const n = seguinte(g, r); if (n) encosta(g, n, DIST.resto); }
+      const poe = (el, de) => { if (el && de && de.nextElementSibling !== el) de.after(el); }, base = g || (cel ? cab : q || cab); let ult = base;
+      if (b && r.contains(b) && base){ b.classList.add('pad3-baixo'); poe(b, base); ult = b; }
+      const fixa = [document.getElementById('segAtendimento'), document.getElementById('segComprasInt'), document.querySelector('.pv-abas-linha')].find(x => visivel(x) && r.contains(x)) || null;
+      if (fixa && q && (cel || ult === base)){ poe(fixa, cel ? q : ult); if (!cel) ult = fixa; }
+      /* filtro que morava na linha do título (ano, mês, tipo) desce junto das opções */
+      let fl = r.querySelector('.pad3-filtro'); const sol = cab ? [...cab.children].filter(e => e.matches('.seg, .vd-filtros, .sec-rot')) : [];
+      if (sol.length){ if (!fl){ fl = document.createElement('div'); fl.className = 'pad3-filtro'; } sol.forEach(e => { if (e.matches('.sec-rot')) e.classList.remove('olho', 'destaque'); }); fl.append(...sol); }
+      if (fl){ if (cel && fixa) poe(fl, fixa); else { poe(fl, ult); ult = fl; } }
+      /* filtro solto entre o título e o quadro (mês da fatura) desce para depois das opções */
+      if (cab && q && g && !cel) { let x = q.previousElementSibling; const pai = q.parentElement; while (x && x !== cab && !x.contains(cab)){ const a = x.previousElementSibling; if (visivel(x) && g.parentElement === pai){ x.style.setProperty('margin-top', '0'); ult.after(x); } x = a; } }
+      /* distâncias, na ordem em que aparecem */
+      const L = [cab, g, b && r.contains(b) ? b : null, fixa, fl, q].filter(visivel).sort((x, y) => x.compareDocumentPosition(y) & 4 ? -1 : 1);
+      L.slice(1).forEach((x, i) => encosta(L[i], x, x === q ? DIST.quadro : x === g ? DIST.guia : DIST.barra));
+      if (L.length > 1){ const u = L[L.length - 1], n = seguinte(u, r); if (n) encosta(u, n, DIST.resto); }
       r.querySelectorAll('.mpn-num').forEach(n => { const t = n.textContent.trim(); n.classList.toggle('pad3-txt', !/^[\s\d.,%R$+×x/−-]+$/.test(t) && t.length > 7); });
     } finally { em = false; }
   }
