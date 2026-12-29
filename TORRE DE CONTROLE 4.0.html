@@ -21931,7 +21931,7 @@ function cartaoBonificada(c){
         <div class="cp-rota-txt"><span class="cp-rota-nome"><b>${esc(c.parceiro || '')} para ${esc(prog(c.para).n)}</b></span>
           <span>${esc(c.titulo || '')}</span></div>
       </div>
-      <div class="cp-prazo"><span class="cp-fecha cp-${urg}">${prazo}</span><small>${c.fim ? dataBR(c.fim) : ''}</small></div>
+      <div class="cp-prazo">${c.fim ? `<span class="cp-fecha cp-${urg}">${prazo}</span><small>${dataBR(c.fim)}</small>` : `<button type="button" class="bt p cps-falta" onclick="campSemPrazoAbrir('${c.id}')"><svg><use href="#i-relogio"/></svg>${c.semPrazo ? 'Sem prazo' : 'Falta a data de fim'}</button>`}</div>
       <div class="cp-acoes">
         <button class="bt p fantasma icone" onclick="editarBonificada('${c.id}')" data-dica="Editar" aria-label="Editar campanha"><svg><use href="#i-lapis"/></svg></button>
         <button class="bt p fantasma icone" onclick="apagar('campanhas','${c.id}','a campanha')" data-dica="Apagar" aria-label="Apagar campanha"><svg><use href="#i-lixo"/></svg></button>
@@ -56254,10 +56254,13 @@ function ppRender(){
 .tq-cartao > .comp-rodape{ margin-top:auto; padding-top:12px; border-top:1px solid var(--fio-suave, var(--fio)); }
 @media (max-width:560px){
   .tq-total b{ font-size:calc(19px * var(--esc)); }
-  .tq-linha, .tq-cab-lista{ grid-template-columns:minmax(0, 1fr) auto; }
-  .tq-l-cpm, .tq-cab-lista span:last-child{ grid-column:1 / -1; justify-self:start; }
-  .tq-l-cpm{ margin-left:42px; margin-top:-4px; }
-  .tq-cab-lista span:last-child{ display:none; }
+  /* 29/12/2026: no celular, nome, saldo e milheiro numa linha só; a fatia vira o fio colorido embaixo da linha */
+  .tq-linha, .tq-cab-lista{ grid-template-columns:minmax(0, 1fr) auto calc(63px * var(--esc)); gap:6px; padding-inline:0; }
+  .tq-linha{ position:relative; min-height:48px; padding-block:9px 11px; }
+  .tq-l-nome{ gap:7px; } .tq-l-nome b{ font-size:calc(13px * var(--esc)); letter-spacing:-.015em; }
+  .tq-l-txt .tq-mini{ position:absolute; inset:auto 0 2px; height:3px; }
+  .tq-l-qtd b{ font-size:calc(12.8px * var(--esc)); letter-spacing:-.035em; } .tq-l-qtd small{ display:none; }
+  .tq-l-cpm, .tq-cab-lista span:last-child{ min-width:0; } .tq-l-cpm{ padding:4px 1px; font-size:calc(11px * var(--esc)); letter-spacing:-.03em; }
   .tq-resumo{ grid-template-columns:minmax(0, 1fr); }
   .tq-resumo > div{ flex-direction:row; justify-content:space-between; align-items:baseline; gap:10px; padding:8px 12px; }
   .tq-resumo b{ font-size:calc(13.5px * var(--esc)); }
@@ -56311,7 +56314,7 @@ renderComposicao = function(){
       const cl = cpm != null ? classeCPM(i.p, cpm) : {z:'', t:'sem custo'};
       return `<button type="button" class="tq-linha comp-linha" style="--c:${cor(i.p)}" onclick="editarSaldoDe('${i.p}')"
           aria-label="Ajustar o saldo de ${esc(prog(i.p).n)}">
-        <span class="tq-l-nome">${discoProg(i.p, 'p')}<span class="tq-l-txt"><b>${esc(prog(i.p).n)}</b><i class="tq-mini"><i style="width:${fatia.toFixed(1)}%"></i></i></span></span>
+        <span class="tq-l-nome">${discoProg(i.p, 'p')}<span class="tq-l-txt"><b>${esc(prog(i.p).n.replace(/^(Virgin Atlantic) Flying Club$/, '$1'))}</b><i class="tq-mini"><i style="width:${fatia.toFixed(1)}%"></i></i></span></span>
         <span class="tq-l-qtd"><b>${nBR(i.qtd)}</b><small>${pct(fatia, fatia < 10 ? 1 : 0)}</small></span>
         <span class="tq-l-cpm ${cl.z}" title="${esc(cl.t)}">${cpm != null ? brl2(cpm) : 'sem custo'}</span>
       </button>`;
@@ -64177,7 +64180,7 @@ html.eq-vendo.eq-sem-e .pv-meta:has(.pv-meta-in){ cursor:not-allowed; }
 (function(){
   if (typeof salvar !== 'function' || typeof eqAplicarVisao !== 'function') return;
   const LIVRES_CFG = ['tema', 'escala', 'colunaFechada', 'porPaginaLojas', 'porPaginaEncerradas', 'catVista', 'resumoVisto', 'desejosAvisados',
-    'datasConferidas', 'migracoes', 'vigiaUltima', 'vigiaFeitas', 'vitrineUltima', 'campanhasCarregadas', 'vitrineCarregada', 'faixasConferidasEm', 'resultadoBase', 'resumoAuto', 'cqLerNaHora', 'vendasOff'];
+    'datasConferidas', 'migracoes', 'vigiaUltima', 'vigiaFeitas', 'vitrineUltima', 'campanhasCarregadas', 'vitrineCarregada', 'faixasConferidasEm', 'resultadoBase', 'resumoAuto', 'cqLerNaHora', 'vendasOff', 'areasOff'];
   let foto = null, avisoEm = 0;
   const tirarFoto = () => { try { foto = JSON.stringify(DB); } catch(_){ foto = null; } };
   /* lista ou objeto vazio conta como "não existe": criar a gaveta vazia não é mudar dado */
@@ -72576,6 +72579,8 @@ const ehOfertaAssinatura = l => OFERTA_ASSINATURA.test(String((l && (l.loja && l
 .cpz-nivel .asa{ margin-left:2px; }
 .cx-vered-t .asa-classe{ display:inline-flex; align-items:center; gap:8px; margin-top:6px; font:700 calc(10.5px * var(--esc))/1 var(--f-b, inherit); letter-spacing:.12em; text-transform:uppercase; color:var(--grafite); }
 .ljl-gc .asa{ margin-left:6px; }
+@media (min-width:1100px){ #ljVitrine .ljl-l.nome-longo .ljl-n > b{ padding-right:0 !important; margin-top:40px; } }
+@media (max-width:560px){ .ljl-gc > span.asa:not(.bz){ justify-self:end; } }
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
@@ -74987,8 +74992,10 @@ function altDataFutura(iso, ref){
     document.querySelectorAll('.ljl-l[data-ljl]').forEach(l => {
       const a = l.querySelector(':scope > .lza'), nm = l.querySelector('.ljl-n > b'), ic = l.querySelector('.ljn-ic'); if (!a || !nm || !ic || !l.offsetParent) return;
       a.style.removeProperty('width'); a.style.removeProperty('height'); a.style.removeProperty('margin-top');
+      /* nome comprido ao lado dos botões quebrava letra por letra: ele desce para a linha de baixo, inteiro (29/12/2026) */
+      l.classList.remove('nome-longo'); if (innerWidth >= 1100 && nm.offsetHeight > 30 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--esc')) || 1)) l.classList.add('nome-longo');
       const t = nm.getBoundingClientRect().top, bi = ic.getBoundingClientRect().bottom;
-      const h = Math.ceil(Math.max(50, Math.min(110, bi - t)) + 1);   /* +1: melhor 1 px abaixo do que acima */
+      const h = Math.ceil(Math.max(50, Math.min(innerWidth <= 760 ? 56 : 60, bi - t)) + 1);   /* +1: melhor 1 px abaixo do que acima */
       l.style.setProperty('--lza', h + 'px');
       a.style.setProperty('width', h + 'px', 'important'); a.style.setProperty('height', h + 'px', 'important');
       const d = Math.round(t - a.getBoundingClientRect().top); if (Math.abs(d) > 1) a.style.marginTop = d + 'px';
@@ -79894,6 +79901,10 @@ div.sec-cab.st-cab{ display:block !important; }
 .cps-selo b{ display:block; font:700 calc(18px * var(--esc, 1))/1 var(--f-m); }
 .cps-selo small{ display:block; font:700 calc(7.5px * var(--esc, 1))/1.1 var(--f-m); letter-spacing:.04em; text-transform:uppercase; margin-top:2px; }
 .cps-selo.pede{ --c:var(--brasa); }
+.ljl-l[data-ljl^="bf:"] > .lza.sem{ cursor:pointer; --cu:var(--brasa) !important; }
+.ljl-l[data-ljl^="bf:"] > .lza.sem .cz-l > *{ display:none; }
+.ljl-l[data-ljl^="bf:"] > .lza.sem .cz-l::before{ content:'Falta a data'; font:700 calc(11.5px * var(--esc, 1))/1.15 var(--f-b); color:var(--brasa); width:min-content; text-align:center; }
+.cps-falta{ color:var(--brasa) !important; border-color:color-mix(in srgb, var(--brasa) 45%, var(--fio)) !important; white-space:nowrap; }
 .cps-folha p{ margin:0 0 12px; line-height:1.5; }
 .cps-op{ display:grid; gap:10px; }
 .cps-op .cps-data{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
@@ -79975,6 +79986,27 @@ div.sec-cab.st-cab{ display:block !important; }
       const be = $('#cpsEncerrou'); if (be) be.onclick = () => { const ontem = soma(hoje(), -1); c.fim = ontem; c.encerradaEm = hoje(); delete c.semPrazo; fim(); avisar('Campanha encerrada. Ela sai das vivas e fica no histórico.', 'ok'); };
     }, 60);
   };
+  /* 29/12/2026: "Válido em 30/11/2026" também é prazo (a oferta de um dia só ficava sem data e nunca saía das vivas).
+     Só vale data com ano escrito; "válido de X a Y" fica com o leitor de período. */
+  window.campFimDoTexto = function(t){
+    const m = String(t || '').normalize('NFC').replace(/[\u200b-\u200f\u2060\ufeff]/g, '').match(/v[aá]lid[oa]s?\s*:?\s+(?:(?:somente|apenas|s[oó]|exclusivamente)\s+)?(?:(?:em|no|para|at[eé](?:\s+o)?)\s+)?(?:dia\s+)?(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?!\d|\s*(?:a|at[eé]|e|-|–)\s+\d)/i);
+    if (!m) return ''; const a = m[3].length === 2 ? '20' + m[3] : m[3], iso = `${a}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`, d = new Date(iso + 'T12:00:00');
+    return !isNaN(d) && isoLocal(d) === iso ? iso : '';
+  };
+  const _ler = lerUmAnuncio;
+  lerUmAnuncio = function(bloco){ if (Array.isArray(bloco)) bloco = bloco.map(l => String(l).normalize('NFC')); const a = _ler.call(this, bloco); if (a && !a.fim) a.fim = campFimDoTexto((bloco || []).join('\n')) || a.fim; return a; };
+  /* o que já estava gravado sem data, mas traz a data no próprio texto */
+  window.campPorDatas = function(){
+    let n = 0; (DB.campanhas || []).forEach(c => { if (!ativa(c) || c.semPrazo) return; const f = campFimDoTexto(c.regra); if (f){ c.fim = f; n++; } });
+    (DB.mural || []).forEach(m => { if (m.fim) return; const f = campFimDoTexto(m.texto); if (f){ m.fim = f; n++; } });
+    if (n){ salvar(); try { renderCampanhas(); renderFita(); } catch(e){} } return n;
+  };
+  document.addEventListener('torre:pronta', () => setTimeout(() => { try { if (!window._mtSou) campPorDatas(); } catch(e){ console.error(e); } }, 4000));
+  /* em Lojas, o anel "sem prazo" da campanha também abre a janela da data */
+  document.addEventListener('click', ev => {
+    const a = ev.target.closest && ev.target.closest('.ljl-l[data-ljl^="bf:"] > .lza.sem'); if (!a) return;
+    ev.preventDefault(); ev.stopPropagation(); campSemPrazoAbrir(a.parentElement.dataset.ljl.slice(3));
+  }, true);
   /* no cartão, onde fica o anel do prazo, um selo "sem prazo" que abre a conferência */
   if (typeof window.cpzMontar === 'function'){
     const _z = window.cpzMontar;
@@ -94451,7 +94483,7 @@ html.lp-sem-vendas #trilhoNav .tb[data-area="negocio"]{ display:none !important;
     if (dd && !document.getElementById('lpAreas')){
       dd.insertAdjacentHTML('afterbegin', `<label id="lpAreas"><input type="checkbox" id="lpVendasCk"${(DB.cfg || {}).vendasOff ? '' : ' checked'}><span><b>Mostrar a área Vendas</b><small>Para quem monta viagens e vende milhas para outras pessoas (clientes, cotações, emitidos, vendas e imposto). Desligada, a barra fica só com o que é seu: Início, Oportunidades, Carteira e Viagens.</small></span></label>`);
       document.getElementById('lpVendasCk').onchange = ev => {
-        DB.cfg = DB.cfg || {}; DB.cfg.vendasOff = !ev.target.checked; salvar(); vendas();
+        DB.cfg = DB.cfg || {}; DB.cfg.vendasOff = !ev.target.checked; salvar(); vendas(); if (typeof atualizarArea === 'function') try { atualizarArea(); } catch(_){}
         try { avisar(ev.target.checked ? 'A área Vendas voltou para a barra.' : 'Pronto: a área Vendas saiu da barra. Para trazer de volta, marque aqui de novo.', 'ok', 3200); } catch(_){}
       };
     }
@@ -94766,7 +94798,7 @@ Object.assign(CURTO_ITEM, {'Comprar e transferir':'Comprar', 'Lista de desejos':
   const _b = prBarraCampanhas; prBarraCampanhas = function(){ const r = _b.apply(this, arguments); seguro(); return r; };
   const _a = atualizarArea; atualizarArea = function(){ const r = _a.apply(this, arguments);
     const nome = {promocoes:'Oportunidades', acumular:'Oportunidades', carteira:'Carteira', cartoes:'Carteira'}[areaDe(vistaAtual).k];
-    if (nome){ ['#fmNome', '#fmCurto', '#topoTit'].forEach(q => { const e = $(q); if (e) e.textContent = nome; }); const t = $('#topoSub'); if (t) t.textContent = nome === 'Carteira' ? 'Contas, saldos, CPF e cartões' : 'Ofertas no ar, sua lista, seus clubes, comprar e transferir'; }
+    if (nome){ ['#fmNome', '#fmCurto', '#topoTit'].forEach(q => { const e = $(q); if (e) e.textContent = q === '#fmCurto' && nome === 'Oportunidades' ? 'Ofertas' : nome; }); const t = $('#topoSub'); if (t) t.textContent = nome === 'Carteira' ? 'Contas, saldos, CPF e cartões' : 'Ofertas no ar, sua lista, seus clubes, comprar e transferir'; }
     if (_eqVendo || window._mtSou) setTimeout(() => { try { eqAplicarVisao(); } catch(_){} }, 70);
     seguro(); return r; };
   /* botão da barra: se a pessoa não tem a tela que ele abriria, abre a primeira que ela tem */
@@ -95152,5 +95184,86 @@ async function trmPainel(){
 })();
 </script>
 
+<style id="cfgtopo-css">
+/* ══ ENGRENAGEM NO TOPO DO CELULAR (29/12/2026, pedido do Jadiel) ══ */
+#btCfgTopo{ display:none; }
+@media (max-width:860px){
+  .topo #btCfgTopo{ display:grid; place-items:center; width:36px; height:36px; min-width:36px; padding:0; border-radius:50%; flex-shrink:0; }
+  .topo #btCfgTopo svg{ width:18px; height:18px; }
+  .trilho-dir .tb-aj{ display:none !important; }   /* a engrenagem do topo substitui o item do menu */
+}
+@media (max-width:400px){
+  .topo{ gap:4px !important; }
+  .topo > .bt.icone, .topo > #btPerfilTopo, .topo > #btPerfilTopo .perfil-av{ width:33px !important; height:33px !important; min-width:33px !important; }
+  .topo .topo-espaco{ min-width:0 !important; }
+  .topo .fm-pilula{ padding:6px 8px 6px 7px !important; gap:5px !important; }
+  .topo .fm-pilula .fm-nome b{ font-size:calc(11.8px * var(--esc)) !important; letter-spacing:-.03em; }
+}
+html.lp-sem-vendas #v-mesa .aba[data-aba="ms-vender"]{ display:none !important; }
+html.ar-sem-viagens #trilhoNav .tb[data-area="viagens"], html.ar-sem-promocoes #trilhoNav .tb[data-area="promocoes"]{ display:none !important; }
+.cfgt{ display:grid; gap:10px; }
+.cfgt-l{ display:grid; grid-template-columns:38px minmax(0, 1fr) auto; gap:12px; align-items:center; padding:13px 14px; border:1px solid var(--fio); border-radius:14px; background:var(--sup-1); cursor:pointer; }
+.cfgt-l > svg{ width:38px; height:38px; padding:9px; border-radius:50%; fill:none; stroke:var(--ouro); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; background:color-mix(in srgb, var(--ouro) 12%, transparent); }
+.cfgt-l b{ display:block; color:var(--giz); font-size:calc(15px * var(--esc)); }
+.cfgt-l small{ display:block; color:var(--grafite); font-size:calc(12.5px * var(--esc)); line-height:1.4; margin-top:2px; }
+.cfgt-l input{ appearance:none; -webkit-appearance:none; width:46px; height:27px; margin:0; border-radius:99px; background:var(--fio-forte, #B9BCC4); position:relative; cursor:pointer; transition:background .18s; }
+.cfgt-l input::after{ content:''; position:absolute; left:3px; top:3px; width:21px; height:21px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); transition:transform .18s; }
+.cfgt-l input:checked{ background:var(--jade); } .cfgt-l input:checked::after{ transform:translateX(19px); }
+.cfgt-l input:focus-visible{ outline:2px solid var(--ouro); outline-offset:2px; }
+</style>
+<script id="cfgtopo-js">
+/* A engrenagem abre as chaves dos módulos; a mesma escolha vale no computador e no celular.
+   Início e Carteira ficam sempre: sem eles a Torre não abre em lugar nenhum. Desligar só tira do menu, não apaga nada. */
+(function(){
+  const MOD = [
+    {k:'negocio', n:'Vendas', ic:'i-balcao', d:'Clientes, cotações, emitidos, vendas, imposto de renda e a Prateleira do Início'},
+    {k:'viagens', n:'Viagens', ic:'i-aviao', d:'Suas viagens, rotas e passes'},
+    {k:'promocoes', n:'Oportunidades', ic:'i-fogo', d:'Ofertas no ar, lista de desejos e clubes'}];
+  const vendoOutro = () => typeof _eqVendo !== 'undefined' && !!_eqVendo && !window._mtSou;
+  const off = k => k === 'negocio' ? r31VendasOff() : !vendoOutro() && !!(((DB.cfg || {}).areasOff || {})[k]);
+  const visivel = k => { const b = document.querySelector(`#trilhoNav .tb[data-area="${k}"]`); return !!b && !b.classList.contains('eq-oculto'); };
+  function aplicar(){
+    const h = document.documentElement; ['viagens', 'promocoes'].forEach(k => h.classList.toggle('ar-sem-' + k, off(k)));
+    h.classList.toggle('lp-sem-vendas', off('negocio')); const ck = document.getElementById('lpVendasCk'); if (ck) ck.checked = !off('negocio');
+    try { const a = areaDe(vistaAtual).k; if (off(a === 'acumular' ? 'promocoes' : a)) irPara('mesa'); prateleira(); } catch(_){}
+  }
+  /* Prateleira é de quem vende: com Vendas desligada ela sai do Início (pedido do Jadiel, 29/12/2026).
+     O menu original não muda: só o desenho, para as permissões da Equipe continuarem completas. */
+  const semPrat = fn => function(){
+    const ini = AREAS.find(a => a.k === 'inicio'); if (!ini || !ini.menu || !off('negocio')) return fn.apply(this, arguments);
+    const m = ini.menu; ini.menu = m.map(g => Object.assign({}, g, {itens:(g.itens || []).filter(it => it[1] !== 'ms-vender')}));
+    try { return fn.apply(this, arguments); } finally { ini.menu = m; }
+  };
+  montarColunaMenu = semPrat(montarColunaMenu); pintarBarraModulos = semPrat(pintarBarraModulos);
+  let ult = null;
+  function prateleira(){
+    const o = off('negocio'); if (o && vistaAtual === 'mesa' && document.querySelector('#v-mesa .abas .aba.on[data-aba="ms-vender"]')) irParaAba('mesa', 'ms-hoje');
+    if (ult !== o){ const era = ult; ult = o; if ((era !== null || o) && vistaAtual === 'mesa'){ montarColunaMenu(); pintarBarraModulos(vistaAtual); } }
+  }
+  window.cfgTopoAbrir = function(){
+    const L = vendoOutro() ? [] : MOD.filter(m => visivel(m.k)), aj = visivel('ajustes');
+    const icone = m => { const u = document.querySelector(`#trilhoNav .tb[data-area="${m.k}"] use`); return u ? u.getAttribute('href') : '#' + m.ic; };
+    abrirFolha({titulo:'Configurações', largura:'media',
+      corpo:`<div class="cfgt">${L.length ? `<p class="fraco" style="margin:0">Escolha o que aparece no menu. Desligar não apaga nada.</p>` : ''}${L.map(m => `<label class="cfgt-l"><svg aria-hidden="true"><use href="${esc(icone(m))}"/></svg><span><b>${m.n}</b><small>${m.d}</small></span><input type="checkbox" role="switch" data-mod="${m.k}"${off(m.k) ? '' : ' checked'} aria-label="Mostrar ${m.n}"></label>`).join('')}${!L.length ? '<p class="fraco" style="margin:0">Aqui não há módulos para ligar ou desligar.</p>' : ''}</div>`,
+      pe:`<button type="button" class="bt perigo" onclick="fecharFolha()">Fechar</button>${aj ? '<button type="button" class="bt" id="cfgtTudo"><svg><use href="#i-ajustes"/></svg>Todos os ajustes</button>' : ''}`});
+    setTimeout(() => {
+      document.querySelectorAll('.cfgt input[data-mod]').forEach(i => i.onchange = () => {
+        const k = i.dataset.mod, on = i.checked, m = MOD.find(x => x.k === k); DB.cfg = DB.cfg || {};
+        if (k === 'negocio') DB.cfg.vendasOff = !on; else DB.cfg.areasOff = Object.assign({}, DB.cfg.areasOff, {[k]:!on});
+        salvar(); aplicar(); avisar(on ? `${m.n} voltou para o menu.` : `${m.n} saiu do menu. Nada foi apagado.`, 'ok', 2600);
+      });
+      const t = document.getElementById('cfgtTudo'); if (t) t.onclick = () => { fecharFolha(); const b = document.querySelector('#trilhoNav .tb[data-area="ajustes"]'); if (b) b.click(); };
+    }, 0);
+  };
+  const p = document.getElementById('btAlertas'); if (!p || document.getElementById('btCfgTopo')) return;
+  p.insertAdjacentHTML('beforebegin', '<button type="button" class="bt fantasma icone" id="btCfgTopo" aria-label="Configurações" data-dica="Configurações: ligar e desligar módulos"><svg><use href="#i-ajustes"/></svg></button>');
+  document.getElementById('btCfgTopo').onclick = cfgTopoAbrir;
+  const seguro = () => { try { if (typeof DB !== 'undefined' && DB) aplicar(); } catch(e){ console.error(e); } };
+  if (typeof eqAplicarVisao === 'function'){ const o = eqAplicarVisao; eqAplicarVisao = function(){ const v = o.apply(this, arguments); seguro(); return v; }; }
+  if (typeof eqSairVisao === 'function'){ const o = eqSairVisao; eqSairVisao = function(){ const v = o.apply(this, arguments); seguro(); return v; }; }
+  if (typeof atualizarArea === 'function'){ const o = atualizarArea; let em = false; atualizarArea = function(){ const v = o.apply(this, arguments); if (!em){ em = true; try { seguro(); } finally { em = false; } } return v; }; }
+  document.addEventListener('torre:pronta', () => setTimeout(seguro, 300)); seguro();
+})();
+</script>
 </body>
 </html>
