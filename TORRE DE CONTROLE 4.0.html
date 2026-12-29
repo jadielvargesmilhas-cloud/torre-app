@@ -53084,7 +53084,7 @@ const contaLigada = () => !!(CONTA.url && CONTA.chave);
 function contaSessao(){ try { return JSON.parse(localStorage.getItem(CONTA_SESSAO) || 'null'); } catch(_){ return null; } }
 function contaGuardar(s){ try { localStorage.setItem(CONTA_SESSAO, JSON.stringify(s)); } catch(_){} }
 const contaAtiva = () => contaLigada() && !!(contaSessao() || {}).refresh_token;
-const contaVolta = () => location.origin + location.pathname + (/[?&]mentoria\b/.test(location.search) ? '?mentoria' : /[?&]assinante\b/.test(location.search) ? '?assinante' : '');
+const contaVolta = () => location.origin + location.pathname + (/[?&]mentoria\b/.test(location.search) ? '?mentoria' : /[?&]assinante\b/.test(location.search) ? '?assinante' : /[?&]teste\b/.test(location.search) ? '?teste' : '');
 
 async function contaApi(caminho, {method = 'GET', corpo, token, prefer, tempo} = {}){
   const h = {'apikey':CONTA.chave, 'Content-Type':'application/json'};
@@ -53116,6 +53116,7 @@ function contaTraduz(r){
   if (cod === 'same_password' || /different from the old/i.test(msg)) return 'A nova senha precisa ser diferente da anterior.';
   if (cod === 'validation_failed' || /invalid format|unable to validate email/i.test(msg)) return 'Confira o e-mail digitado.';
   if (cod === 'over_email_send_rate_limit' || r.status === 429 || /rate limit|security purposes/i.test(msg)) return 'Muitas tentativas seguidas. Espere um minuto e tente de novo.';
+  if (cod === 'email_address_not_authorized' || /not authorized/i.test(msg)) return 'O envio do e-mail de confirmação ainda não está ligado. Fale com a VEM pelo WhatsApp (71) 98275-8060.';
   if (cod === 'signup_disabled' || /signups not allowed/i.test(msg)) return 'O cadastro de novas contas está fechado. Fale com o suporte.';
   if (r.status >= 500) return 'O servidor está com problema agora. Tente daqui a pouco.';
   return 'Não deu certo (' + (msg || r.status) + ').';
@@ -53561,6 +53562,7 @@ function contaTela(modo, aviso){
     if ((modo === 'entrar') && !senha){ erro.textContent = 'Digite a senha.'; return; }
     if ((modo === 'criar' || modo === 'novaSenha') && senha.length < 6){ erro.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
     if ((modo === 'criar' || modo === 'novaSenha') && senha !== senha2){ erro.textContent = 'As duas senhas não estão iguais.'; return; }
+    if (modo === 'criar' && typeof tstFalta === 'function'){ const f = tstFalta(el); if (f){ erro.textContent = f; return; } }
     if (email) try { localStorage.setItem('torre-conta-ultimo-email', email); } catch(_){}
     try {
       if (modo === 'entrar'){
@@ -53581,7 +53583,7 @@ function contaTela(modo, aviso){
         contaEntrou();
       } else if (modo === 'criar'){
         ocupado(true, 'Criando...');
-        const r = await contaApi('/auth/v1/signup?redirect_to=' + encodeURIComponent(contaVolta()), {method:'POST', corpo:{email, password:senha}});
+        const r = await contaApi('/auth/v1/signup?redirect_to=' + encodeURIComponent(contaVolta()), {method:'POST', corpo:Object.assign({email, password:senha}, typeof tstDados === 'function' ? tstDados(el) : null)});
         if (!r.ok){ erro.textContent = contaTraduz(r); ocupado(false); return; }
         if (r.j && r.j.access_token){ contaGuardar(contaSessaoDe(r.j)); contaEntrou(); return; }
         /* e-mail que já tem conta: o servidor responde "ok" sem enviar nada (para não
@@ -80271,9 +80273,10 @@ function mtTurmaAplicar(){
 /* produtos que dão acesso à Torre (Hotmart): mentorias com a Torre de bônus e a assinatura */
 const MT_PRODUTOS = ['Mentoria ROTA Internacional', 'Turma ROTA Internacional', 'Assinatura da Torre', 'Gestão Anual (Torre de bônus)'];
 const mtEhAssinatura = m => /assinatura/i.test(String((m && (m.produto || m.mentoria)) || ''));
+const mtEhTeste = m => /teste gr[aá]tis/i.test(String((m && (m.produto || m.mentoria)) || ''));
 function mtProdutoDe(m){ return (m && m.produto) || mtCfg().nome || 'Mentoria'; }
-function mtPaginaMentoria(){ return /[?&](mentoria|assinante)\b/.test(location.search); }
-function mtPaginaAssinante(){ return /[?&]assinante\b/.test(location.search); }
+function mtPaginaMentoria(){ return /[?&](mentoria|assinante|teste)\b/.test(location.search); }
+function mtPaginaAssinante(){ return /[?&](assinante|teste)\b/.test(location.search); }
 function mtLinkPagina(m){ return location.origin + location.pathname + (m && mtEhAssinatura(m) ? '?assinante' : '?mentoria'); }
 function mtZapDigitos(z){ let d = String(z || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d; return d.length >= 12 ? d : ''; }
 function mtAcessoTexto(iso){
@@ -80376,7 +80379,7 @@ function mtCab(tit, sub){
   const ms = mtDB(), at = ms.filter(m => mtSituacao(m) === 'ativo').length, entraram = ms.filter(m => _mtServ.acessos[m.email]).length;
   return `<div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-bussola"/></svg></span>
       <div><h2>${tit}</h2><p>${sub}</p></div></div>
-    <div class="eq-stats"><span class="eq-stat"><b>${ms.filter(mtEhAssinatura).length}</b>${ms.filter(mtEhAssinatura).length === 1 ? 'assinante' : 'assinantes'}</span><span class="eq-stat"><b>${ms.filter(m => !mtEhAssinatura(m)).length}</b>com a Torre de bônus</span><span class="eq-stat"><b>${at}</b>${at === 1 ? 'com acesso' : 'com acesso'}</span>${ms.length ? `<span class="eq-stat"><b>${entraram}</b>${entraram === 1 ? 'já entrou' : 'já entraram'}</span>` : ''}</div></div>`;
+    <div class="eq-stats"><span class="eq-stat"><b>${ms.filter(m => mtEhAssinatura(m) && !mtEhTeste(m)).length}</b>${ms.filter(m => mtEhAssinatura(m) && !mtEhTeste(m)).length === 1 ? 'assinante' : 'assinantes'}</span>${ms.some(mtEhTeste) ? `<span class="eq-stat"><b>${ms.filter(m => mtEhTeste(m) && mtSituacao(m) === 'ativo').length}</b>em teste grátis</span>` : ''}<span class="eq-stat"><b>${ms.filter(m => !mtEhAssinatura(m)).length}</b>com a Torre de bônus</span><span class="eq-stat"><b>${at}</b>${at === 1 ? 'com acesso' : 'com acesso'}</span>${ms.length ? `<span class="eq-stat"><b>${entraram}</b>${entraram === 1 ? 'já entrou' : 'já entraram'}</span>` : ''}</div></div>`;
 }
 function mtNotaServidor(){
   if (!contaLigada() || !contaAtiva()) return `<div class="eq-nota"><svg><use href="#i-info"/></svg><span><b>Falta conectar a Torre à sua conta.</b> Os cadastros ficam guardados aqui, mas o mentorado só consegue entrar depois que você entrar com e-mail e senha.</span></div>`;
@@ -80690,8 +80693,8 @@ function mtMeuCartao(){
   const r = (window._mtSou || {}).row; if (!r) return '';
   const z = mtZapDigitos(r.mentor_zap);
   return `<div class="mt-meu"><span class="eq-selo"><svg><use href="#i-bussola"/></svg></span>
-    <div><b>${esc(r.mentoria || 'Mentoria')}</b><small>${r.mentor_nome ? 'Com ' + esc(nomeCurto(r.mentor_nome)) + ' · ' : ''}${r.validade ? 'Acesso até ' + mtData(r.validade) : 'Acesso sem data para terminar'}${r.turma ? ' · ' + esc(r.turma) : ''}</small></div>
-    <div class="mt-meu-bts">${z ? `<a class="bt fantasma p" href="https://wa.me/${z}" target="_blank" rel="noopener"><svg><use href="#i-link"/></svg>Falar com ${esc(nomeCurto(r.mentor_nome || 'o mentor'))}</a>` : ''}
+    <div><b>${esc(r.mentoria || 'Mentoria')}</b><small>${r.mentor_nome ? (r.mentor_nome === 'VEM' ? 'Com a ' : 'Com ') + esc(nomeCurto(r.mentor_nome)) + ' · ' : ''}${r.validade ? 'Acesso até ' + mtData(r.validade) : 'Acesso sem data para terminar'}${r.turma ? ' · ' + esc(r.turma) : ''}</small></div>
+    <div class="mt-meu-bts">${z ? `<a class="bt fantasma p" href="https://wa.me/${z}" target="_blank" rel="noopener"><svg><use href="#i-link"/></svg>Falar com ${r.mentor_nome === 'VEM' ? 'a ' : ''}${esc(nomeCurto(r.mentor_nome || 'o mentor'))}</a>` : ''}
       <button type="button" class="bt fantasma p" onclick="fecharFolha(); contaTrocarSenha()"><svg><use href="#i-chave"/></svg>Trocar a senha</button></div></div>`;
 }
 function mtAbrirMinha(){ abrirPerfil(); }
@@ -80746,7 +80749,7 @@ function mtTelaBloqueio(tipo, row){
   if (!el){ el = document.createElement('div'); el.id = 'contaTela'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); document.body.appendChild(el); }
   document.documentElement.classList.add('conta-fora');
   el.classList.add('mt-bloq', 'mt-entrada');
-  const s = contaSessao() || {user:{}}, z = row ? mtZapDigitos(row.mentor_zap) : '', quem = row && row.mentor_nome ? nomeCurto(row.mentor_nome) : 'o seu mentor';
+  const s = contaSessao() || {user:{}}, z = row ? mtZapDigitos(row.mentor_zap) : '', quem = row && row.mentor_nome ? (row.mentor_nome === 'VEM' ? 'a VEM' : nomeCurto(row.mentor_nome)) : 'o seu mentor';
   const M = {
     naoliberado:['Seu e-mail ainda não está liberado', `Você entrou com <b>${esc(s.user.email || '')}</b>, mas este e-mail não está na lista da mentoria. Confira se é o mesmo e-mail que você passou para o seu mentor, ou peça para ele liberar.`],
     pausado:['Seu acesso está pausado', `O acesso à ${esc((row && row.mentoria) || 'mentoria')} foi pausado. Fale com ${esc(quem)} para reativar.`],
@@ -81304,7 +81307,7 @@ function mtAbrirBoasVindas(){
   abrirFolha({titulo:'Boas-vindas', largura:'larga', corpo:`<div class="bv-heroi">
       <span class="bv-selo"><i><svg><use href="#i-bussola"/></svg></i>${esc((r.mentoria || 'Mentoria').toUpperCase())}</span>
       <h2>Bem-vindo, ${esc(nome)}.</h2>
-      <p>Esta é a sua Torre de Controle${r.mentor_nome ? (mtEhAssinatura(r) ? ', com as promoções selecionadas por ' : ', com o acompanhamento de ') + esc(nomeCurto(r.mentor_nome)) : ''}.</p>
+      <p>Esta é a sua Torre de Controle${r.mentor_nome ? (mtEhAssinatura(r) ? (r.mentor_nome === 'VEM' ? ', com as promoções selecionadas pela ' : ', com as promoções selecionadas por ') : ', com o acompanhamento de ') + esc(nomeCurto(r.mentor_nome)) : ''}.</p>
       <p>Os seus dados são só seus.</p>${r.validade ? `<p>Acesso até ${mtData(r.validade)}.</p>` : ''}
     </div>
     ${passos.length ? `<div class="bv-tit">Para começar</div><div class="bv-passos">${passos.map((p, i) => `<button type="button" class="bv-passo" data-a="${p[0]}" data-n="${esc(p[1])}"><span class="bv-n">${i + 1}</span><span><b>${esc(p[2])}</b><small>${esc(p[3])}</small></span><svg class="seta"><use href="#i-seta-d"/></svg></button>`).join('')}</div>` : ''}`,
@@ -94306,7 +94309,7 @@ html.avc-on #avc{ display:flex; animation:avcVem .2s ease-out; }
   }
   function linhas(){
     const h = hojeISO(), L = [];
-    if (soMeu()) try { hmAvisos(L); } catch(e){ console.error(e); }
+    if (soMeu()) try { hmAvisos(L); if (typeof tstAvisos === 'function') tstAvisos(L); } catch(e){ console.error(e); }
     if (soMeu()) gcDB().filter(c => c.ativo !== false).forEach(c => doCliente(c, h, L));
     /* o que saltava no canto da tela: renovação de clube, troca a confirmar e valores que faltam */
     const pilha = document.getElementById('rnPilha'), renova = new Set();
@@ -95342,6 +95345,196 @@ html.ar-sem-viagens #trilhoNav .tb[data-area="viagens"], html.ar-sem-promocoes #
   if (typeof eqSairVisao === 'function'){ const o = eqSairVisao; eqSairVisao = function(){ const v = o.apply(this, arguments); seguro(); return v; }; }
   if (typeof atualizarArea === 'function'){ const o = atualizarArea; let em = false; atualizarArea = function(){ const v = o.apply(this, arguments); if (!em){ em = true; try { seguro(); } finally { em = false; } } return v; }; }
   document.addEventListener('torre:pronta', () => setTimeout(seguro, 300)); seguro();
+})();
+</script>
+<style id="tst-css">
+/* ══ TESTE GRÁTIS E PLANOS (29/12/2026, pedido do Jadiel) ══ */
+.pln{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; text-align:left; }
+.pln-c{ position:relative; display:flex; flex-direction:column; gap:4px; padding:22px 20px 18px; border-radius:18px; border:1px solid var(--fio); background:var(--sup-1); }
+.pln-c.alto{ border:2px solid var(--ouro); padding:21px 19px 17px; box-shadow:0 18px 40px -26px var(--ouro); }
+.pln-selo{ position:absolute; top:-13px; left:18px; padding:4px 12px; border-radius:99px; background:#0b1430; color:#f2c230; font:700 calc(11.5px * var(--esc, 1))/1.4 var(--f-b, inherit); white-space:nowrap; }
+.pln-n{ font:700 calc(14px * var(--esc, 1))/1.3 var(--f-b, inherit); color:var(--grafite); }
+.pln-v{ display:flex; align-items:baseline; gap:5px; color:var(--giz); white-space:nowrap; }
+.pln-v b{ font:800 calc(29px * var(--esc, 1))/1.1 var(--f-d, var(--f-b, inherit)); letter-spacing:-.03em; }
+.pln-v small{ color:var(--grafite); font-size:calc(13px * var(--esc, 1)); }
+.pln-d{ min-height:2.9em; color:var(--grafite); font-size:calc(12.5px * var(--esc, 1)); line-height:1.45; }
+.pln-d b{ color:var(--jade); }
+.pln-c > *{ flex:none; }
+.pln-selo *, .pln-d b *{ font-size:inherit !important; }
+.ct-form:has(#ctNome) .ct-campo input{ height:50px; padding-block:0; }
+.pln-c .bt{ width:100%; height:auto; justify-content:center; margin-top:10px; min-height:46px; }
+.pln-l{ list-style:none; margin:16px 0 0; padding:0; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:9px 16px; text-align:left; }
+.pln-l li{ display:flex; gap:9px; align-items:flex-start; color:var(--giz); font-size:calc(13.5px * var(--esc, 1)); line-height:1.4; }
+.pln-l svg, .tst-confia svg{ flex:none; width:17px; height:17px; margin-top:1px; fill:none; stroke:var(--jade); stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+.pln-pe{ margin:14px 0 0; color:var(--grafite); font-size:calc(12.5px * var(--esc, 1)); line-height:1.5; text-align:left; }
+.pln-pe b{ color:var(--giz); overflow-wrap:anywhere; }
+@media (max-width:560px){ .pln, .pln-l{ grid-template-columns:minmax(0, 1fr); } .pln{ gap:20px; } .pln-c.alto{ order:-1; } .pln-d{ min-height:0; } }
+#dlgPlanos .dr-painel{ max-width:680px; margin-inline:auto; } #dlgPlanos .dr-corpo{ padding-top:26px; }
+.tst-confia{ list-style:none; margin:2px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:6px 16px; } .tst-confia li{ display:flex; gap:6px; color:var(--grafite); font-size:calc(12.5px * var(--esc, 1)); }
+#contaTela.tst-larga .ct-caixa{ width:min(760px, 100%); grid-template-columns:minmax(0, 1fr); } #contaTela.tst-larga .ct-marca{ display:none; }
+#contaTela.tst-larga .ct-form{ padding:34px; } @media (max-width:560px){ #contaTela.tst-larga .ct-form{ padding:26px 18px; } }
+.tst-faixa{ display:flex; align-items:center; gap:10px 14px; margin:12px var(--pad, 16px) 0; padding:9px 10px 9px 16px; border-radius:14px; border:1px solid color-mix(in srgb, var(--ouro) 45%, transparent); background:color-mix(in srgb, var(--ouro) 11%, var(--sup-0)); color:var(--giz); font-size:calc(14px * var(--esc, 1)); }
+.tst-faixa svg{ flex:none; width:19px; height:19px; fill:none; stroke:var(--ouro); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.tst-faixa span{ flex:1 1 auto; min-width:0; } .tst-faixa .bt{ flex:none; }
+.tst-faixa.fim{ border-color:color-mix(in srgb, var(--brasa) 50%, transparent); background:color-mix(in srgb, var(--brasa) 9%, var(--sup-0)); } .tst-faixa.fim svg{ stroke:var(--brasa); }
+.tst-adm{ display:grid; gap:14px; padding:2px 16px 16px; }
+.tst-adm .mt-chave{ font-size:calc(14px * var(--esc)); }
+.tst-cp{ display:grid; gap:12px; }
+.tst-falta{ margin:0; padding:12px 14px; border-radius:12px; border:1px solid color-mix(in srgb, var(--ouro) 40%, transparent); background:color-mix(in srgb, var(--ouro) 9%, transparent); color:var(--giz); font-size:calc(13px * var(--esc)); line-height:1.5; }
+.tst-bts{ display:flex; flex-wrap:wrap; gap:8px; }
+</style>
+<script id="tst-js">
+/* Caminho: torre-app/?teste → nome, WhatsApp, e-mail e senha → confirma o e-mail → a Torre abre com N dias grátis, sem cartão →
+   faixa com os dias que faltam → planos → paga na Hotmart com o mesmo e-mail → o aviso da Hotmart libera sozinho.
+   Quem decide é o servidor (torre_teste_comecar): um teste por pessoa, só com o cadastro aberto e os termos publicados. */
+const _tst = {p:null, lista:[], em:0, abriu:false};
+const tstPagina = () => /[?&]teste\b/.test(location.search);
+const tstMoeda = v => Number(v).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+const tstDias = n => n === 1 ? '1 dia' : n + ' dias';
+const tstZap = t => `https://wa.me/${((_tst.p || {}).zap || '5571982758060').replace(/\D/g, '')}?text=${encodeURIComponent(t)}`;
+const tstFaltam = iso => Math.round((Date.parse(String(iso).slice(0, 10) + 'T12:00:00') - Date.parse(mtHoje() + 'T12:00:00')) / 864e5);
+async function tstLer(forcar){
+  if (_tst.p && !forcar) return _tst.p;
+  try { const r = contaAtiva() ? await contaRest('POST', '/rest/v1/rpc/torre_planos', {}) : await contaApi('/rest/v1/rpc/torre_planos', {method:'POST', corpo:{}}); if (r.ok && r.j && r.j.mensal) _tst.p = r.j; } catch(_){}
+  return _tst.p;
+}
+/* os dois planos, usados na entrada, na tela de fim do teste e na janela */
+function tstPlanosHTML(){
+  const p = _tst.p; if (!p) return ''; const eco = p.mensal * 12 - p.anual, em = ((contaSessao() || {}).user || {}).email || '';
+  const bt = (k, nome) => { const l = p['link_' + k], ok = /^https:\/\/([a-z0-9-]+\.)*hotmart\.com\//.test(l || ''); return `<a class="bt ${k === 'anual' ? 'primario' : ''}" target="_blank" rel="noopener" href="${esc(ok ? l : tstZap('Olá! Quero assinar a Torre de Controle no plano ' + nome + '.'))}">${ok ? 'Assinar o ' + nome : 'Assinar pelo WhatsApp'}</a>`; };
+  return `<div class="pln"><div class="pln-c"><span class="pln-n">Mensal</span><span class="pln-v"><b>R$ ${tstMoeda(p.mensal)}</b><small>por mês</small></span><span class="pln-d">Cobrança todo mês. Cancele quando quiser.</span>${bt('mensal', 'mensal')}</div>
+    <div class="pln-c alto">${eco > 0 ? `<span class="pln-selo">Economize R$ ${tstMoeda(eco)}</span>` : ''}<span class="pln-n">Anual</span><span class="pln-v"><b>R$ ${tstMoeda(p.anual)}</b><small>por ano</small></span><span class="pln-d">Equivale a <b>R$ ${tstMoeda(p.anual / 12)} por mês</b>. Renova uma vez por ano.</span>${bt('anual', 'anual')}</div></div>
+    <ul class="pln-l">${['Contas e saldos da família', 'Aviso do que vence primeiro', 'Controle de CPFs por conta', 'Cartões e clubes de milhas', 'Suas viagens organizadas', 'Promoções escolhidas pela VEM'].map(x => `<li><svg aria-hidden="true"><use href="#i-ok"/></svg>${x}</li>`).join('')}</ul>
+    <p class="pln-pe">Os dois planos têm tudo e garantia de 7 dias.${em ? ` Na compra, use o e-mail <b>${esc(em)}</b>: é ele que libera o seu acesso.` : ''}</p>`;
+}
+async function tstPlanos(){
+  if (!await tstLer()) return avisar('Não deu para abrir os planos agora. Confira a internet.', 'alerta');
+  const d = _janela('dlgPlanos', 'eq'), row = (window._mtSou || {}).row, t = mtEhTeste(row), n = t && row.validade ? tstFaltam(row.validade) : null;
+  d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-estrela"/></svg></span><div><h2>Escolha o seu plano</h2><p>${t ? (n > 0 ? 'Seu teste grátis vai até ' + mtData(row.validade) + '.' : 'Seu teste grátis termina hoje.') + ' O que você já registrou continua na sua conta.' : 'Mensal ou anual, com tudo incluído.'}</p></div></div></div>
+    <div class="dr-corpo"><div class="eq-vista">${tstPlanosHTML()}</div></div>
+    <footer class="dr-pe"><button type="button" class="bt perigo" id="plnF">Fechar</button>${row ? '<button type="button" class="bt" id="plnJa"><svg><use href="#i-atualizar"/></svg>Já paguei</button>' : ''}</footer></div>`;
+  d.querySelector('#plnF').onclick = () => d.close();
+  const ja = d.querySelector('#plnJa'); if (ja) ja.onclick = async () => { ja.disabled = true; await mtVerificar(); ja.disabled = false; tstFaixa();
+    if (!mtEhTeste((window._mtSou || {}).row)){ d.close(); avisar('Assinatura ativa. Obrigado!', 'ok'); } else avisar('O pagamento ainda não chegou. No cartão e no PIX costuma levar poucos minutos; no boleto, até 3 dias úteis.', 'info', 7000); };
+  if (!d.open){ d.showModal(); travarFundo(true); }
+}
+/* faixa no alto da Torre de quem está testando */
+function tstFaixa(){
+  const row = (window._mtSou || {}).row, el = document.getElementById('tstFaixa');
+  if (!row || !mtEhTeste(row) || !row.validade){ if (el) el.remove(); return; }
+  const n = tstFaltam(row.validade), h = `<svg aria-hidden="true"><use href="#i-relogio"/></svg><span><b>Teste grátis</b> · ${n <= 0 ? 'termina hoje' : n === 1 ? 'falta 1 dia' : 'faltam ' + n + ' dias'}</span><button type="button" class="bt p primario" onclick="tstPlanos()">Ver planos</button>`;
+  let f = el; if (!f){ const m = document.querySelector('main.palco'); if (!m) return; f = document.createElement('div'); f.id = 'tstFaixa'; m.before(f); }
+  f.className = 'tst-faixa' + (n <= 3 ? ' fim' : ''); if (f._h !== h){ f.innerHTML = h; f._h = h; }
+}
+/* ── a página ?teste ── */
+function tstFalta(el){ const n = el.querySelector('#ctNome'); if (!n) return ''; if (n.value.trim().length < 2) return 'Digite o seu nome.'; const z = el.querySelector('#ctZap').value.replace(/\D/g, ''); return z && z.length < 10 ? 'Confira o WhatsApp: falta o DDD ou algum número.' : ''; }
+function tstDados(el){ const n = el.querySelector('#ctNome'); return n ? {data:{nome:n.value.trim().slice(0, 80), zap:el.querySelector('#ctZap').value.replace(/\D/g, '').slice(0, 15)}} : null; }
+function tstVestir(modo){
+  const el = document.getElementById('contaTela'); if (!el || el.classList.contains('mt-bloq')) return; const p = _tst.p, f = el.querySelector('#ctForm'); if (!f || !p) return;
+  if (tstPagina()){
+    const selo = el.querySelector('.mt-selo-entrada'), h1 = el.querySelector('.ct-marca h1'), pe = el.querySelector('.ct-pe');
+    if (selo) selo.innerHTML = '<i><svg><use href="#i-ok"/></svg></i>TESTE GRÁTIS'; if (h1) h1.textContent = 'Torre de Controle'; if (pe) pe.textContent = 'A Torre não pede a senha dos seus programas.';
+    if (modo === 'criar' && !p.aberto){ f.innerHTML = `<h2>O teste grátis ainda não está aberto</h2><p class="ct-sub">Chame a VEM no WhatsApp para saber quando abre.</p><a class="bt primario ct-entrar" target="_blank" rel="noopener" href="${esc(tstZap('Olá! Quero testar a Torre de Controle.'))}">Falar com a VEM</a><div class="ct-links"><button type="button" class="ct-link" id="tstEn">Já tenho conta: entrar</button></div>`; f.onsubmit = ev => ev.preventDefault(); f.querySelector('#tstEn').onclick = () => contaTela('entrar'); return; }
+    if (modo === 'criar' && !f.querySelector('#ctNome')){
+      f.querySelector('h2').textContent = `Teste grátis por ${tstDias(p.dias)}`; f.querySelector('.ct-sub').textContent = 'Crie a sua conta e use a Torre inteira.';
+      f.querySelector('label[for="ctEmail"]').insertAdjacentHTML('beforebegin', '<label class="ct-rot" for="ctNome">Nome</label><div class="ct-campo"><input type="text" id="ctNome" autocomplete="name" maxlength="80"></div><label class="ct-rot" for="ctZap">WhatsApp com DDD (opcional)</label><div class="ct-campo"><input type="tel" id="ctZap" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="(71) 99999-9999"></div>');
+      const b = f.querySelector('#ctBotao'), txt = 'Começar grátis'; b.textContent = txt; new MutationObserver(() => { if (!b.disabled && b.textContent !== txt) b.textContent = txt; }).observe(b, {attributes:true, childList:true, attributeFilter:['disabled']});
+      b.insertAdjacentHTML('afterend', `<ul class="tst-confia"><li><svg aria-hidden="true"><use href="#i-ok"/></svg>Sem cartão</li><li><svg aria-hidden="true"><use href="#i-ok"/></svg>Sem cobrança automática</li></ul>`);
+      f.querySelector('.ct-links').insertAdjacentHTML('beforeend', '<button type="button" class="ct-link" id="tstVer">Ver os planos</button>'); f.querySelector('#tstVer').onclick = tstTelaPlanos;
+      setTimeout(() => { const n = f.querySelector('#ctNome'); if (n) n.focus(); }, 90);
+    }
+    if (modo === 'entrar'){ const l = f.querySelector('[data-ir="criar"]'); if (l) l.textContent = 'Criar conta grátis'; const u = f.querySelector('.ct-sub'); if (u) u.textContent = 'Use o e-mail e a senha da sua conta.'; }
+  } else if (p.aberto && modo === 'entrar' && !/[?&]mentoria\b/.test(location.search) && !f.querySelector('#tstIr')){
+    f.querySelector('.ct-links').insertAdjacentHTML('afterend', `<a class="bt fantasma ct-entrar" id="tstIr" href="?teste">Testar grátis por ${tstDias(p.dias)}</a>`);
+  }
+}
+function tstTelaPlanos(){
+  const el = document.getElementById('contaTela'); if (!el) return; el.classList.add('tst-larga');
+  el.innerHTML = `<div class="ct-caixa"><div class="ct-form"><h2>Planos da Torre</h2><p class="ct-sub" style="margin-bottom:18px">Teste grátis por ${tstDias(_tst.p.dias)} e só depois escolha.</p>${tstPlanosHTML()}<button type="button" class="bt fantasma ct-entrar" id="tstVolta">Voltar e testar grátis</button></div></div>`;
+  el.scrollTop = 0; el.querySelector('#tstVolta').onclick = () => contaTela('criar');
+}
+/* começou: o servidor confere tudo e libera */
+let _tstIndo = null;
+function tstComecar(){
+  if (_tstIndo) return _tstIndo;
+  _tstIndo = (async () => { try { const r = await contaRest('POST', '/rest/v1/rpc/torre_teste_comecar', {}); return r.ok ? r.j : 'erro'; } catch(_){ return 'erro'; } })();
+  return _tstIndo.finally(() => { _tstIndo = null; });
+}
+const TST_MSG = {usado:'Este e-mail já usou o teste grátis. Escolha um plano para continuar.', fechado:'O teste grátis está fechado no momento.', cheio:'Os testes de hoje acabaram. Tente de novo amanhã.', confirmar:'Falta confirmar o seu e-mail pelo link que enviamos.', erro:'Não deu certo agora. Confira a internet e toque de novo.'};
+async function tstBloqueio(tipo, row){
+  const venc = tipo === 'vencido' && row && mtEhAssinatura(row); if (!venc && !(/^(naoliberado|fechado)$/.test(tipo) && !/[?&]mentoria\b/.test(location.search))) return;
+  const p = await tstLer(), cx = document.getElementById('mtBloq'), el = document.getElementById('contaTela'); if (!p || !cx || cx.dataset.tipo !== tipo) return;
+  const bts = cx.querySelector('.mt-bloq-bts'), h2 = cx.querySelector('h2'), sub = cx.querySelector('.ct-sub');
+  const planos = () => { el.classList.add('tst-larga'); const i = cx.querySelector('.mt-bloq-ic'); if (i) i.remove(); if (!cx.querySelector('.pln')) sub.insertAdjacentHTML('afterend', `<div style="margin-top:20px">${tstPlanosHTML()}</div>`); const b = cx.querySelector('#mtBloqDeNovo'); if (b){ b.className = 'bt fantasma'; b.lastChild.textContent = 'Já paguei: atualizar'; } bts.querySelectorAll('a.bt.primario').forEach(a => a.className = 'bt fantasma'); };
+  if (venc){ h2.textContent = mtEhTeste(row) ? 'Seu teste grátis terminou' : 'Sua assinatura terminou'; sub.innerHTML = 'O que você registrou continua guardado. Escolha um plano para voltar a usar.'; planos(); return; }
+  if (!p.aberto) return;   /* cadastro fechado: tudo como era */
+  const vai = async () => {
+    const b = cx.querySelector('#tstVai'); if (b) b.disabled = true; const x = await tstComecar();
+    if (x === 'ok' || x === 'ja_tem'){ try { localStorage.removeItem(MT_CACHE); } catch(_){} await mtVerificar(); if (x === 'ok' && window._mtSou) avisar(`Teste grátis liberado por ${tstDias(p.dias)}. Bem-vindo!`, 'ok', 6000); return; }
+    if (!cx.isConnected) return; if (b) b.disabled = false; sub.textContent = TST_MSG[x] || TST_MSG.erro; if (x === 'usado'){ h2.textContent = 'Escolha o seu plano'; if (b) b.remove(); planos(); }
+  };
+  h2.textContent = `Teste a Torre grátis por ${tstDias(p.dias)}`; sub.innerHTML = `Você entrou com <b>${esc(((contaSessao() || {}).user || {}).email || '')}</b>. Sem cartão e sem cobrança automática.`;
+  const h1 = el.querySelector('.ct-marca h1'), sl = el.querySelector('.mt-selo-entrada'), lm = el.querySelector('.ct-lema'); if (h1) h1.textContent = 'Torre de Controle'; if (lm) lm.textContent = 'Suas milhas sob controle.'; if (sl) sl.innerHTML = '<i><svg><use href="#i-ok"/></svg></i>TESTE GRÁTIS';
+  const ic = cx.querySelector('.mt-bloq-ic use'); if (ic) ic.setAttribute('href', '#i-estrela');
+  if (!cx.querySelector('#tstVai')){ bts.insertAdjacentHTML('afterbegin', '<button type="button" class="bt primario" id="tstVai"><svg><use href="#i-ok"/></svg>Começar grátis</button>'); cx.querySelector('#mtBloqDeNovo').className = 'bt fantasma'; cx.querySelector('#mtBloqDeNovo').lastChild.textContent = 'Já assinei: atualizar'; cx.querySelector('#tstVai').onclick = vai; }
+  if (tstPagina() && !_tst.abriu){ _tst.abriu = true; vai(); }
+}
+/* ── o lado da VEM ── */
+async function tstSincronizar(ja){
+  if (!contaAtiva() || window._mtSou || (typeof GC_CARTEIRA !== 'undefined' && GC_CARTEIRA) || (!ja && Date.now() - _tst.em < 6e5)) return false; _tst.em = Date.now();
+  try {
+    const r = await contaRest('GET', '/rest/v1/torre_testes?select=chave,email,nome,zap,fim,criado&order=criado.desc&limit=500'); if (!r.ok || !Array.isArray(r.j)) return false; _tst.lista = r.j; if (!r.j.length) return false; await tstLer();
+    const u = await contaRest('GET', `/rest/v1/torre_mentoria?select=*&mentor_id=eq.${contaSessao().user.id}&limit=1000`); if (!u.ok) return false;
+    const e = new Set(r.j.map(x => x.email)), linhas = (u.j || []).filter(x => e.has(x.email)), n = hmUsuarios(linhas); let t = 0;
+    linhas.forEach(x => { const m = mtDB().find(y => y.email === x.email); if (m && !m.pend && x.mentoria && m.produto !== x.mentoria){ m.produto = x.mentoria; m.renova = /assinatura|gest/i.test(x.mentoria) && !mtEhTeste(x); t++; } });
+    if (n || t) salvar(); if (typeof avcPintar === 'function') avcPintar(); return true;
+  } catch(_){ return false; }
+}
+function tstAvisos(L){
+  const ok = (DB.cfg || {}).tstVistos || {}, visto = k => () => { DB.cfg.tstVistos = Object.assign({}, DB.cfg.tstVistos, {[k]:mtHoje()}); salvar(); };
+  const msg = (x, t) => () => { const z = mtZapDigitos(x.zap); window.open(`https://wa.me/${z}?text=${encodeURIComponent(t)}`, '_blank', 'noopener'); };
+  const novos = _tst.lista.filter(x => !ok['n' + x.chave] && Date.now() - Date.parse(x.criado) < 7 * 864e5), pn = x => String(x.nome).split(' ')[0];
+  if (novos.length > 3) L.push({g:2, c:'cli', t:`${novos.length} testes grátis novos`, s:novos.slice(0, 3).map(x => x.nome).join(', ') + ' e outros', f:() => abrirMentoria(), bts:[['Visto', () => novos.forEach(x => visto('n' + x.chave)())]]});
+  else novos.forEach(x => L.push({g:2, c:'cli', t:'Teste grátis novo: ' + x.nome, s:'Vai até ' + mtData(x.fim), f:() => abrirMentoria(), bts:(mtZapDigitos(x.zap) ? [['WhatsApp', msg(x, `Olá, ${pn(x)}! Aqui é da VEM. Vi que você começou a testar a Torre de Controle. Quer ajuda para registrar as suas contas?`)]] : []).concat([['Visto', visto('n' + x.chave)]])}));
+  _tst.lista.forEach(x => { const m = mtDB().find(y => y.email === x.email); if (!m || !mtEhTeste(m) || !m.validade || ok['f' + x.chave]) return; const n = tstFaltam(m.validade); if (n > 2 || n < -7) return;
+    L.push({g:2, c:'cli', t:(n < 0 ? 'Teste terminou: ' : 'Teste acabando: ') + x.nome, s:n < 0 ? 'Terminou em ' + mtData(m.validade) + ' e não assinou' : n === 0 ? 'Termina hoje' : 'Faltam ' + tstDias(n), f:() => abrirMentoria(), bts:(mtZapDigitos(x.zap) ? [['WhatsApp', msg(x, `Olá, ${pn(x)}! ${n < 0 ? 'O seu teste da Torre de Controle terminou.' : 'O seu teste da Torre de Controle está terminando.'} O que você registrou continua guardado. Quer continuar?${_tst.p ? ` Mensal: R$ ${tstMoeda(_tst.p.mensal)}. Anual: R$ ${tstMoeda(_tst.p.anual)}.` : ''}`)]] : []).concat([['Visto', visto('f' + x.chave)]])}); });
+}
+async function tstPainel(d){
+  const cf = d && d.querySelector('.lp-mtcfg'); if (!cf || d.querySelector('#tstAdm') || !contaAtiva()) return;
+  const [p] = await Promise.all([tstLer(true), typeof trmLer === 'function' && !_trm.lido ? trmLer() : 0]); if (!p || !cf.isConnected || d.querySelector('#tstAdm')) return;
+  let c = p; try { const r = await contaRest('GET', '/rest/v1/torre_teste_config?select=aberto,dias,link_mensal,link_anual&id=eq.1'); if (r.ok && r.j && r.j[0]) c = Object.assign({}, p, r.j[0]); } catch(_){}
+  if (!cf.isConnected || d.querySelector('#tstAdm')) return;
+  const end = location.origin + location.pathname + '?teste', termos = !!_trm.pub, us = _tst.lista.map(x => mtDB().find(m => m.email === x.email)).filter(Boolean), viva = us.filter(m => mtEhTeste(m) && mtSituacao(m) === 'ativo').length, pagou = us.filter(m => !mtEhTeste(m)).length;
+  const x = document.createElement('details'); x.className = 'lp-mtcfg'; x.innerHTML = `<summary><svg aria-hidden="true"><use href="#i-estrela"/></svg>Teste grátis e planos <small>· ${c.aberto ? 'cadastro aberto' : 'cadastro fechado'}</small></summary><div class="tst-adm" id="tstAdm">
+    ${_tst.lista.length ? `<p class="ct31-vazio"><b>${_tst.lista.length}</b> ${_tst.lista.length === 1 ? 'pessoa começou' : 'pessoas começaram'} o teste · <b>${viva}</b> testando agora · <b>${pagou}</b> ${pagou === 1 ? 'assinou' : 'assinaram'}</p>` : ''}
+    ${termos ? '' : '<p class="tst-falta">Para abrir o cadastro, publique antes os <b>Termos e privacidade</b>, aqui embaixo.</p>'}
+    <label class="mt-chave"><input type="checkbox" id="tstOn"${c.aberto ? ' checked' : ''}${termos ? '' : ' disabled'}><span>Cadastro grátis aberto<small>Quem abrir o endereço cria a conta e usa a Torre pelos dias abaixo, sem cartão.</small></span></label>
+    <div class="tst-cp"><div class="campo"><label>Dias de teste</label><input type="number" id="tstD" min="1" max="60" value="${Number(c.dias) || 14}"></div><div class="campo"><label>Link do plano mensal (Hotmart)</label><input type="url" id="tstM" value="${esc(c.link_mensal || '')}" placeholder="https://pay.hotmart.com/..."></div><div class="campo"><label>Link do plano anual (Hotmart)</label><input type="url" id="tstA" value="${esc(c.link_anual || '')}" placeholder="https://pay.hotmart.com/..."></div></div>
+    <div class="tst-bts"><button type="button" class="bt p primario" id="tstS"><svg><use href="#i-ok"/></svg>Salvar</button><button type="button" class="bt p fantasma" id="tstC"><svg><use href="#i-copiar"/></svg>Copiar o endereço</button><button type="button" class="bt p fantasma" id="tstP"><svg><use href="#i-olho"/></svg>Ver os planos</button></div></div>`;
+  cf.after(x);
+  x.querySelector('#tstC').onclick = () => mtCopiar(end, 'Endereço copiado.'); x.querySelector('#tstP').onclick = tstPlanos;
+  x.querySelector('#tstS').onclick = async ev => { const b = ev.currentTarget; b.disabled = true; let v = 'erro'; const on = x.querySelector('#tstOn').checked;
+    try { const r = await contaRest('POST', '/rest/v1/rpc/torre_teste_ajustar', {p_aberto:on, p_dias:Math.round(Number(x.querySelector('#tstD').value)) || 0, p_mensal:x.querySelector('#tstM').value.trim(), p_anual:x.querySelector('#tstA').value.trim()}); if (r.ok) v = r.j; } catch(_){}
+    b.disabled = false; if (v !== 'ok') return avisar({dias:'Os dias de teste vão de 1 a 60.', link:'O link precisa ser da Hotmart e começar com https://', termos:'Publique antes os Termos e privacidade.'}[v] || 'Não deu para salvar agora. Tente de novo.', 'alerta');
+    await tstLer(true); x.querySelector('summary small').textContent = '· ' + (on ? 'cadastro aberto' : 'cadastro fechado'); avisar(on ? 'Salvo. O cadastro grátis está aberto.' : 'Salvo. O cadastro grátis está fechado.', 'ok'); };
+}
+(function(){
+  const _ct = contaTela; let primeira = true;
+  contaTela = function(modo, aviso){
+    if (primeira && tstPagina() && (!modo || modo === 'entrar') && !aviso) arguments[0] = modo = 'criar'; primeira = false;
+    const v = _ct.call(this, modo, aviso), el = document.getElementById('contaTela'); if (el) el.classList.remove('tst-larga');
+    const m = modo || 'entrar'; if (_tst.p) tstVestir(m); else tstLer().then(() => { const f = document.getElementById('ctForm'); if (f) tstVestir(m); }); return v; };
+  const _bl = mtTelaBloqueio; mtTelaBloqueio = function(tipo, row){ const e0 = document.getElementById('contaTela'); if (e0) e0.classList.remove('tst-larga'); const v = _bl.apply(this, arguments); tstBloqueio(tipo, row); return v; };
+  const _en = mtEntrarModo; mtEntrarModo = function(){ const v = _en.apply(this, arguments); tstFaixa(); if (mtEhTeste((window._mtSou || {}).row)) tstLer(); return v; };
+  const _sm = mtSairModo; mtSairModo = function(){ const v = _sm.apply(this, arguments); tstFaixa(); return v; };
+  const _mc = mtMeuCartao; mtMeuCartao = function(){ const h = _mc.apply(this, arguments), row = (window._mtSou || {}).row; return h && row && mtEhTeste(row) ? h.replace('<div class="mt-meu-bts">', '<div class="mt-meu-bts"><button type="button" class="bt primario p" onclick="fecharFolha(); tstPlanos()"><svg><use href="#i-estrela"/></svg>Ver planos</button>') : h; };
+  const _dl = mtDesenharLista; mtDesenharLista = function(d){ const v = _dl.apply(this, arguments); tstPainel(d || document.getElementById('dlgMentoria')); return v; };
+  const _ab = abrirMentoria; abrirMentoria = function(){ const v = _ab.apply(this, arguments); tstSincronizar(true).then(m => { const d = document.getElementById('dlgMentoria'); if (m && d && d.open && !_mtEd && !(d.querySelector('#tstAdm') || {closest:() => null}).closest('details[open]')) mtDesenharLista(d, true); }); return v; };
+  document.addEventListener('torre:pronta', () => setTimeout(tstSincronizar, 7000)); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tstSincronizar(); });
+  setInterval(tstFaixa, 6e5);
+  if (window._mtSou) tstFaixa(); else { const b = document.getElementById('mtBloq'); if (b){ const c = mtCacheLer(); tstBloqueio(b.dataset.tipo, c && c.row); } }
+  /* a tela de entrar já estava aberta quando este bloco carregou (link de senha nova e outros modos ficam como estão) */
+  if (document.querySelector('#ctForm #ctSenha') && !document.querySelector('#ctForm #ctSenha2')){ if (tstPagina() && !document.getElementById('ctOk').textContent) contaTela('criar'); else tstLer().then(() => { if (document.querySelector('#ctForm #ctSenha') && !document.querySelector('#ctForm #ctSenha2')) tstVestir('entrar'); }); }
 })();
 </script>
 </body>
