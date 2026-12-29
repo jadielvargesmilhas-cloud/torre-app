@@ -29121,7 +29121,7 @@ function renderMatrizContas(){
             <b class="tit-qtd">${nBR(s.qtd)}</b></button>`; }).join('')}</div>`;
       }).join('') : `<p class="fraco tit-vazio">Nenhum saldo lançado para ${esc(nomeCurto(c.nome))} ainda.</p>`}
       <footer class="tit-pe">${vazios > 0 ? `<span class="fraco">${vazios} ${vazios === 1 ? 'programa do grupo' : 'programas do grupo'} sem saldo aqui</span>` : '<span></span>'}
-        <button type="button" class="bt p fantasma" onclick="editarSaldo();setTimeout(()=>{ if ($('#sdConta')) $('#sdConta').value='${c.id}'; }, 30)"><svg><use href="#i-mais"/></svg>Lançar saldo</button></footer>
+        ${typeof ttlBotao === 'function' ? ttlBotao(c) : ''}<button type="button" class="bt p fantasma" onclick="editarSaldo();setTimeout(()=>{ if ($('#sdConta')) $('#sdConta').value='${c.id}'; }, 30)"><svg><use href="#i-mais"/></svg>Lançar saldo</button></footer>
     </article>`;
   }).join('')}</div>`;
 
@@ -95172,6 +95172,85 @@ async function trmPainel(){
     const poeAdm = () => { if (!cf.isConnected || d.querySelector('#trmAdm') || !(_trm.pub || _trm.rasc)) return; const x = document.createElement('details'); x.className = 'lp-mtcfg'; x.innerHTML = `<summary><svg aria-hidden="true"><use href="#i-documento"/></svg>Termos e privacidade <small>· ${_trm.pub ? 'no ar' : 'rascunho, falta o advogado'}</small></summary><div class="trm-adm" id="trmAdm"></div>`; cf.after(x); trmPainel(); };
     if (_trm.lido) poeAdm(); else trmLer().then(poeAdm); return v; };
 })();
+</script>
+<style id="ttl-css">
+#dlgTitular .dr-painel{ max-width:640px; margin-inline:auto; }
+.tit-pe .ttl-bt.on svg{ color:var(--jade); }
+.tit-pe:has(.ttl-bt){ flex-wrap:wrap; justify-content:flex-end; gap:8px; } .tit-pe:has(.ttl-bt) > span{ flex:1 1 100%; } .tit-pe:has(.ttl-bt) > span:empty{ display:none; }
+.ttl{ display:grid; gap:16px; font-size:calc(14.5px * var(--esc)); line-height:1.5; color:var(--giz-2); } .ttl p{ margin:0; } .ttl b{ color:var(--giz); }
+.ttl-lin{ display:flex; align-items:center; gap:10px 14px; flex-wrap:wrap; padding:14px 16px; border-radius:16px; border:1px solid var(--fio); background:var(--sup-1); }
+.ttl-lin > span{ flex:1 1 200px; min-width:0; } .ttl-lin small{ display:block; color:var(--grafite); font-size:calc(12.5px * var(--esc)); } .ttl-lin .cod{ font:700 calc(26px * var(--esc))/1.2 var(--f-m); letter-spacing:.14em; color:var(--giz); }
+.ttl-op{ display:grid; gap:4px; } .ttl-op label{ display:flex; align-items:center; gap:12px; min-height:42px; margin:0; cursor:pointer; font-size:calc(14.5px * var(--esc)); color:var(--giz); } .ttl-op input{ width:20px; height:20px; flex:none; margin:0; accent-color:var(--ouro); }
+.ttl-bts{ display:flex; gap:8px; flex-wrap:wrap; }
+</style>
+<script id="ttl-js">
+/* ══ PÁGINA DO TITULAR (28/12/2026) ══ O dono de uma conta que a VEM administra acompanha saldo e emissões num link com código de 6 números.
+   O servidor confere o código (torre_titular_ler) e bloqueia depois de 5 erros. Vai só o que está em ttlDados: nunca nome de cliente,
+   localizador, anotação, preço, custo ou lucro. A Torre reenvia sozinha quando algo muda. Link e código ficam em DB.cfg.titulares. */
+const TTL_CIAS = ['Gol','LATAM','Azul','Air France','KLM','Copa','American','Avianca','TAP','ITA','Iberia','British','United','Delta','Emirates','Qatar','Lufthansa','Swiss','Turkish','Air Canada','Ethiopian','South African','Aerolíneas','Aerolineas','Air Europa','Royal Air Maroc','Finnair','Etihad','Virgin','Aeromexico','Aeroméxico','Alaska','JetSmart','Sky','Singapore','Cathay','Korean','Vueling','Level','Condor','Brussels','Austrian','SAS','LOT','Egyptair','Saudia'];
+const ttlPode = () => contaAtiva() && !window._mtSou && !(typeof GC_CARTEIRA !== 'undefined' && GC_CARTEIRA) && !(typeof _eqVendo !== 'undefined' && _eqVendo);
+const ttlCfg = () => (DB.cfg && DB.cfg.titulares) || {};
+const ttlLink = id => location.origin + location.pathname.replace(/index\.html$/, '').replace(/\/?$/, '/') + 't/#' + id;
+function ttlBotao(c){ if (!ttlPode() || /^titular/i.test(c.papel || '')) return ''; const on = ttlCfg()[c.id];
+  return `<button type="button" class="bt p fantasma ttl-bt${on ? ' on' : ''}" onclick="ttlAbrir('${esc(c.id)}')"><svg><use href="#i-${on ? 'ok' : 'chave'}"/></svg>Página do titular</button>`; }
+/* o rótulo da saída é montado por lista permitida: rota (códigos de aeroporto) ou nome da companhia. O texto da nota nunca sai daqui. */
+function ttlRotulo(l){
+  const t = String(l.nota || ''), tr = t.split(' · ').find(x => x.includes('→')) || '';
+  let k = tr ? tr.split('→').map((x, i) => { x = x.trim(); return (x.match(/\(([A-Z]{3})\)/) || (i ? x.match(/^([A-Z]{3})\b/) : x.match(/\b([A-Z]{3})$/)) || [])[1]; }).filter(Boolean) : null; if (!k || k.length < 2){ const m = t.match(/\b([A-Z]{3}) [^·]*? - ([A-Z]{3}) /); k = m ? [m[1], m[2]] : null; }
+  if (l.tipo === 'transferencia') return 'Transferência de pontos'; if (l.tipo === 'resgateAccor') return 'Hotel'; if (l.tipo === 'resgateProd') return 'Outro resgate'; if (l.tipo !== 'resgatePass') return 'Saída de milhas';
+  if (k && k.length >= 2) return k.slice(0, 5).join(' → ');
+  const cia = TTL_CIAS.find(c => new RegExp('(^|[^\\p{L}])' + c + '([^\\p{L}]|$)', 'iu').test(t)); return cia ? 'Passagem ' + cia : 'Passagem';
+}
+function ttlDados(c, ver){
+  const hoje = hojeISO(), de = somaDias(-365), P = {}, info = p => { const L = (DB.logos || {})[p] || ''; return {n:prog(p).n, s:siglaProg(p), cor:prog(p).cor || '', logo:/^data:image\//.test(L) && L.length < 40000 ? L : ''}; };
+  const nome = String(c.nome || '').trim().split(/\s+/)[0].toLowerCase().replace(/^./, x => x.toUpperCase());
+  const D = {v:1, nome, programas:DB.saldos.filter(s => s.contaId === c.id && Number(s.qtd) > 0).sort((a, b) => b.qtd - a.qtd).map(s => {
+    const x = {...info(s.prog), qtd:Number(s.qtd)}, lim = Number((politicaCPF(s.prog) || {}).limite) || 0;
+    const us = ver.cpf && lim ? cpfsUsados(c.id, s.prog).length : 0; if (us) x.cpf = {u:us, l:lim, un:unidadeCPF(s.prog)};
+    if (ver.venc){ const v = lotesVivos().filter(l => l.contaId === c.id && l.prog === s.prog && l.vence && l.vence >= hoje && !loteProtegido(l)).sort((a, b) => a.vence.localeCompare(b.vence)).map(l => ({q:l.qtd, d:l.vence})); if (v.length) x.venc = v; }
+    return x; })};
+  if (ver.emi){ D.movs = (DB.lancamentos || []).filter(l => l.contaId === c.id && loteSaida(l) && l.data >= de && l.data <= hoje).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 80).map(l => { P[l.prog] = P[l.prog] || info(l.prog); return {d:l.data, p:l.prog, q:Math.abs(Number(l.qtd)), r:ttlRotulo(l)}; }); D.prog = P; }
+  return D;
+}
+const ttlMarca = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + t.length; };
+async function ttlEnviar(cid, op = {}){
+  const t = op.t || ttlCfg()[cid], c = DB.contas.find(x => x.id === cid); if (!t || !c && op.ativo !== false) return false;
+  const dados = op.ativo === false ? null : ttlDados(c, t.ver), m = dados && ttlMarca(JSON.stringify(dados)), ch = 'torre-ttl-' + t.id;
+  if (dados && !op.codigo && !op.ja){ try { if (localStorage.getItem(ch) === m) return true; } catch(_){} }
+  try { const r = await contaRest('POST', '/rest/v1/rpc/torre_titular_gravar', {p_id:t.id, p_conta:cid, p_dados:dados, p_codigo:op.codigo || null, p_ativo:op.ativo !== false}); if (!r.ok || r.j !== true) return false; try { m ? localStorage.setItem(ch, m) : localStorage.removeItem(ch); } catch(_){} return true; } catch(_){ return false; }
+}
+let _ttlT = 0;
+function ttlAgenda(ms){ if (!Object.keys(ttlCfg()).length) return; clearTimeout(_ttlT); _ttlT = setTimeout(async () => { if (!ttlPode()) return;
+  for (const cid of Object.keys(ttlCfg())){ if (DB.contas.some(c => c.id === cid)) await ttlEnviar(cid); else if (DB.contas.length && await ttlEnviar(cid, {ativo:false})){ delete DB.cfg.titulares[cid]; salvar(); } } }, ms || 12000); }
+SALVAR.etapa('Página do titular', {depois(){ ttlAgenda(); }});
+document.addEventListener('torre:pronta', () => ttlAgenda(25000));
+const ttlSorte = (n, abc) => { let o = ''; while (o.length < n){ const b = crypto.getRandomValues(new Uint8Array(64)), lim = 256 - 256 % abc.length; for (const x of b) if (x < lim && o.length < n) o += abc[x % abc.length]; } return o; };
+function ttlAbrir(cid){
+  const c = DB.contas.find(x => x.id === cid); if (!c) return; const d = _janela('dlgTitular', 'eq'); let ver = {emi:true, cpf:false, venc:true, ...((ttlCfg()[cid] || {}).ver || {})}, est = null;
+  const copia = async (t, m) => { try { await navigator.clipboard.writeText(t); avisar(m, 'ok'); } catch(_){ avisar('O navegador não deixou copiar.', 'alerta'); } };
+  const falha = () => avisar('Não deu para gravar agora. Confira a internet e tente de novo.', 'alerta');
+  const pinta = () => { const t = ttlCfg()[cid], S = q => d.querySelector(q), op = [['emi', 'Emissões dos últimos 12 meses'], ['cpf', 'CPFs já usados em cada programa'], ['venc', 'Milhas a vencer']];
+    d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-chave"/></svg></span><div><h2>Página do titular</h2><p>${esc(nomeCurto(c.nome))}</p></div></div></div>
+      <div class="dr-corpo"><div class="eq-vista ttl">${t ? `<div class="ttl-lin"><span><b>Endereço</b><small>${est ? (est.acessos ? `Aberto ${est.acessos} ${est.acessos === 1 ? 'vez' : 'vezes'} · última em ${new Date(est.ultimo_acesso).toLocaleDateString('pt-BR')}` : 'Ainda não foi aberto') : '&nbsp;'}</small></span><span class="ttl-bts" style="flex:none"><button type="button" class="bt p" id="ttlVer"><svg><use href="#i-olho"/></svg>Ver</button><button type="button" class="bt p" id="ttlMsg"><svg><use href="#i-copiar"/></svg>Copiar mensagem</button></span></div>
+        <div class="ttl-lin"><span><b>Código</b><small>Mande separado do endereço.</small><span class="cod">${esc(t.codigo)}</span></span><span class="ttl-bts" style="flex:none"><button type="button" class="bt p" id="ttlTroca">Trocar</button><button type="button" class="bt p" id="ttlCod"><svg><use href="#i-copiar"/></svg>Copiar</button></span></div>`
+        : `<p>${esc(nomeCurto(c.nome))} acompanha a própria conta pelo celular, com um código de 6 números. Ele só lê, não altera nada.</p>`}
+        <div class="ttl-op"><b>Além do saldo, mostrar:</b>${op.map(([k, n]) => `<label><input type="checkbox" data-v="${k}"${ver[k] ? ' checked' : ''}>${n}</label>`).join('')}</div>
+        <p>Nunca aparecem: nome de cliente, localizador, preço, custo nem lucro.</p></div></div>
+      <footer class="dr-pe">${t ? '<button type="button" class="bt vermelho-solido" id="ttlFim">Desligar página</button>' : ''}<button type="button" class="bt perigo" id="ttlF">Fechar</button>${t ? '' : '<button type="button" class="bt primario" id="ttlCria"><svg><use href="#i-ok"/></svg>Criar página</button>'}</footer></div>`;
+    S('#ttlF').onclick = () => d.close();
+    d.querySelectorAll('[data-v]').forEach(x => x.onchange = async () => { ver = {...ver, [x.dataset.v]:x.checked}; if (!t) return; const a = t.ver; t.ver = ver; x.disabled = true; if (await ttlEnviar(cid, {ja:1})){ salvar(); avisar('Página atualizada.', 'ok'); } else { t.ver = ver = a; x.checked = !x.checked; falha(); } x.disabled = false; });
+    if (S('#ttlCria')) S('#ttlCria').onclick = async ev => { const b = ev.currentTarget; b.disabled = true; const nv = {id:ttlSorte(28, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'), codigo:ttlSorte(6, '0123456789'), ver};
+      if (!await ttlEnviar(cid, {t:nv, codigo:nv.codigo})){ b.disabled = false; return falha(); } DB.cfg = DB.cfg || {}; DB.cfg.titulares = {...ttlCfg(), [cid]:nv}; salvar(); est = {acessos:0}; pinta(); renderSaldo(); avisar('Página criada.', 'ok'); };
+    if (!t) return;
+    S('#ttlVer').onclick = () => window.open(ttlLink(t.id), '_blank', 'noopener');
+    S('#ttlCod').onclick = () => copia(t.codigo, 'Código copiado.');
+    S('#ttlMsg').onclick = () => copia(`Olá, ${ttlDados(c, {}).nome}!\n\nAgora você acompanha os saldos e as emissões da sua conta por aqui:\n${ttlLink(t.id)}\n\nVou te mandar o código de acesso em outra mensagem.`, 'Mensagem copiada. Depois, mande o código em outra.');
+    S('#ttlTroca').onclick = async ev => { const b = ev.currentTarget, a = t.codigo, nv = ttlSorte(6, '0123456789'); b.disabled = true; if (!await ttlEnviar(cid, {codigo:nv})){ b.disabled = false; return falha(); } t.codigo = nv; salvar(); pinta(); avisar('Código trocado. O antigo não abre mais.', 'ok'); };
+    S('#ttlFim').onclick = () => { d.close(); confirmar('Desligar a página?', `O endereço para de abrir e os dados saem do servidor. ${esc(nomeCurto(c.nome))} precisará de um endereço novo se você criar outra vez.`, async () => { if (!await ttlEnviar(cid, {ativo:false})) return falha(); delete DB.cfg.titulares[cid]; salvar(); est = null; renderSaldo(); avisar('Página desligada.', 'ok'); }, 'Desligar', false); };
+  };
+  pinta(); if (!d.open){ d.showModal(); travarFundo(true); }
+  if (ttlCfg()[cid]) contaRest('GET', `/rest/v1/torre_titulares?select=acessos,ultimo_acesso&id=eq.${ttlCfg()[cid].id}`).then(r => { if (r.ok && r.j && r.j[0] && d.open && ttlCfg()[cid]){ est = r.j[0]; pinta(); } }, () => {});
+}
 </script>
 <script id="calma-js">
 (function(){
