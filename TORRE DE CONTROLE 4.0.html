@@ -93389,6 +93389,11 @@ function ctDaEmissao(c, e){
   const v = l.filter(x => x.cat !== 'torre' && x.cat !== 'educacao'); const b = v.length ? v : l;
   return b.filter(x => !x.inicio || !e.data || x.inicio <= e.data).pop() || b[0];
 }
+/* vendas a cliente que ainda não tem ficha (30/12/2026, com o sim do Jadiel): ficavam de fora do Balanço. Emissão ligada a uma ficha ou a um contrato já entra por lá */
+function balSoltas(){
+  const lig = new Set(); gcDB().forEach(c => (c.emissoes || []).forEach(e => { if (e.reservaId) lig.add(e.reservaId); })); ctDB().forEach(c => (c.emitidos || []).forEach(i => lig.add(i)));
+  return (DB.reservas || []).filter(r => r.quem === 'terceiro' && r.status !== 'cancelada' && !lig.has(r.id) && (Number(r.cobrado) || 0) > 0);
+}
 /* cada dinheiro numa linha: a emissão vira milhas + serviço; o recebimento entra na fonte dele */
 function balLinhas(){
   const out = [], poe = (ct, fonte, data, desc, v) => out.push(Object.assign({ct, cat:ct.cat, fonte, data:String(data || ''), ym:String(data || '').slice(0, 7), desc}, v, {bolso:centavos(v.lucro - v.pendente)}));
@@ -93411,6 +93416,10 @@ function balLinhas(){
     const v = centavos(Number(r.cobrado) || 0), cu = centavos(custoVenda(r)), l = centavos(v - cu), ok = vendaRecebida(r);
     poe(ct, 'milhas', String(r.criada || r.data || '').slice(0, 10), r.desc || r.trajeto || 'Passagem', {vendido:v, custo:cu, lucro:l, falta:ok ? 0 : v, pendente:ok ? 0 : Math.max(0, l), emis:1, ref:r.id});
   }));
+  balSoltas().forEach(r => {
+    const nome = String(r.cliente || 'Sem nome').trim(), v = centavos(Number(r.cobrado) || 0), cu = centavos(custoVenda(r)), l = centavos(v - cu), ok = vendaRecebida(r);
+    poe({id:'sf|' + nome, cat:'avulsa', nome, titulo:'Sem ficha', semFicha:true}, 'milhas', String(r.criada || r.data || '').slice(0, 10), String(r.desc || r.trajeto || 'Passagem').split(' · ')[0], {vendido:v, custo:cu, lucro:l, falta:ok ? 0 : v, pendente:ok ? 0 : Math.max(0, l), emis:1, ref:r.id});
+  });
   return out;
 }
 function balSomar(ls){ const s = k => centavos(soma(ls.map(x => x[k]))); return {n:new Set(ls.map(x => x.ref)).size, vendido:s('vendido'), custo:s('custo'), lucro:s('lucro'), bolso:s('bolso'), falta:s('falta')}; }
@@ -93474,10 +93483,10 @@ function balResultado(el, pe){
   el.querySelectorAll('[data-bcat]').forEach(b => b.onclick = () => vai({cat:b.dataset.bcat, ver:'ct'}));
   el.querySelectorAll('[data-bfonte]').forEach(b => b.onclick = () => vai({fonte:b.dataset.bfonte, ver:'ct'}));
   el.querySelectorAll('[data-bmes]').forEach(b => b.onclick = () => vai({sel:b.dataset.bmes, ver:'ct'}));
-  el.querySelectorAll('[data-bct]').forEach(b => b.onclick = () => ctEditar(b.dataset.bct));
+  el.querySelectorAll('[data-bct]').forEach(b => b.onclick = () => b.dataset.bct.startsWith('sf|') ? window.agSemFicha && agSemFicha(b.dataset.bct.slice(3)) : ctEditar(b.dataset.bct));
   pe.innerHTML = `<button type="button" class="bt primario" id="balCsv"${alvo.length ? '' : ' disabled'}><svg><use href="#i-baixar"/></svg>Baixar planilha</button>`;
   pe.querySelector('#balCsv').onclick = () => balPlanilha(alvo, p.modo === 'tudo' ? 'desde-o-inicio' : p.sel || String(p.ano));
-  el.querySelector('#balComo').onclick = () => { const cx = el.querySelector('.bal-como'); if (cx) return cx.remove(); el.insertAdjacentHTML('afterbegin', '<div class="bal-como ge-alerta info"><svg><use href="#i-info"/></svg><span>As emissões entram sozinhas, no mês da emissão: a margem das milhas vai para <b>Milhas da VEM</b> e a Taxa VEM para <b>Serviço</b>. Comissão, serviço de hotel e outros recebimentos entram pelo contrato. As vendas da Hotmart entram pela planilha, com a taxa dela já descontada do lucro. <b>Já no bolso</b> é o lucro tirando o que ainda falta receber.</span></div>'); el.closest('.dr-corpo').scrollTop = 0; };
+  el.querySelector('#balComo').onclick = () => { const cx = el.querySelector('.bal-como'); if (cx) return cx.remove(); el.insertAdjacentHTML('afterbegin', '<div class="bal-como ge-alerta info"><svg><use href="#i-info"/></svg><span>As emissões entram sozinhas, no mês da emissão: a margem das milhas vai para <b>Milhas da VEM</b> e a Taxa VEM para <b>Serviço</b>. Comissão, serviço de hotel e outros recebimentos entram pelo contrato. Venda a quem ainda não tem ficha entra como <b>Viagem avulsa</b>. As vendas da Hotmart entram pela planilha, com a taxa dela já descontada do lucro. <b>Já no bolso</b> é o lucro tirando o que ainda falta receber.</span></div>'); el.closest('.dr-corpo').scrollTop = 0; };
 }
 /* listas em páginas: a janela não cresce com o número de contratos */
 function balPaginas(l, p){
@@ -95837,6 +95846,14 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
 .cv-et{ display:flex; flex-wrap:wrap; gap:6px; } .cv-et i{ padding:4px 10px; border-radius:99px; font-style:normal; font-weight:600; font-size:calc(12.5px * var(--esc)); color:color-mix(in srgb, var(--c) 72%, var(--giz)); background:color-mix(in srgb, var(--c) 15%, transparent); } .cv-et .sf{ --c:var(--grafite); } .cv-f{ color:#D9622B; font-weight:600; }
 .bv{ display:block; } .bv .dr-corpo{ padding:0 !important; overflow:visible !important; max-height:none !important; } .bv .bal-pe{ margin:0; } .bv .ag-cab{ margin-bottom:16px; }
 #p-ag-hoje > .sec-cab + .ag-num, #p-ag-hoje > .ag-num{ margin-top:14px !important; }
+/* contrato e fechamento */
+@media (max-width:640px){ .fm-t thead{ display:none; } .fm-t tbody tr{ display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; padding:11px 0; } .fm-t tbody th{ grid-row:1 / 3; padding:0 12px 0 0; } .fm-t tbody td{ padding:0; } .fm-t td:last-child{ grid-column:2; font-size:calc(13px * var(--esc)) !important; } .fm-t td:last-child::before{ content:attr(data-m) ': '; } }
+@media (min-width:861px){ #p-ag-contratos .ag-num{ grid-template-columns:repeat(3, minmax(0,1fr)); } }
+@media (max-width:860px){ #p-ag-contratos .ag-num{ grid-template-columns:repeat(3, minmax(0,1fr)); } #p-ag-contratos .ag-num > div{ padding:12px 10px; } }
+.ag-ck{ display:flex; align-items:center; gap:11px; min-height:46px; margin-top:8px; cursor:pointer; color:var(--giz); font-weight:600; font-size:calc(14.5px * var(--esc)); } .ag-ck input{ width:20px; height:20px; margin:0; accent-color:#1fa971; }
+.ag-avi{ display:grid; gap:4px; margin-top:16px; padding:14px 16px; border-left:4px solid #C98A00; border-radius:4px 14px 14px 4px; background:color-mix(in srgb, #C98A00 10%, transparent); font-size:calc(14.5px * var(--esc)); line-height:1.5; color:var(--giz); }
+.ctr-tr{ display:block; width:100%; max-width:320px; margin:4px auto 10px; border-radius:14px; background:#fbfaf6; } .ctr-tr path{ fill:none; stroke:#14214d; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+.fm-t{ width:100%; border-collapse:collapse; font-size:calc(14.5px * var(--esc)); } .fm-t th{ text-align:left; font-weight:500; color:var(--grafite); padding:11px 0; } .fm-t :is(td, thead th:not(:first-child)){ text-align:right; white-space:nowrap; padding-left:10px; } .fm-t td{ font-weight:600; color:var(--giz); font-variant-numeric:tabular-nums; } .fm-t td:last-child{ font-weight:400; color:var(--grafite); } .fm-t tbody tr{ border-top:1px solid var(--fio); } .fm-t .t :is(th, td){ font-weight:700; color:var(--giz); font-size:calc(16px * var(--esc)); }
 /* passos, raio-x, metas e caixa */
 @media (max-width:760px){ .ag-l2{ grid-template-columns:auto minmax(0,1fr) !important; } .ag-l2 > .ag-bts{ grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr; width:100%; } .ag-l2 > .ag-bts .bt{ width:100%; }
 }
@@ -95888,12 +95905,12 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
 
   /* ── área, tela e botões ──────────────────────────────────────────────────── */
   TITULOS.agencia = ['Atendimento', 'Pedidos, viagens e contas dos clientes'];
-  AREAS.push({k:'agencia', n:'Atendimento', sub:'Agência VEM', ic:'#i-bilhete', vistas:['agencia'], menu:[{g:'', itens:[['agencia', 'ag-hoje', 'Hoje', '#i-alvo'], ['agencia', 'ag-pedidos', 'Pedidos', '#i-etiqueta'], ['agencia', 'ag-viagens', 'Agenda', '#i-calendario'], ['agencia', 'ag-contas', 'Contas', '#i-carteira']]}]});
+  AREAS.push({k:'agencia', n:'Atendimento', sub:'Agência VEM', ic:'#i-bilhete', vistas:['agencia'], menu:[{g:'', itens:[['agencia', 'ag-hoje', 'Hoje', '#i-alvo'], ['agencia', 'ag-pedidos', 'Pedidos', '#i-etiqueta'], ['agencia', 'ag-viagens', 'Agenda', '#i-calendario'], ['agencia', 'ag-contratos', 'Contrato digital', '#i-documento'], ['agencia', 'ag-contas', 'Contas', '#i-carteira']]}]});
   /* Clientes e Balanço deixam de ser janela e viram área, com menu à esquerda como o resto (29/12/2026, 12h31, pedido do Jadiel) */
   TITULOS.clivem = ['Clientes', 'Quem a VEM atende, por categoria']; TITULOS.balvem = ['Balanço', 'O que a empresa ganhou'];
   const CVS = [['cv-todos', 'Todos os clientes', '#i-usuarios'], ['cv-avulsa', 'Viagem avulsa', '#i-aviao'], ['cv-gestao', 'Gestão anual', '#i-carteira'], ['cv-educacao', 'Mentoria e turma', '#i-bussola'], ['cv-torre', 'Assinantes', '#i-estrela']];
   const BVS = [['bv-resultado', 'Resultado', '#i-grafico'], ['bv-contratos', 'Contratos', '#i-documento'], ['bv-hotmart', 'Hotmart', '#i-carrinho']];
-  Object.assign(CURTO_ITEM, {'Todos os clientes':'Todos', 'Viagem avulsa':'Avulsa', 'Gestão anual':'Gestão', 'Mentoria e turma':'Mentoria', 'Metas e caixa':'Metas', 'Contratos':'Contrato', 'Imposto de Renda':'Imposto'});
+  Object.assign(CURTO_ITEM, {'Contrato digital':'Contrato', 'Todos os clientes':'Todos', 'Viagem avulsa':'Avulsa', 'Gestão anual':'Gestão', 'Mentoria e turma':'Mentoria', 'Metas e caixa':'Metas', 'Contratos':'Contrato', 'Imposto de Renda':'Imposto'});
   AREAS.push({k:'ag-clientes', n:'Clientes', sub:'Por categoria', ic:'#i-clientes', vistas:['clivem'], menu:[{g:'Categorias', itens:CVS.map(x => ['clivem', ...x])}, {g:'Cadastro', itens:[['clientes', 'bl-clientes', 'Passageiros', '#i-bilhete']]}]});
   AREAS.push({k:'ag-balanco', n:'Balanço', sub:'Dinheiro da VEM', ic:'#i-grafico', vistas:['balvem'], menu:[{g:'Resultado', itens:[['balvem', ...BVS[0]], ['agencia', 'ag-metas', 'Metas e caixa', '#i-trofeu']]}, {g:'Controle', itens:BVS.slice(1).map(x => ['balvem', ...x])}, {g:'Fiscal', itens:[['imposto', 'bl-ir', 'Imposto de Renda', '#i-imposto']]}]});
   document.querySelector('main.palco').insertAdjacentHTML('beforeend', `<section class="vista" id="v-clivem"><div class="abas" data-grupo="clivem">${CVS.map((x, i) => `<button class="aba${i ? '' : ' on'}" data-aba="${x[0]}">${x[1]}</button>`).join('')}</div>${CVS.map((x, i) => `<div class="painel-aba${i ? '' : ' on'}" id="p-${x[0]}"></div>`).join('')}</section>
@@ -95907,7 +95924,7 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
     NEG.n = on ? 'Vendas' : NEG0.n; C.vistas = on ? ['clivem', 'clientes'] : ['clivem']; B.vistas = on ? ['balvem', 'agencia', 'imposto'] : ['balvem'];
     const b = document.querySelector('#trilhoNav .tb[data-area="negocio"]'); if (b) b.dataset.vista = on ? 'prateleira' : 'clientes'; return true;
   }
-  document.querySelector('main.palco').insertAdjacentHTML('beforeend', `<section class="vista" id="v-agencia"><div class="abas" data-grupo="agencia">${['hoje', 'pedidos', 'viagens', 'contas', 'metas'].map((a, i) => `<button class="aba${i ? '' : ' on'}" data-aba="ag-${a}">${a}</button>`).join('')}</div>${['hoje', 'pedidos', 'viagens', 'contas', 'metas'].map((a, i) => `<div class="painel-aba${i ? '' : ' on'}" id="p-ag-${a}"></div>`).join('')}</section>`);
+  document.querySelector('main.palco').insertAdjacentHTML('beforeend', `<section class="vista" id="v-agencia"><div class="abas" data-grupo="agencia">${['hoje', 'pedidos', 'viagens', 'contratos', 'contas', 'metas'].map((a, i) => `<button class="aba${i ? '' : ' on'}" data-aba="ag-${a}">${a}</button>`).join('')}</div>${['hoje', 'pedidos', 'viagens', 'contratos', 'contas', 'metas'].map((a, i) => `<div class="painel-aba${i ? '' : ' on'}" id="p-ag-${a}"></div>`).join('')}</section>`);
   document.getElementById('trilhoNav').insertAdjacentHTML('beforeend', `<button type="button" class="tb ag-b" data-area="agencia" data-vista="agencia" aria-label="Atendimento"><svg><use href="#i-bilhete"/></svg><span class="sg"><span class="sg-longo">Atendimento</span><span class="sg-curto">Atender</span></span></button>
     <button type="button" class="tb ag-b ag-cli" data-area="ag-clientes" aria-label="Clientes"><svg><use href="#i-clientes"/></svg><span class="sg">Clientes</span></button>
     <button type="button" class="tb ag-b ag-bal" data-area="ag-balanco" aria-label="Balanço"><svg><use href="#i-grafico"/></svg><span class="sg">Balanço</span></button>`);
@@ -96043,7 +96060,7 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
     const prox = !perd && ix < 3 ? ETAPAS[ix + 1] : null, txt = mensagem(p);
     const d = janela('dlgPedido', 'etiqueta', p.nome, rota(p), `${perd ? `<p style="margin:0 0 16px"><span class="ag-tag" style="--c:#D9622B">Não fechou: ${esc(p.motivo || 'Outro')}</span></p>` : `<div class="ag-pas">${ETAPAS.map((e, i) => `<button type="button" data-et="${e[0]}" class="${i < ix ? 'ja' : i === ix ? 'ja eu' : ''}"${i === ix ? ' aria-current="step"' : ''}><i>${i < ix || p.etapa === 'fechado' ? '<svg><use href="#i-ok"/></svg>' : i + 1}</i>${e[1]}</button>`).join('')}</div>`}
       <div class="ag-dd">${D.map(x => `<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}${p.obs ? `<div class="w"><span>Contou</span><b>${esc(p.obs)}</b></div>` : ''}</div>
-      <div class="ag-bts"><a class="bt zap" target="_blank" rel="noopener" href="${esc(wa(p.zap, txt))}" data-zap><svg><use href="#i-seta-d"/></svg>Abrir WhatsApp</a>${perd ? '<button type="button" class="bt primario" data-et="cotando">Reabrir</button>' : p.etapa === 'fechado' ? `<button type="button" class="bt primario" data-cli>${c ? 'Ficha do Cliente' : 'Virar Cliente'}</button>` : `<button type="button" class="bt primario" data-et="${prox[0]}">Passar para ${prox[1]}</button>`}${p.etapa === 'cotando' ? '<button type="button" class="bt" data-cotar>Montar Cotação</button>' : ''}</div>
+      <div class="ag-bts"><a class="bt zap" target="_blank" rel="noopener" href="${esc(wa(p.zap, txt))}" data-zap><svg><use href="#i-seta-d"/></svg>Abrir WhatsApp</a>${perd ? '<button type="button" class="bt primario" data-et="cotando">Reabrir</button>' : p.etapa === 'fechado' ? `<button type="button" class="bt primario" data-cli>${c ? 'Ficha do Cliente' : 'Virar Cliente'}</button>` : `<button type="button" class="bt primario" data-et="${prox[0]}">Passar para ${prox[1]}</button>`}${p.etapa === 'cotando' ? '<button type="button" class="bt" data-cotar>Montar Cotação</button>' : ''}${p.etapa === 'enviada' || p.etapa === 'fechado' ? '<button type="button" class="bt" data-ctr>Fazer Contrato</button>' : ''}</div>
       ${(p.tarefas || []).length ? `<section class="ag-tar"><h3>Próximos passos <span>${p.tarefas.filter(x => x.ok).length} de ${p.tarefas.length}</span></h3>${p.tarefas.slice().sort((a, b) => (a.ok ? 1 : 0) - (b.ok ? 1 : 0) || a.data.localeCompare(b.data)).map(x => `<label class="${x.ok ? 'ok' : x.data < hojeISO() ? 'tarde' : ''}"><input type="checkbox" data-tar="${esc(x.id)}"${x.ok ? ' checked' : ''}><span>${esc(x.t)}</span><small>${x.data === hojeISO() ? 'Hoje' : esc(dataCurta(x.data))}</small></label>`).join('')}</section>` : ''}
       ${perd || p.etapa === 'fechado' ? '' : raioX(p)}
       <details class="ag-cx"><summary>Ver a mensagem pronta</summary><div><pre style="margin:0;white-space:pre-wrap;font:inherit;font-size:calc(14.5px * var(--esc));line-height:1.5;color:var(--giz)">${esc(txt)}</pre></div></details>
@@ -96062,6 +96079,7 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
     if (q('[data-nao]')) q('[data-nao]').onclick = () => { const m = janela('dlgPedMotivo', 'x', 'Por que não fechou?', p.nome, `<div class="ag-lista">${MOTIVOS.map((t, i) => `<button type="button" class="ag-li" data-i="${i}">${ic('x', '#D9622B')}<span><b>${t}</b></span></button>`).join('')}</div>`); m.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { m.close(); mover(id, 'perdido', MOTIVOS[+b.dataset.i]); }); };
     if (q('[data-ex]')) q('[data-ex]').onclick = () => { const m = janela('dlgPedConf', 'lixo', 'Excluir este pedido?', p.nome, '<p style="margin:0;font-size:calc(15px * var(--esc));line-height:1.55;color:var(--giz)">O pedido sai da Torre e da caixa de entrada do site.<br>Não dá para desfazer.</p>', '<button type="button" class="bt vermelho-solido" data-sim>Excluir</button>');
       m.querySelector('[data-sim]').onclick = () => { m.close();  DB.pedidos = peds().filter(x => x.id !== id); (DB.cfg.pedFora = (DB.cfg.pedFora || []).slice(-200)).push(id); salvar(); d.close(); agPintar(); if (contaAtiva()) contaRest('DELETE', `/rest/v1/vem_pedidos?id=eq.${encodeURIComponent(id)}`).catch(() => {}); }; };
+    if (q('[data-ctr]')) q('[data-ctr]').onclick = () => { d.close(); agContrato({nome:p.nome, zap:p.zap, viagem:[`Viagem ${rota(p)}`, datas(p), quantos(p)].filter(Boolean).join(', ')}); };
     if (q('[data-cotar]')) q('[data-cotar]').onclick = () => { d.close(); cotar(p); };
     if (q('[data-cli]')) q('[data-cli]').onclick = () => { d.close(); if (c) return acpAbrirCliente(c.id); virar(p); };
   };
@@ -96171,13 +96189,16 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
   function aVir(de, ate){
     const L = []; cxs().forEach(c => dias(c, de < c.data ? c.data : de, ate).forEach(x => { if (!(c.pagos || {})[x]) L.push({id:c.id + x, data:x, tipo:c.tipo, t:c.titulo, v:+c.valor || 0, f:() => agCaixa(c.id, x)}); }));
     devem().forEach(x => { if (x.prev && x.prev >= de && x.prev <= ate) L.push({id:x.e.id, data:x.prev, tipo:'e', t:gcNomeTela(x.c), v:x.v, f:() => agPrev(x)}); });
+    soltas().forEach(r => { if (!vendaRecebida(r) && r.creditoEm && r.creditoEm >= de && r.creditoEm <= ate) L.push({id:r.id, data:r.creditoEm, tipo:'e', t:titulo(r.cliente || 'Venda'), v:Number(r.cobrado) || 0, f:() => abrirFichaReserva(r.id)}); });
     return L.sort((a, b) => a.data.localeCompare(b.data));
   }
+  const soltas = () => typeof balSoltas === 'function' ? balSoltas() : [];
   const devem = () => gcDB().flatMap(c => geDoCliente(c).map(e => ({c, e, v:geCalc(e, c).aReceber, prev:(DB.cfg.agPrev || {})[e.id] || ''}))).filter(x => x.v > 0.009);
   /* o que já entrou ou saiu, no dia em que aconteceu */
   function foi(){
     const L = []; gcDB().forEach(c => geDoCliente(c).forEach(e => { const v = geCalc(e, c).recebido; if (v > 0.009) L.push({data:e.recebidoEm || e.data || '', tipo:'e', v}); }));
     ctReceitas().forEach(x => { if (x.sit !== 'estornada' && x.recebido) L.push({data:x.data || '', tipo:'e', v:+x.valor || 0}); });
+    soltas().forEach(r => { if (vendaRecebida(r)) L.push({data:r.creditoEm, tipo:'e', v:Number(r.cobrado) || 0}); });
     cxs().forEach(c => Object.values(c.pagos || {}).forEach(y => L.push({data:y, tipo:c.tipo, v:+c.valor || 0}))); return L.filter(x => x.data);
   }
   function agPrev(x){
@@ -96377,13 +96398,131 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
     if (!x){ x = document.createElement('div'); x.id = 'dlgBalanco'; x.className = 'eq gc bal bv'; x.innerHTML = '<div class="ag-cab"><h2 class="igual"></h2><span id="balPe" class="bal-pe"></span></div><div class="dr-corpo"><div id="balCorpo"></div></div><button type="button" id="balF" hidden></button>'; Object.defineProperty(x, 'open', {get:() => vistaAtual === 'balvem'}); x.close = () => {}; }
     if (x.parentElement !== d) d.appendChild(x); x.querySelector('h2').textContent = BVS.find(y => y[0] === 'bv-' + k)[1];
     if (!_bal || _bal.aba !== k){ const h = hojeISO(); _bal = {aba:k, modo:'ano', ano:+h.slice(0, 4), ym:h.slice(0, 7), cat:'', fonte:'', sel:'', ver:'mes', pg:0, est:'conta', hm:null}; if (k === 'hotmart' || k === 'resultado') hmSincronizar(true); }
-    balDesenhar();
+    balDesenhar(); if (k === 'resultado'){ const pe = document.getElementById('balPe'); if (pe && !pe.querySelector('[data-fm]')){ pe.insertAdjacentHTML('afterbegin', '<button type="button" class="bt" data-fm><svg><use href="#i-calendario"/></svg>Fechamento do Mês</button>'); pe.querySelector('[data-fm]').onclick = () => fechamento(_bal && _bal.sel && _bal.sel.length === 7 ? _bal.sel : ''); } }
   }
   { const o = balAbrir; balAbrir = function(aba){ if (aba === 'estoque'){ document.querySelectorAll('dialog[open]').forEach(d => d.close()); irPara('prateleira'); return ptEscolherAba('prateleira'); } if (!soVem() || !logada()) return o.apply(this, arguments); document.querySelectorAll('dialog[open]').forEach(d => d.close()); _bal = null; irItemMenu('balvem', 'bv-' + (aba || 'resultado')); }; }
   /* fechou uma janela por cima da tela: a lista pode ter mudado */
   document.addEventListener('close', ev => { if (ev.target && ev.target.tagName === 'DIALOG' && (vistaAtual === 'clivem' || vistaAtual === 'balvem')) setTimeout(agPintar, 0); }, true);
+  window.agSemFicha = n => { const k = semAcento(String(n || '')).toLowerCase().replace(/\s+/g, ' ').trim(), p = gente().find(x => x.ch.includes(k)); if (p) p.f(); };
+  /* ── Contrato digital (30/12/2026): o cliente lê e assina em torre-app/c/#...; texto, assinatura e provas ficam no servidor (vem_contratos), só o dono lê ── */
+  const CTR_M = {
+    avulsa:['Viagem avulsa', `1. Quem contrata
+Cliente: {nome}
+VEM · Viagens & Experiências com Milhas, CNPJ 39.294.683/0001-72, com Cadastur de Agência de Turismo. WhatsApp (71) 98275-8060.
+
+2. O que a VEM vai fazer
+{viagem}
+
+3. Quanto custa e como pagar
+Valor: {valor}
+Pagamento: {pagamento}
+O preço e as vagas só ficam garantidos depois da emissão ou da reserva.
+
+4. O que a VEM não faz
+A VEM não é companhia aérea, hotel nem operadora. Cada serviço é prestado pelo fornecedor, com as regras dele.
+
+5. Se você desistir
+• Antes da emissão: a VEM devolve tudo.
+• Até 7 dias depois de contratar: a VEM devolve o serviço e o que a companhia reembolsar.
+• Depois de 7 dias: o serviço não volta. A VEM repassa o que a companhia reembolsar, já sem as taxas dela.
+• Se a companhia cancelar ou mudar o voo: a VEM cuida da troca ou do reembolso sem cobrar de novo.
+• Se você não comparecer: vale só o que a companhia devolver.
+
+6. Seus documentos
+Confira se o nome está igual ao documento antes da emissão. Passaporte, visto, vacina e autorização de menor são responsabilidade do viajante. A VEM avisa o que for exigido.
+
+7. Seus dados
+A VEM usa os seus dados só para organizar a viagem e passa a cada fornecedor apenas o necessário para a reserva.
+
+8. Assinatura
+As duas partes aceitam a assinatura eletrônica deste contrato. Ficam registrados o nome, o CPF, a data e a hora, o endereço de internet e o aparelho de quem assinou.`],
+    gestao:['Gestão anual', `1. Quem contrata
+Cliente: {nome}
+VEM · Viagens & Experiências com Milhas, CNPJ 39.294.683/0001-72, com Cadastur de Agência de Turismo. WhatsApp (71) 98275-8060.
+
+2. O que a VEM vai fazer
+{viagem}
+
+3. Quanto custa e como pagar
+Valor: {valor}
+Pagamento: {pagamento}
+Cada emissão feita pela VEM paga a sua taxa de serviço, informada antes. Metade das mensalidades já pagas vira desconto nessa taxa, uma vez só.
+
+4. Se você cancelar
+• Até 7 dias depois de assinar: a VEM devolve tudo.
+• Depois dos 7 dias: você pode cancelar quando quiser e para de pagar dali para a frente. O que já foi pago não volta.
+• Se a VEM não fizer o trabalho de um mês, devolve a mensalidade desse mês.
+• Viagem já emitida continua com o suporte da VEM até a volta.
+
+5. Garantia
+Se, na emissão, a economia não cobrir tudo o que você pagou à VEM, a VEM devolve a diferença, até o valor das mensalidades.
+
+6. Suas contas e suas milhas
+As milhas são suas e ficam nas suas contas. A VEM não promete ganho de dinheiro com milhas.
+
+7. Seus dados
+A VEM usa os seus dados só para cuidar das suas milhas e viagens e passa a cada fornecedor apenas o necessário.
+
+8. Assinatura
+As duas partes aceitam a assinatura eletrônica deste contrato. Ficam registrados o nome, o CPF, a data e a hora, o endereço de internet e o aparelho de quem assinou.`]};
+  let _ctr = null, _ctrErro = false, _ctrLendo = 0;
+  const ctrMod = k => (DB.cfg.agCtrMod || {})[k] || CTR_M[k][1], ctrLink = id => location.origin + location.pathname.replace(/index\.html$/, '').replace(/\/?$/, '/') + 'c/#' + id, ctrDH = x => new Date(x).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'}).replace(',', ' às');
+  const ctrSit = c => c.assinado_em ? ['Assinado', '#1fa971', 'ok', `em ${ctrDH(c.assinado_em)}`] : c.cancelado_em ? ['Cancelado', '#8a93a6', 'x', `em ${ctrDH(c.cancelado_em)}`] : c.visto_em ? ['Aberto pelo cliente', '#C98A00', 'olho', `${ctrDH(c.visto_em)} · ${plural(c.vistas, 'vez', 'vezes')}`] : ['Enviado', '#3D7BF0', 'subir', `criado em ${ctrDH(c.criado)}`];
+  async function ctrLer(){
+    if (!soVem() || !contaAtiva() || Date.now() - _ctrLendo < 4000) return; _ctrLendo = Date.now();
+    try { const r = await contaRest('GET', '/rest/v1/vem_contratos?select=id,ref,nome,zap,titulo,criado,visto_em,vistas,assinado_em,cancelado_em&order=criado.desc&limit=300'); if (!r.ok || !Array.isArray(r.j)) throw 0; _ctr = r.j; _ctrErro = false; } catch(_){ _ctrErro = true; }
+    const el = document.getElementById('p-ag-contratos'); if (el && vistaAtual === 'agencia' && el.classList.contains('on')) contratos(el, true);
+  }
+  setInterval(() => { if (!document.hidden && logada()) ctrLer(); }, 3e5); document.addEventListener('torre:pronta', () => setTimeout(ctrLer, 9000)); addEventListener('focus', () => { if (_ctr) ctrLer(); });
+  function contratos(d, ja){
+    if (!ja) ctrLer(); const L = _ctr || [], n = f => L.filter(f).length, ab = x => !x.assinado_em && !x.cancelado_em;
+    d.innerHTML = `<div class="ag-cab"><h2 class="igual">Contrato digital</h2><button type="button" class="bt" data-mod><svg><use href="#i-copiar"/></svg>Modelos</button><button type="button" class="bt primario" data-novo><svg><use href="#i-mais"/></svg>Novo Contrato</button></div>
+      ${L.length ? `<div class="ag-num cv-num">${[[n(x => ab(x) && !x.visto_em), 'enviados', 'subir', '#3D7BF0'], [n(x => ab(x) && x.visto_em), 'abertos pelo cliente', 'olho', '#C98A00'], [n(x => x.assinado_em), 'assinados', 'ok', '#1fa971']].map(x => `<div style="--c:${x[3]}">${ic(x[2], x[3])}<b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div>
+      <div class="ag-lista">${L.map((c, i) => { const s = ctrSit(c); return `<button type="button" class="ag-li" data-i="${i}" style="--c:${s[1]}">${ic(s[2], s[1])}<span><b>${esc(c.nome)}</b><small>${esc(c.titulo)}<br>${s[3]}</small></span><span class="ag-tag" style="--c:${s[1]}">${s[0]}</span></button>`; }).join('')}</div>` : _ctr ? vz('Nenhum contrato ainda', 'O cliente recebe um link, lê e assina pelo celular. Você vê aqui quando ele abriu e quando assinou.') : _ctrErro ? vz('Não consegui carregar os contratos', 'Confira a internet e abra de novo.') : vz('Carregando os contratos')}`;
+    d.querySelector('[data-novo]').onclick = () => agContrato(); d.querySelector('[data-mod]').onclick = ctrModelos; d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => ctrVer(L[+b.dataset.i]));
+  }
+  const ctrCopia = async (t, m) => { try { await navigator.clipboard.writeText(t); avisar(m, 'ok', 2500); } catch(_){ avisar('O navegador não deixou copiar.', 'alerta'); } };
+  const ctrMsg = c => `Oi, ${pn(titulo(c.nome))}!\nAqui é da VEM.\nO seu contrato está pronto.\nÉ só abrir, ler e assinar pelo celular:\n\n${ctrLink(c.id)}\n\nQualquer dúvida, me chama por aqui.`;
+  function ctrModelos(){
+    let k = 'avulsa'; const d = janela('dlgCtrMod', 'documento', 'Modelos de contrato', 'O texto que entra em todo contrato novo', '', '<button type="button" class="bt" data-volta>Texto Original</button><button type="button" class="bt primario" data-ok>Salvar</button>');
+    const pinta = () => { d.querySelector('.eq-vista').innerHTML = `<div class="ag-seg" style="margin-bottom:14px">${Object.entries(CTR_M).map(([x, y]) => `<button type="button" data-k="${x}" class="${x === k ? 'on' : ''}">${y[0]}</button>`).join('')}</div><textarea id="ctrT" rows="18" style="width:100%;line-height:1.5" aria-label="Texto do modelo">${esc(ctrMod(k))}</textarea><p>A Torre troca sozinha <b>{nome}</b>, <b>{viagem}</b>, <b>{valor}</b> e <b>{pagamento}</b>. Linha que começa com número vira título; com •, vira lista.</p><label class="ag-ck"><input type="checkbox" id="ctrOk"${DB.cfg.agCtrOk ? ' checked' : ''}><span>Um advogado já revisou estes textos</span></label>`; d.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { k = b.dataset.k; pinta(); }); d.querySelector('#ctrOk').onchange = ev => { DB.cfg.agCtrOk = ev.target.checked ? hojeISO() : ''; salvar(); }; };
+    pinta(); d.querySelector('[data-volta]').onclick = () => { d.querySelector('#ctrT').value = CTR_M[k][1]; };
+    d.querySelector('[data-ok]').onclick = () => { const v = d.querySelector('#ctrT').value.trim(); if (v.length < 200) return erroNoCampo(d.querySelector('#ctrT'), 'O texto ficou curto demais.'); DB.cfg.agCtrMod = Object.assign({}, DB.cfg.agCtrMod); if (v === CTR_M[k][1]) delete DB.cfg.agCtrMod[k]; else DB.cfg.agCtrMod[k] = v; salvar(); avisar('Modelo salvo.', 'ok', 2200); };
+  }
+  window.agContrato = function(o = {}){
+    const G = gente(), d = janela('dlgCtr', 'documento', 'Novo contrato', 'Preencha e confira o texto antes de enviar', `<div class="ag-f"><div class="campo w"><label for="ct-m">Tipo</label><select id="ct-m" data-ordem="natural">${Object.entries(CTR_M).map(([k, x]) => `<option value="${k}">${x[0]}</option>`).join('')}</select></div>
+      <div class="campo"><label for="ct-n">Cliente</label><input type="text" id="ct-n" maxlength="120" list="ct-g" autocomplete="off" value="${esc(o.nome || '')}"><datalist id="ct-g">${G.map(p => `<option value="${esc(p.nome)}">`).join('')}</datalist></div><div class="campo"><label for="ct-z">WhatsApp com DDD</label><input type="text" inputmode="tel" id="ct-z" maxlength="22" autocomplete="off" value="${esc(o.zap ? fone(o.zap) : '')}"></div>
+      <div class="campo w"><label for="ct-v">O que a VEM vai fazer</label><textarea id="ct-v" rows="3" maxlength="1500" placeholder="Ex.: Emitir as passagens Salvador → Lisboa, ida em 10/06 e volta em 24/06/2027, para 2 pessoas">${esc(o.viagem || '')}</textarea></div><div class="campo"><label for="ct-q">Valor</label><input type="text" id="ct-q" maxlength="120" autocomplete="off" placeholder="Ex.: R$ 4.800,00 no total"></div><div class="campo"><label for="ct-p">Pagamento</label><input type="text" id="ct-p" maxlength="200" autocomplete="off" placeholder="Ex.: PIX, antes da emissão"></div></div>
+      <details class="ag-cx" style="margin-top:16px"><summary>Ler e ajustar o texto</summary><div><textarea id="ct-t" rows="16" style="width:100%;line-height:1.5" aria-label="Texto do contrato"></textarea></div></details>
+      ${DB.cfg.agCtrOk ? '' : '<div class="ag-avi"><b>Falta a revisão do advogado</b><span>O texto segue as regras de cancelamento da VEM, mas ainda não foi revisado. Depois da revisão, marque em Modelos e o envio é liberado.</span></div>'}`, `<button type="button" class="bt primario" data-ok${DB.cfg.agCtrOk ? '' : ' disabled'}>Criar Link</button>`), q = s => d.querySelector(s); let mexeu = false;
+    const por = () => { if (mexeu) return; const m = {nome:q('#ct-n').value.trim() || '____', viagem:q('#ct-v').value.trim() || '____', valor:q('#ct-q').value.trim() || '____', pagamento:q('#ct-p').value.trim() || '____'}; q('#ct-t').value = ctrMod(q('#ct-m').value).replace(/\{(nome|viagem|valor|pagamento)\}/g, (_, k) => m[k]); };
+    q('#ct-t').oninput = () => { mexeu = true; }; q('#ct-m').onchange = () => { mexeu = false; por(); }; ['n', 'v', 'q', 'p'].forEach(k => q('#ct-' + k).addEventListener('input', por)); q('#ct-n').addEventListener('change', () => { const p = G.find(x => x.nome === q('#ct-n').value); if (p && p.zap && !q('#ct-z').value) q('#ct-z').value = fone(p.zap); }); por();
+    q('[data-ok]').onclick = async ev => { const v = k => q('#ct-' + k).value.trim(); if (v('n').length < 2) return erroNoCampo(q('#ct-n'), 'Escreva o nome do cliente.'); if (v('v').length < 10) return erroNoCampo(q('#ct-v'), 'Conte o que a VEM vai fazer.'); if (!v('q')) return erroNoCampo(q('#ct-q'), 'Escreva o valor.'); if (!v('p')) return erroNoCampo(q('#ct-p'), 'Escreva como será o pagamento.'); if (/____|\{(nome|viagem|valor|pagamento)\}/.test(v('t'))) return avisar('Ainda há espaço em branco no texto do contrato.', 'alerta', 4000);
+      const b = ev.currentTarget, c = {id:ttlSorte(28, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'), nome:v('n'), zap:dig(v('z')), titulo:v('m') === 'gestao' ? 'Contrato de gestão anual' : 'Contrato de viagem'}; if (c.zap.length === 10 || c.zap.length === 11) c.zap = '55' + c.zap; b.disabled = true;
+      let r = null; try { r = await contaRest('POST', '/rest/v1/rpc/vem_contrato_gravar', {p_id:c.id, p_ref:o.ref || '', p_nome:c.nome, p_zap:c.zap, p_titulo:c.titulo, p_texto:v('t')}); } catch(_){} b.disabled = false; if (!r || !r.ok || r.j !== 'ok') return avisar('Não deu para criar agora. Confira a internet e tente de novo.', 'alerta', 4500);
+      d.close(); _ctr = [Object.assign({criado:new Date().toISOString(), vistas:0}, c)].concat(_ctr || []); irItemMenu('agencia', 'ag-contratos'); ctrVer(_ctr[0]); };
+  };
+  async function ctrVer(c){
+    const s = ctrSit(c), ab = !c.assinado_em && !c.cancelado_em, d = janela('dlgCtrVer', 'documento', c.nome, c.titulo, `<div class="ag-dd"><div><span>Situação</span><b style="color:${s[1]}">${s[0]}</b></div><div><span>Criado</span><b>${ctrDH(c.criado)}</b></div>${c.visto_em ? `<div><span>Aberto pela primeira vez</span><b>${ctrDH(c.visto_em)}</b></div><div><span>Vezes que abriu</span><b>${c.vistas}</b></div>` : ''}</div>${ab ? `<div class="ag-bts"><a class="bt zap" target="_blank" rel="noopener" href="${esc(c.zap ? wa(c.zap, ctrMsg(c)) : 'https://wa.me/?text=' + encodeURIComponent(ctrMsg(c)))}"><svg><use href="#i-seta-d"/></svg>Abrir WhatsApp</a><button type="button" class="bt" data-cp><svg><use href="#i-copiar"/></svg>Copiar Link</button></div>` : ''}<div id="ctrP"></div>`, `${ab ? '<button type="button" class="bt vermelho-solido" data-ex>Cancelar Contrato</button>' : ''}${c.cancelado_em ? '' : `<a class="bt" target="_blank" rel="noopener" href="${esc(ctrLink(c.id))}" data-pg>${c.assinado_em ? 'Ver e Imprimir' : 'Ver a Página'}</a>`}`), q = x => d.querySelector(x);
+    if (q('[data-cp]')) q('[data-cp]').onclick = () => ctrCopia(ctrLink(c.id), 'Link copiado.');
+    if (q('[data-ex]')) q('[data-ex]').onclick = async ev => { const b = ev.currentTarget; if (!b.dataset.sim){ b.dataset.sim = 1; b.textContent = 'Confirma?'; return; } let r = null; try { r = await contaRest('POST', '/rest/v1/rpc/vem_contrato_cancelar', {p_id:c.id}); } catch(_){} if (!r || r.j !== true) return avisar('Não deu para cancelar agora.', 'alerta'); d.close(); _ctrLendo = 0; ctrLer(); avisar('Contrato cancelado. O link parou de abrir.', 'ok', 3000); };
+    try { const r = await contaRest('GET', `/rest/v1/vem_contratos?select=texto,hash,ass&id=eq.${c.id}`), x = r.ok && r.j && r.j[0]; if (!x || !q('#ctrP')) return; const a = x.ass, cpf = a && String(a.cpf || '').replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+      q('#ctrP').innerHTML = `${a ? `<div class="eq-tit" style="margin-top:18px">Provas da assinatura</div><svg viewBox="0 0 600 200" class="ctr-tr" role="img" aria-label="Assinatura"><path d="${/^[ML0-9 .]+$/.test(a.traco || '') ? a.traco : ''}"/></svg><div class="ag-dd">${[['Assinado por', a.nome], ['CPF', cpf], ['Quando', ctrDH(c.assinado_em)], ['Endereço de internet', a.ip || 'Não informado'], ['Aparelho', a.aparelho || 'Não informado', 1], ['Código do texto', x.hash, 1]].map(y => `<div${y[2] ? ' class="w"' : ''}><span>${y[0]}</span><b>${esc(y[1])}</b></div>`).join('')}</div>` : ''}<details class="ag-cx" style="margin-top:16px"><summary>Texto do contrato</summary><div><pre style="margin:0;white-space:pre-wrap;font:inherit;line-height:1.5;color:var(--giz)">${esc(x.texto)}</pre></div></details>`; } catch(_){}
+  }
+  /* ── Fechamento do mês: o lucro do Balanço menos as contas pagas, com o mês anterior ao lado ── */
+  function fechamento(k){
+    const h = hojeISO(), m = k || ym(h), ant = ym(acpDia(m + '-01', -1)), B = balLinhas(), R = x => { const T = balSomar(B.filter(y => y.ym === x)), s = soma(cxs().filter(c => c.tipo === 's').flatMap(c => Object.values(c.pagos || {}).filter(y => ym(y) === x).map(() => +c.valor || 0))), e = soma(cxs().filter(c => c.tipo === 'e').flatMap(c => Object.values(c.pagos || {}).filter(y => ym(y) === x).map(() => +c.valor || 0))); return Object.assign(T, {contas:s, outras:e, sobra:centavos(T.lucro + e - s)}); }, A = R(m), Z = R(ant), nm = x => `${MES[+x.slice(5) - 1]} de ${x.slice(0, 4)}`;
+    const cl = {}; B.filter(x => x.ym === m).forEach(x => { const q = titulo(ctQuem(x.ct)); cl[q] = (cl[q] || 0) + x.lucro; }); const top = Object.entries(cl).filter(x => x[1] > 0.009).sort((a, b) => b[1] - a[1]).slice(0, 5), P = peds().filter(p => p.criado && ym(new Date(p.criado).toISOString()) === m), fe = P.filter(p => p.etapa === 'fechado').length;
+    const rp = x => centavos(x.vendido - x.custo - x.lucro), L = [['Vendido', A.vendido, Z.vendido], ['Passagens e taxas repassadas', rp(A), rp(Z), 1], ['Custo da VEM', A.custo, Z.custo, 1], ['Lucro das vendas', A.lucro, Z.lucro], ['Outras entradas', A.outras, Z.outras], ['Contas pagas', A.contas, Z.contas, 1], ['Sobrou para a VEM', A.sobra, Z.sobra, 0, 1]], M = [...new Set(B.map(x => x.ym).filter(x => x && x <= ym(h)).concat(ym(h)))].sort().reverse().slice(0, 24);
+    const d = janela('dlgAgFecha', 'grafico', 'Fechamento do mês', 'Vendas do Balanço menos as contas pagas', `<div class="campo" style="max-width:260px;margin-bottom:14px"><label for="fmM">Mês</label><select id="fmM" data-ordem="natural">${M.map(x => `<option value="${x}"${x === m ? ' selected' : ''}>${nm(x)}</option>`).join('')}</select></div>
+      <table class="fm-t"><thead><tr><th></th><th>${MES[+m.slice(5) - 1]}</th><th>${MES[+ant.slice(5) - 1]}</th></tr></thead><tbody>${L.map(x => `<tr${x[4] ? ' class="t"' : ''}><th>${x[0]}</th><td>${x[3] && x[1] ? '− ' : ''}${brl2(x[1])}</td><td data-m="${MES[+ant.slice(5) - 1]}">${x[3] && x[2] ? '− ' : ''}${brl2(x[2])}</td></tr>`).join('')}</tbody></table>
+      <div class="ag-dd" style="margin-top:14px"><div><span>Vendas no mês</span><b>${A.n}</b></div><div><span>Falta receber</span><b>${brl2(A.falta)}</b></div>${P.length ? `<div><span>Pedidos recebidos</span><b>${P.length}</b></div><div><span>Pedidos fechados</span><b>${fe}</b></div>` : ''}</div>
+      ${top.length ? `<div class="eq-tit" style="margin-top:18px">Quem mais deu lucro</div><div class="ag-dd">${top.map(x => `<div class="w"><span style="flex:1 1 auto">${esc(x[0])}</span><b>${brl2(x[1])}</b></div>`).join('')}</div>` : ''}${A.contas ? '' : '<p>Nenhuma conta paga lançada neste mês. Lance em Metas e caixa para a sobra ficar certa.</p>'}`, '<button type="button" class="bt" data-cp><svg><use href="#i-copiar"/></svg>Copiar Resumo</button>');
+    d.querySelector('#fmM').onchange = ev => fechamento(ev.target.value); d.querySelector('[data-cp]').onclick = () => ctrCopia(`Fechamento de ${nm(m)}\n\n${L.map(x => `• ${x[0]}: ${brl2(x[1])}`).join('\n')}\n• Falta receber: ${brl2(A.falta)}`, 'Resumo copiado.');
+  }
+  window.agFechamento = () => fechamento();
   /* ── desenho ──────────────────────────────────────────────────────────────── */
-  const TELA = {'ag-hoje':hoje, 'ag-pedidos':pedidos, 'ag-viagens':viagens, 'ag-contas':contas, 'ag-metas':metas};
+  const TELA = {'ag-hoje':hoje, 'ag-pedidos':pedidos, 'ag-viagens':viagens, 'ag-contratos':contratos, 'ag-contas':contas, 'ag-metas':metas};
   function agPintar(){
     if (!SOVEM.includes(vistaAtual) || !soVem()) return;
     if (vistaAtual !== 'agencia'){ const o = document.querySelector(`#v-${vistaAtual} .aba.on`), a = o ? o.dataset.aba : ''; if (a) try { (vistaAtual === 'clivem' ? clivem : balvem)(document.getElementById('p-' + a), a.slice(3)); } catch(e){ console.error(e); } return; }
@@ -96406,6 +96545,8 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
   window.agReceberPedidos = () => { lida = 0; return receberPedidos(); };
   if (typeof tstAvisos === 'function'){ const o = tstAvisos; tstAvisos = function(L){ o.apply(this, arguments); if (!soVem()) return; const h = hojeISO(), nv = peds().filter(p => p.etapa === 'novo');
     if (nv.length > 3) L.push({g:3, c:'cli', t:`${nv.length} pedidos de cotação novos`, s:nv.slice(0, 3).map(p => p.nome).join(', ') + ' e outros', f:() => { _ag.et = 'novo'; irPara('agencia'); irParaAba('agencia', 'ag-pedidos'); }}); else nv.forEach(p => L.push({g:3, c:'cli', t:'Pedido novo: ' + p.nome, s:rota(p), f:() => agPedido(p.id)}));
+    (_ctr || []).filter(c => c.assinado_em && Date.now() - Date.parse(c.assinado_em) < 3 * 864e5).forEach(c => L.push({g:2, c:'cli', t:'Contrato assinado: ' + titulo(c.nome), s:ctrDH(c.assinado_em), f:() => { irPara('agencia'); irParaAba('agencia', 'ag-contratos'); ctrVer(c); }}));
+    (_ctr || []).filter(c => !c.assinado_em && !c.cancelado_em && Date.now() - Date.parse(c.criado) > 2 * 864e5).forEach(c => L.push({g:1, c:'cli', t:'Contrato sem assinatura: ' + titulo(c.nome), s:c.visto_em ? 'Abriu, mas não assinou' : 'Ainda não abriu', f:() => { irPara('agencia'); irParaAba('agencia', 'ag-contratos'); ctrVer(c); }}));
     eventos(h, h, true).filter(e => (e.k === 'comp' && !e.ok) || e.k === 'niver').forEach(e => L.push({g:e.k === 'comp' ? 2 : 1, c:'cli', t:e.t, s:[e.hora, e.s].filter(Boolean).join(' · ') || 'Hoje', f:e.f}));
     abertos().filter(p => p.etapa !== 'novo' && p.retorno && p.retorno <= h).forEach(p => L.push({g:2, c:'cli', t:'Retomar com ' + p.nome, s:rota(p), f:() => agPedido(p.id)})); }; }
   const pronta = () => { try { acompanha(); if (soVem()){ if (!pronta.ja && _antes === 'agencia' && vistaAtual === 'mesa') irPara('agencia'); pronta.ja = true; receberPedidos(); } } catch(e){ console.error(e); } };
@@ -96535,6 +96676,7 @@ function rtNavHTML(p, pr){
     'bv-resultado':G('Como ler o resultado', 'O que a VEM ganhou com clientes, por mês, categoria ou pessoa.', 'Seu lucro é a venda menos o custo. Já no bolso tira o que falta receber.', 'Olhar só o total vendido, que não é ganho.', 'Toque num mês para ver de quem veio.'),
     'bv-contratos':G('Como ler os contratos', 'Cada serviço combinado com cada cliente.', 'A categoria do contrato é o que coloca a pessoa em Viagem avulsa, Gestão, Educação ou Assinatura.', 'Deixar contrato aberto depois que o serviço acabou.', 'Toque no contrato para mudar a categoria, as datas ou encerrar.'),
     'bv-hotmart':G('Como ler a Hotmart', 'As vendas de mentoria, turma e assinatura feitas na Hotmart.', 'O valor que você recebe já vem com a taxa descontada.', 'Lançar a mesma venda também à mão.', 'Se a ligação automática falhar, traga as vendas pela planilha.'),
+    'ag-contratos':G('Como ler os contratos', 'O contrato que o cliente lê e assina pelo celular, por um link só dele.', 'Azul foi enviado, dourado o cliente já abriu, verde está assinado.', 'Emitir antes da assinatura quando o combinado foi assinar primeiro.', 'Se o cliente abriu e não assinou, chame no WhatsApp e pergunte se ficou alguma dúvida.'),
     'ag-contas':G('Como ler as contas', 'As contas que a VEM acompanha: titulares e clientes.', 'Cada cartão mostra os três maiores saldos, o próximo vencimento e a última movimentação.', 'Somar contas diferentes para uma emissão: cada uma sai de uma conta só.', 'Em Movimentação, escolha a pessoa para ver o que entrou e saiu.')
   };
   const abaOn = () => (document.querySelector(`#v-${vistaAtual} .abas .aba.on`) || {dataset:{}}).dataset.aba || '';
