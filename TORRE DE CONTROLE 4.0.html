@@ -15413,10 +15413,18 @@ function custosDasSaidas(){
 function estoquePorPrograma(){
   const grupos = {};
   (DB.lancamentos || []).forEach(l => { const k = l.contaId || '_'; (grupos[k] = grupos[k] || []).push(l); });
+  /* 30/12/2026: a quantidade é o saldo da conta (a verdade da Carteira) e dos lançamentos vem só o custo do milheiro.
+     Conta com emissão antiga sem baixa lançada seguia com milhas que já não existem: o "Custou" do Painel somava o custo
+     delas e o milheiro médio do programa pesava mais nessa conta. Programa sem saldo nenhum segue pelos lançamentos. */
+  const sal = {}, comSaldo = new Set(); (DB.saldos || []).forEach(x => { const q = Number(x.qtd) || 0; if (q > 0){ const k = x.contaId + '|' + x.prog; sal[k] = (sal[k] || 0) + q; comSaldo.add(x.prog); } });
   const tot = {};
   for (const k in grupos){
     const e = estoqueMedio(grupos[k]);
-    for (const p in e){ const t = tot[p] = tot[p] || {qtd:0, custo:0}; t.qtd += e[p].qtd; t.custo += e[p].custo; }
+    for (const p in e){
+      const t = tot[p] = tot[p] || {qtd:0, custo:0}; let q = e[p].qtd, c = e[p].custo;
+      if (comSaldo.has(p) && k !== '_'){ const s = sal[k + '|' + p] || 0; c = q > 0 ? c / q * s : 0; q = s; }
+      t.qtd += q; t.custo += c;
+    }
   }
   return tot;
 }
@@ -40681,7 +40689,7 @@ function pintarAntesDepoisCT(){
      saídas negativas, mas mantinha o custo de tudo que já entrou: num programa
      com muita milha já emitida, isso dividia o custo inteiro por um resto pequeno
      e produzia um médio absurdo, como R$ 153 por mil na LATAM. */
-  const estoque = estoqueMedio(DB.lancamentos);
+  const estoque = estoquePorPrograma();
   const acumulado = p => ({qtd:(estoque[p] || {}).qtd || 0, custo:(estoque[p] || {}).custo || 0});
 
   const linhas = [];
@@ -46782,10 +46790,6 @@ const linhaPosicao = l => {
     && (typeof ptContaPassa !== 'function' || ptContaPassa(s.contaId)));
   if (!pts.length){ $('#vdPontos').innerHTML = ''; return; }
   const cpmsConta = cpmPorProgramaConta() || {};
-  const custoConta = (contaId, p) => {
-    const e = estoqueMedio((DB.lancamentos || []).filter(l => l.contaId === contaId && l.prog === p))[p];
-    return e ? e.custo : 0;
-  };
   const porProg = {};
   pts.forEach(s => {
     const g = porProg[s.prog] = porProg[s.prog] || {};
@@ -46803,10 +46807,10 @@ const linhaPosicao = l => {
   const corpoPts = ordem.map(p => {
     const contas = Object.values(porProg[p]).sort((a, b) =>
       compararContas(DB.contas.find(c => c.id === a.contaId) || {}, DB.contas.find(c => c.id === b.contaId) || {}));
-    contas.forEach(c => { c.custo = c.contaId ? custoConta(c.contaId, p) : 0; c.cpm = (cpmsConta[p] || {})[c.contaId] || null; c.vale = valorPrograma(p, c.qtd).valor; });
+    contas.forEach(c => { c.cpm = (cpmsConta[p] || {})[c.contaId] || null; c.custo = c.cpm ? c.cpm * c.qtd / 1000 : 0; c.vale = valorPrograma(p, c.qtd).valor; });
     const qtd = soma(contas.map(c => c.qtd));
-    const custo = (custoEmEstoque() || {})[p] || 0;
-    const cpm = (cpmPorPrograma() || {})[p];
+    const custo = soma(contas.map(c => c.custo));
+    const comCusto = soma(contas.filter(c => c.cpm).map(c => c.qtd)), cpm = comCusto ? custo / comCusto * 1000 : null;   /* só das contas que estão na tela */
     const v = valorPrograma(p, qtd);
     totQtd += qtd; totCusto += custo; totVale += v.valor;
     const cab = `<tr class="grupo-prog">
