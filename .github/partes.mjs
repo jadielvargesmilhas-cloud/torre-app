@@ -52,7 +52,8 @@ export function scriptsDe(html){
 const CARGA = (arqs) => `<script id="partes-js">
 /* CARREGAR POR PARTES (24/12/2026): o código das áreas chega quando a área é aberta. Montado pelo robô (.github/partes.mjs). */
 var __q = {}, __p = (function(){
-  const ARQ = ${JSON.stringify(arqs)}, BASE = new URL('partes/', document.baseURI).href, bruto = {}, pronto = {}, uso = window.__partesUso = [];
+  const ARQ = ${JSON.stringify(arqs)}, BASE = new URL('partes/', document.baseURI).href, bruto = {}, pronto = {}, pre = window.__partesPre || {}, uso = window.__partesUso = [];
+  for (const p of Object.keys(ARQ)) if (pre[ARQ[p]]) bruto[p] = pre[ARQ[p]];   /* a Torre guardada no aparelho já traz a parte da abertura (sw.js) */
   function buscar(p){
     let erro = '';
     for (let i = 0; i < 2; i++){ try { const x = new XMLHttpRequest(); x.open('GET', BASE + ARQ[p], false); x.send(); if (x.status === 200) return x.responseText; erro = 'resposta ' + x.status; } catch(e){ erro = e.message; } }

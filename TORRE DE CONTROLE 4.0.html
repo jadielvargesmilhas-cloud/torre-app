@@ -11458,7 +11458,7 @@ setTimeout(() => document.documentElement.classList.remove('restaurando'), 3000)
                 <button class="bt" id="btImportar"><svg><use href="#i-subir"/></svg>Restaurar de um arquivo</button>
                 <input type="file" id="arqImportar" accept="application/json" style="display:none">
               </div>
-              <p class="fraco" style="font-size:calc(13.5px * var(--esc));margin-top:11px">Tudo mora no armazenamento local deste navegador. Se você limpar os dados do site, some. Baixe uma cópia de vez em quando.</p>
+              <p class="fraco" style="font-size:calc(13.5px * var(--esc));margin-top:11px">Seus dados ficam na sua conta, com cópias automáticas. Baixe uma cópia por mês e guarde fora daqui.</p>
             </div>
             <div class="cartao">
               <div class="cartao-cab"><h3>Recomeçar</h3></div>
@@ -31295,7 +31295,7 @@ async function imagemUnicaDosArquivos(lista){
   for (const f of lista){
     if (ehPDF(f)){
       try{
-        const lib = await prepararPDFjs(); const doc = await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+        const lib = await prepararPDFjs(); const doc = await lib.getDocument({data:new Uint8Array(await f.arrayBuffer()), isEvalSupported:false}).promise;
         for (let p = 1; p <= Math.min(doc.numPages, 2); p++){ const pg = await doc.getPage(p); const vp = pg.getViewport({scale:1.6}); const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height; await pg.render({canvasContext:cv.getContext('2d'), viewport:vp}).promise; imgs.push(cv); }
       }catch(e){}
     } else {
@@ -32266,7 +32266,7 @@ function idaEVoltaDaTabela(tab){
 async function textoDoArquivo(f, worker){
   if (!ehPDF(f)){ const {data} = await worker.recognize(f); return data.text || ''; }
   const lib = await prepararPDFjs();
-  const doc = await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+  const doc = await lib.getDocument({data:new Uint8Array(await f.arrayBuffer()), isEvalSupported:false}).promise;
   let texto = '', tabela = '';
   _colunasTabelaVoo = null;
   for (let p = 1; p <= Math.min(doc.numPages, 6); p++){
@@ -42732,7 +42732,7 @@ function importar(arquivo){
   const fr = new FileReader();
   fr.onload = () => {
     try{
-      const j = JSON.parse(fr.result);
+      let j = JSON.parse(fr.result); if (j && j.tipo === 'vem-copia-completa' && j.torre) j = j.torre;   /* 30/12/2026: cópia completa da VEM */
       if (!j.versao && !j.lancamentos) throw new Error('formato');
       confirmar('Substituir tudo?', 'Os dados atuais deste navegador serão trocados pelos do arquivo. Baixe uma cópia antes se tiver dúvida.', () => {
         DB = comSegredosLocais(j); salvar();
@@ -49407,6 +49407,18 @@ async function cqDiagnosticoGit(repo, status){
 const cqBlob64 = blob => new Promise((ok, err) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = () => err(new Error('não deu para preparar a imagem')); fr.readAsDataURL(blob); });
 function cqMarca(txt){ let h = 0; const s = String(txt); for (let i = 0; i < s.length; i++){ h = (h * 31 + s.charCodeAt(i)) | 0; } return (h >>> 0).toString(36) + '.' + s.length; }
 
+/* 30/12/2026 (auditoria): o repositório das páginas é público. A cotação nova sobe cifrada, sem o nome do cliente à vista; a chave
+   vai só no fim do link (#k=), que o servidor nunca recebe. Cotação publicada antes disso continua como está, no mesmo link. */
+async function cqFechar(g, reg){
+  const K = DB.cfg.agCk = DB.cfg.agCk || {};
+  if (!K[g.nome]){ if (reg && reg.publicada && reg.nome === g.nome) return g; K[g.nome] = gpvB64(crypto.getRandomValues(new Uint8Array(16))); salvar(); }
+  const k = K[g.nome], cli = String(((g.lista || [])[0] || {}).cliente || '').trim(), cab = g.pagina.slice(0, g.pagina.search(/<\/head>/i));
+  let metas = (cab.match(/<meta (?:name="description"|property="og:|name="twitter:)[^>]*>/g) || []).join('\n'), tit = (cab.match(/<title>([^<]*)<\/title>/) || [])[1] || 'Sua cotação · VEM';
+  [...new Set([cli, vgEsc(cli)])].filter(Boolean).forEach(n => { metas = metas.split(n + ', sua').join('Sua').split(n).join('você'); tit = tit.split(' · ' + n).join(''); });
+  const c = await passeCifrar(g.pagina, k);
+  g.pagina = `<!DOCTYPE html>\n<html lang="pt-BR">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<title>${tit}</title>\n${metas}\n<meta name="robots" content="noindex, nofollow">\n<meta name="referrer" content="no-referrer">\n<style>html,body{margin:0;height:100%;background:#0b1430;color:#F4F1EA;font:17px/1.5 system-ui,sans-serif}#m{height:100%;display:grid;place-items:center;text-align:center;padding:24px}</style>\n</head>\n<body><div id="m">Abrindo a sua cotação…</div>\n<script>(async function(){var m=document.getElementById('m');try{var k=(location.hash.match(/k=([A-Za-z0-9_-]{16,64})/)||[])[1];if(!k)throw 0;var d=function(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u},t=d('${c}'),q=await crypto.subtle.importKey('raw',d(k),'AES-GCM',false,['decrypt']),h=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:t.slice(0,12)},q,t.slice(12)));document.open();document.write(h);document.close()}catch(e){m.textContent='Este link está incompleto. Peça o link de novo à VEM pelo WhatsApp.'}})()<\/script>\n</body>\n</html>`;
+  g.urlP += '#k=' + k; return g;
+}
 async function cqPublicar(){
   if (cqPub && cqPub.fase === 'indo') return;
   const r0 = vemParaDados(vemEst);
@@ -49414,6 +49426,7 @@ async function cqPublicar(){
   if (!cqPodePublicar()){ cqIrPasso(3); return; }
   const reg = cqGarantir();
   const g = vemGerar(); if (!g) return;
+  try { await cqFechar(g, reg); } catch(e){ avisar('Não consegui proteger a página da cotação. Tente de novo.', 'erro'); return; }
   const repo = cqRepoPaginas();
   cqPub = {id:reg.id, fase:'indo', passos:[{t:'Montando a página', e:'ok'}, {t:'Enviando a página para o GitHub', e:'vai'}, {t:'Enviando a imagem da prévia do WhatsApp', e:''}, {t:'Esperando o GitHub colocar no ar', e:''}]};
   cqRender();
@@ -49453,7 +49466,7 @@ async function cqVigiar(id, url, marca){
     await new Promise(ok => setTimeout(ok, 5000));
     if (!cqPub || cqPub.id !== id) return;
     try {
-      const r = await fetch(url + '?v=' + Date.now(), {cache:'no-store'});
+      const r = await fetch(url.split('#')[0] + '?v=' + Date.now(), {cache:'no-store'});
       if (r.ok && cqMarca(await r.text()) === marca){
         const reg = cqLista().find(x => x.id === id);
         if (reg && reg.publicada){ reg.publicada.noAr = true; salvar(); }
@@ -52805,6 +52818,7 @@ importar = function(arquivo){
   fr.onload = async () => {
     try {
       let j = JSON.parse(fr.result);
+      if (j && j.tipo === 'vem-copia-completa' && j.torre) j = j.torre;   /* 30/12/2026: cópia completa da VEM */
       if (j && j.cofre) j = JSON.parse(await cofreAbrirQualquer(j, 'Esta cópia está protegida com senha'));
       if (!j.versao && !j.lancamentos) throw new Error('formato');
       confirmar('Substituir tudo?', 'Os dados atuais deste navegador serão trocados pelos do arquivo. Baixe uma cópia antes se tiver dúvida.', () => {
@@ -53335,7 +53349,7 @@ async function contaVersaoRemota(){
         if (el.children.length) return;
         el.textContent = el.textContent
           .replace('a outra continua no histórico do repositório e pode ser recuperada lá', 'a outra fica guardada nas cópias de segurança da sua conta')
-          .replace(/Nada é apagado de verdade:[\s\S]*$/, 'Nada se perde: a sua conta guarda uma cópia de segurança por hora, das últimas 48 horas.');
+          .replace(/Nada é apagado de verdade:[\s\S]*$/, 'Nada se perde: a sua conta guarda as 48 últimas cópias, uma por dia por 30 dias e uma por mês por um ano.');
       });
     }
     return v;
@@ -53556,7 +53570,7 @@ function contaTela(modo, aviso){
   document.documentElement.classList.add('conta-fora');
   const MODOS = {
     entrar:    {t:'Entrar na sua conta', s:'Use o e-mail e a senha da sua conta. Os dados aparecem iguais em todos os seus aparelhos.', b:'Entrar'},
-    criar:     {t:'Criar a sua conta', s:'Escolha o e-mail e uma senha de pelo menos 6 caracteres. Vamos enviar um link para confirmar o e-mail.', b:'Criar conta'},
+    criar:     {t:'Criar a sua conta', s:'Escolha o e-mail e uma senha de pelo menos 10 caracteres. Vamos enviar um link para confirmar o e-mail.', b:'Criar conta'},
     esqueci:   {t:'Esqueci minha senha', s:'Digite o e-mail da conta. Enviaremos um link para você criar uma senha nova.', b:'Enviar link'},
     novaSenha: {t:'Criar uma senha nova', s:'Digite a senha nova duas vezes. Ela passa a valer em todos os aparelhos.', b:'Salvar a senha nova'}
   };
@@ -53604,7 +53618,7 @@ function contaTela(modo, aviso){
     const senha = (el.querySelector('#ctSenha') || {}).value || '', senha2 = (el.querySelector('#ctSenha2') || {}).value || '';
     if (modo !== 'novaSenha' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { erro.textContent = 'Digite um e-mail válido.'; return; }
     if ((modo === 'entrar') && !senha){ erro.textContent = 'Digite a senha.'; return; }
-    if ((modo === 'criar' || modo === 'novaSenha') && senha.length < 6){ erro.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
+    if ((modo === 'criar' || modo === 'novaSenha') && senha.length < 10){ erro.textContent = 'A senha precisa ter pelo menos 10 caracteres.'; return; }
     if ((modo === 'criar' || modo === 'novaSenha') && senha !== senha2){ erro.textContent = 'As duas senhas não estão iguais.'; return; }
     if (modo === 'criar' && typeof tstFalta === 'function'){ const f = tstFalta(el); if (f){ erro.textContent = f; return; } }
     if (email) try { localStorage.setItem('torre-conta-ultimo-email', email); } catch(_){}
@@ -80776,9 +80790,9 @@ function mtVestirEntrada(modo){
     const pe = marca.querySelector('.ct-pe'); if (pe) pe.innerHTML = ass ? 'Acesso liberado com a sua assinatura.<br>Use o e-mail da compra.' : 'Acesso liberado pelo seu mentor.<br>Use o e-mail que você informou na mentoria.';
   }
   const T = ass ? {entrar:['Entrar na Torre', 'Use o e-mail da sua assinatura e a sua senha.', 'Entrar'],
-    criar:['Primeiro acesso', 'Use o mesmo e-mail da compra e crie uma senha de pelo menos 6 caracteres. Vamos enviar um link para confirmar o e-mail.', 'Criar minha senha']}
+    criar:['Primeiro acesso', 'Use o mesmo e-mail da compra e crie uma senha de pelo menos 10 caracteres. Vamos enviar um link para confirmar o e-mail.', 'Criar minha senha']}
     : {entrar:['Entrar na mentoria', 'Use o e-mail cadastrado na mentoria e a sua senha.', 'Entrar'],
-    criar:['Primeiro acesso', 'Use o mesmo e-mail que você passou para o seu mentor e crie uma senha de pelo menos 6 caracteres. Vamos enviar um link para confirmar o e-mail.', 'Criar minha senha']};
+    criar:['Primeiro acesso', 'Use o mesmo e-mail que você passou para o seu mentor e crie uma senha de pelo menos 10 caracteres. Vamos enviar um link para confirmar o e-mail.', 'Criar minha senha']};
   const t = T[modo];
   if (t){
     const h2 = el.querySelector('.ct-form h2'), sub = el.querySelector('.ct-sub'), bt = el.querySelector('#ctBotao');
@@ -81138,7 +81152,7 @@ async function abrirRecuperar(){
   if (!d.open){ d.showModal(); travarFundo(true); }
   let lista;
   try { lista = await rcCopias(); } catch(e){ d.querySelector('.rc-vazio').textContent = e.message || 'Não deu para carregar.'; return; }
-  d.innerHTML = `<div class="dr-painel">${cab('Cópias de segurança', 'A conta guarda uma cópia por hora, das últimas 48 vezes em que algo mudou. Escolha a cópia de ANTES do problema.')}
+  d.innerHTML = `<div class="dr-painel">${cab('Cópias de segurança', 'As 48 últimas, uma por dia dos últimos 30 dias e uma por mês do último ano. Escolha a cópia de ANTES do problema.')}
     <div class="dr-corpo"><div class="rc-lista">${lista.length ? lista.map((c, i) => `<button type="button" class="rc-copia" data-i="${i}"><span>${rcQuando(c.criado)}<small>Versão ${c.versao}</small></span><span class="etq">Ver o que volta</span></button>`).join('')
       : '<div class="rc-vazio">Ainda não há cópias.</div>'}</div>
     <div class="eq-nota" style="margin-top:16px"><svg><use href="#i-info"/></svg><span>Nada muda até você confirmar. O que você fez DEPOIS da cópia continua como está.</span></div></div>${pe()}</div>`;
@@ -82094,7 +82108,7 @@ function gcLinkCliente(){ return location.origin + location.pathname + '?cliente
       const pe = marca.querySelector('.ct-pe'); if (pe) pe.innerHTML = 'Acesso liberado pela VEM.<br>Use o e-mail que você passou para a VEM.';
     }
     const T = {entrar:['Entrar na sua carteira', 'Use o e-mail que você passou para a VEM e a sua senha.'],
-      criar:['Primeiro acesso', 'Use o mesmo e-mail que você passou para a VEM e crie uma senha de pelo menos 6 caracteres. Vamos enviar um link para confirmar o e-mail.']};
+      criar:['Primeiro acesso', 'Use o mesmo e-mail que você passou para a VEM e crie uma senha de pelo menos 10 caracteres. Vamos enviar um link para confirmar o e-mail.']};
     const t = T[modo]; if (t){ const h2 = el.querySelector('.ct-form h2'), sub = el.querySelector('.ct-sub'); if (h2) h2.textContent = t[0]; if (sub) sub.textContent = t[1]; }
     return v;
   };
@@ -96066,7 +96080,7 @@ html.ag-dono .ag-modo-cel{ grid-template-columns:minmax(0,1fr) !important; }
   }
   window.agPedido = function(id){
     const p = achar(id); if (!p) return; const c = cliente(p), ix = ETAPAS.findIndex(e => e[0] === p.etapa), perd = p.etapa === 'perdido';
-    const D = [['WhatsApp', fone(p.zap)], ['Canal', CANAL[p.canal] || 'Outro'], ['Quando', datas(p)], ['Pessoas', quantos(p) || 'A combinar'], ['Classe', p.classe || 'A combinar'], ['Incluir', p.hotel ? 'Voos e hotéis' : 'Só voos'], ['Mala', p.mala ? 'Despachada' : 'Só de mão'], ['Pontos', p.pontos || 'Não informou'], ['Imaginou gastar', p.imaginou ? brl(p.imaginou) : 'Não informou'], ['Até quanto', p.ate ? brl(p.ate) : 'Não informou']];
+    const D = [['WhatsApp', fone(p.zap)], ['Canal', CANAL[p.canal] || 'Outro'], ['Quando', datas(p)], ['Pessoas', quantos(p) || 'A combinar'], ['Classe', p.classe || 'A combinar'], ['Incluir', p.hotel ? 'Voos e hotéis' : 'Só voos'], ['Mala', p.mala ? 'Despachada' : 'Só de mão'], ['Pontos', p.pontos || 'Não informou'], ['Imaginou gastar', p.imaginou ? brl(p.imaginou) : 'Não informou'], ['Até quanto', p.ate ? brl(p.ate) : 'Não informou'], ...(p.aceite ? [['Leu os termos', 'Versão de ' + dataBR(p.aceite)], ['Aceita ofertas', p.ofertas ? 'Sim' : 'Não']] : [])];
     const prox = !perd && ix < 3 ? ETAPAS[ix + 1] : null, txt = mensagem(p);
     const d = janela('dlgPedido', 'etiqueta', p.nome, rota(p), `${perd ? `<p style="margin:0 0 16px"><span class="ag-tag" style="--c:#D9622B">Não fechou: ${esc(p.motivo || 'Outro')}</span></p>` : `<div class="ag-pas">${ETAPAS.map((e, i) => `<button type="button" data-et="${e[0]}" class="${i < ix ? 'ja' : i === ix ? 'ja eu' : ''}"${i === ix ? ' aria-current="step"' : ''}><i>${i < ix || p.etapa === 'fechado' ? '<svg><use href="#i-ok"/></svg>' : i + 1}</i>${e[1]}</button>`).join('')}</div>`}
       <div class="ag-dd">${D.map(x => `<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}${p.obs ? `<div class="w"><span>Contou</span><b>${esc(p.obs)}</b></div>` : ''}</div>
@@ -96691,7 +96705,7 @@ A autorização de viagem exigida por lei fica com a família. A VEM avisa qual 
     const D = [['Avisar até', brl(v.alvo)], v.faixa && ['Normal neste trecho', `${brl(v.faixa[0])} a ${brl(v.faixa[1])}`], ['Datas', vgDatas(v)], ['Pessoas', vgPes(v)], ['Classe', VG_CAB[v.cabine]], w.cia && ['Companhia', w.cia], v.preco != null && ['Paradas na ida', w.par ? String(w.par) : 'Direto'], dur && ['Duração da ida', dur]].filter(Boolean);
     const d = janela('dlgVgV', 'radar', bonito(v.nome), vgRota(v), `<div class="vg-top" style="--c:${s[1]}"><div><small>${v.preco != null ? 'Menor preço, ' + vgQuando(v) : 'Menor preço'}</small><b>${v.preco != null ? brl(v.preco) : 'Ainda sem preço'}</b></div><span class="ag-tag" style="--c:${s[1]}">${s[0]}</span></div>${v.erro ? `<div class="ag-avi" style="margin-top:0"><b>${VG_ERRO[v.erro] || 'A última busca falhou'}</b><span>${v.preco != null ? 'O valor acima é da última busca que deu certo.' : v.erro === 'sem_voos' ? 'Confira os aeroportos e as datas.' : 'O vigia tenta de novo sozinho, a cada meia hora.'}</span></div>` : ''}${vgGraf(v)}
       <div class="ag-dd">${D.map(x => `<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}</div>
-      <div class="ag-bts">${viva && !hj && _vgE && _vgE.chave ? '<button type="button" class="bt primario" data-b>Buscar Agora</button>' : ''}${v.link ? `<a class="bt" target="_blank" rel="noopener" href="${esc(v.link)}">Ver no Google Voos</a>` : ''}<button type="button" class="bt" data-m>${v.ativo ? 'Mudar' : 'Voltar a Vigiar'}</button>${viva ? '<button type="button" class="bt" data-p>Pausar</button>' : ''}</div>`, '<button type="button" class="bt vermelho-solido" data-x>Excluir</button>'), q = k => d.querySelector(`[data-${k}]`);
+      <div class="ag-bts">${viva && !hj && _vgE && _vgE.chave ? '<button type="button" class="bt primario" data-b>Buscar Agora</button>' : ''}${v.link ? `<a class="bt" target="_blank" rel="noopener" href="${esc(/^https:\/\//.test(v.link || '') ? v.link : 'https://www.google.com/travel/flights')}">Ver no Google Voos</a>` : ''}<button type="button" class="bt" data-m>${v.ativo ? 'Mudar' : 'Voltar a Vigiar'}</button>${viva ? '<button type="button" class="bt" data-p>Pausar</button>' : ''}</div>`, '<button type="button" class="bt vermelho-solido" data-x>Excluir</button>'), q = k => d.querySelector(`[data-${k}]`);
     const para = async ap => { let r = null; try { r = await contaRest('POST', '/rest/v1/rpc/vem_vigia_parar', {p_id:id, p_apagar:ap}); } catch(_){} if (!r || !r.ok || r.j !== true) return avisar('Não deu certo agora. Tente de novo.', 'alerta', 4000); d.close(); avisar(ap ? 'Vigia excluída.' : 'Vigia pausada.', 'ok', 2600); vgLer(true); };
     if (q('b')) q('b').onclick = () => { q('b').disabled = true; vgBuscar(id); }; q('m').onclick = () => { d.close(); agVigiar(v); }; if (q('p')) q('p').onclick = () => para(false);
     q('x').onclick = () => { const b = q('x'); if (!b.dataset.c){ b.dataset.c = 1; b.textContent = 'Confirmar Exclusão'; setTimeout(() => { if (b.isConnected){ delete b.dataset.c; b.textContent = 'Excluir'; } }, 4000); return; } para(true); };
@@ -96708,7 +96722,7 @@ A autorização de viagem exigida por lei fica com a família. A VEM avisa qual 
   const lkId = ref => { const g = DB.cfg.agLk = DB.cfg.agLk || {}; if (!g[ref]){ g[ref] = {id:lkNovo()}; salvar(); } return g[ref]; }, lkDe = ref => { const g = (DB.cfg.agLk || {})[ref]; return g && (_lk || []).find(x => x.id === g.id); };
   function lkPaginas(){
     const L = [];
-    (DB.vemCotacoes || []).forEach(r => { const m = String(r.url || '').match(/\/([a-z]+-[a-z0-9-]+)\.html$/), s = typeof cqStatus === 'function' ? cqStatus(r) : r.status; if (m && !/^(emitida|perdida|rascunho)$/.test(s)) L.push({tp:'cotacao', ref:'c:' + m[1], pg:m[1], k:'', url:r.url, nome:(r.resumo || {}).cliente || r.nome, s:(r.resumo || {}).rota || '', em:Date.parse((r.publicada || {}).em || r.criada) || 0, zap:typeof cqFoneCliente === 'function' ? cqFoneCliente((r.resumo || {}).cliente) : ''}); });
+    (DB.vemCotacoes || []).forEach(r => { const m = String(r.url || '').match(/\/([a-z]+-[a-z0-9-]+)\.html(?:#k=[\w-]+)?$/), s = typeof cqStatus === 'function' ? cqStatus(r) : r.status; if (m && !/^(emitida|perdida|rascunho)$/.test(s)) L.push({tp:'cotacao', ref:'c:' + m[1], pg:m[1], k:'', url:r.url, nome:(r.resumo || {}).cliente || r.nome, s:(r.resumo || {}).rota || '', em:Date.parse((r.publicada || {}).em || r.criada) || 0, zap:typeof cqFoneCliente === 'function' ? cqFoneCliente((r.resumo || {}).cliente) : ''}); });
     if (typeof gcDB === 'function') gcDB().forEach(c => {
       const p = c.proposta, nome = c.nome || ''; if (p && p.id && p.k && p.noAr) L.push({tp:'proposta', ref:'p:' + p.id, pg:p.id, k:p.k, url:`${lkRaiz()}proposta/?pv=${p.id}#k=${p.k}`, nome, s:p.titulo || 'Proposta de viagem', em:+p.noAr || 0, zap:c.zap});
       Object.values(c.paginasViagem || {}).forEach(v => { if (!v.link) return; const w = String(v.link).match(/\/(viagem-[a-f0-9]+)\.html#k=([\w-]+)$/), em = Date.parse(v.em) || 0, pg = v.pid || (w && w[1]), k = v.pid ? v.pk : w && w[2]; if (!pg || !k) return;
@@ -97028,6 +97042,95 @@ function rtNavHTML(p, pr){
   let tm = 0; const logo = () => { clearTimeout(tm); tm = setTimeout(() => { try { arruma(); } catch(e){ console.error(e); } }, 60); };
   document.querySelectorAll('#v-agencia .painel-aba, #v-clivem .painel-aba, #v-balvem .painel-aba').forEach(p => new MutationObserver(() => { try { arruma(); } catch(e){ console.error(e); } }).observe(p, {childList:true}));
   addEventListener('resize', logo); { const o = montarHeroi; montarHeroi = function(){ const x = o.apply(this, arguments); logo(); return x; }; }
+})();
+</script>
+<style id="seg-css">
+.seg-ps{ list-style:none; counter-reset:p; margin:0; padding:0; display:grid; gap:18px; } .seg-ps > li{ counter-increment:p; display:grid; grid-template-columns:34px minmax(0,1fr); column-gap:14px; align-items:start; } .seg-ps > li > :is(.seg-ln, .seg-qr, .bt){ margin-top:10px; } .seg-ps > li > .seg-qr + span{ margin-top:8px; } .seg-ps > li::before{ content:counter(p); grid-row:1 / span 5; width:34px; height:34px; border-radius:50%; display:grid; place-items:center; background:var(--ouro); color:#1a1405; font-weight:700; }
+.seg-ps b{ display:block; } .seg-ps span{ color:var(--grafite); font-size:calc(14.5px * var(--esc)); } .seg-ps .bt{ justify-self:start; } .seg-qr{ width:196px; height:196px; padding:10px; background:#fff; border-radius:16px; border:1px solid var(--linha); }
+.seg-cod{ width:100%; max-width:230px; min-height:54px; text-align:center; font:700 26px var(--f-m, monospace) !important; letter-spacing:.28em; font-variant-numeric:tabular-nums; } .seg-ln{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; } .seg-ch{ overflow-wrap:anywhere; font-family:var(--f-m, monospace); color:var(--giz) !important; }
+.seg-er{ color:var(--brasa) !important; min-height:1.4em; }
+</style>
+<script id="seg-js">
+/* ══ Segurança e cópias (30/12/2026): código no celular, cópia completa, Torre guardada no aparelho ══ */
+(function(){
+  /* a Torre não abre dentro de outro site: evita que uma página falsa use os botões dela por baixo */
+  try { if (window.top !== window.self){ let igual = false; try { igual = window.top.location.host === location.host; } catch(_){} if (!igual){ document.documentElement.innerHTML = ''; return; } } } catch(_){}
+  const cliente = document.documentElement.classList.contains('modo-passe'); if (cliente) return;
+  const vem = () => typeof gcDB === 'function' && contaAtiva() && !window._mtSou && !(typeof _eqVendo !== 'undefined' && _eqVendo) && !(typeof GC_CARTEIRA !== 'undefined' && GC_CARTEIRA);
+  function jan(id, icone, tit, sub, corpo, pe){
+    const d = _janela(id, 'eq gc ag-dlg');
+    d.innerHTML = `<div class="dr-painel"><div class="eq-cab"><div class="eq-cab-l"><span class="eq-selo"><svg><use href="#i-${icone}"/></svg></span><div><h2>${esc(tit)}</h2><p>${esc(sub || '')}</p></div></div></div><div class="dr-corpo"><div class="eq-vista">${corpo}</div></div><footer class="dr-pe">${pe || ''}<button type="button" class="bt perigo" data-fecha>Fechar</button></footer></div>`;
+    d.querySelector('[data-fecha]').onclick = () => d.close(); if (!d.open){ d.showModal(); travarFundo(true); } return d;
+  }
+  /* ── código no celular (2 etapas). O servidor só entrega os dados a quem passou o código ── */
+  const nivel = t => { try { return JSON.parse(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal || ''; } catch(_){ return ''; } };
+  const fatores = async () => { const r = await contaApi('/auth/v1/user', {token:await contaToken()}); if (!r.ok) throw new Error(contaTraduz(r)); return (r.j && r.j.factors || []).filter(f => f.factor_type === 'totp'); };
+  let _f = null, falta = false;
+  async function pede(){ const s = contaSessao(); if (!s || nivel(s.access_token) === 'aal2') return null; const l = (await fatores()).filter(f => f.status === 'verified'); return l.length ? l : null; }
+  async function confere(l, cod){
+    let ult = null;
+    for (const f of l){ const c = await contaApi(`/auth/v1/factors/${f.id}/challenge`, {method:'POST', corpo:{}, token:await contaToken()}); if (!c.ok){ ult = c; continue; }
+      const v = await contaApi(`/auth/v1/factors/${f.id}/verify`, {method:'POST', corpo:{challenge_id:c.j.id, code:cod}, token:await contaToken()}); if (v.ok && v.j && v.j.access_token){ contaGuardar(contaSessaoDe(v.j)); return ''; } ult = v; }
+    return ult && ult.status === 429 ? 'Muitas tentativas. Espere um minuto.' : 'Código errado ou vencido. Use o que está aparecendo agora.';
+  }
+  function tela(l, segue){
+    falta = true; contaTela('entrar'); const el = document.getElementById('contaTela'), f = el.querySelector('#ctForm');
+    f.innerHTML = `<h2>Código do celular</h2><p class="ct-sub">Abra o aplicativo autenticador e digite os 6 números da Torre.</p><label class="ct-rot" for="segCod">Código</label><div class="ct-campo"><input id="segCod" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></div><p class="ct-erro" id="ctErro" role="alert"></p><button type="submit" class="bt primario ct-entrar" id="ctBotao">Entrar</button><div class="ct-links"><button type="button" class="ct-link" id="segOutra">Entrar com outra conta</button></div><p class="ct-sub" style="margin-top:14px">Sem o celular? Use o outro aparelho cadastrado ou fale com a VEM: (71) 98275-8060.</p>`;
+    const i = f.querySelector('#segCod'), b = f.querySelector('#ctBotao'), e = f.querySelector('#ctErro');
+    f.onsubmit = async ev => { ev.preventDefault(); const c = i.value.replace(/\D/g, ''); if (c.length !== 6){ e.textContent = 'Digite os 6 números.'; return; } b.disabled = true; e.textContent = ''; let r; try { r = await confere(l, c); } catch(x){ r = x.semRede ? 'Sem internet. Tente de novo.' : (x.message || 'Não deu certo.'); } b.disabled = false; if (r){ e.textContent = r; i.select(); return; } falta = false; segue(); };
+    i.oninput = () => { if (i.value.replace(/\D/g, '').length === 6 && !b.disabled) f.requestSubmit(); };
+    f.querySelector('#segOutra').onclick = () => { falta = false; try { localStorage.removeItem(CONTA_SESSAO); } catch(_){} contaTela('entrar'); }; setTimeout(() => i.focus(), 60);
+  }
+  { const o = contaEntrou; contaEntrou = async function(){ const a = arguments; let l = null; try { l = await pede(); } catch(_){} return l ? tela(l, () => o.apply(this, a)) : o.apply(this, a); }; }
+  { const o = contaTela; contaTela = function(modo){ const a = arguments, v = o.apply(this, a); if (modo === 'novaSenha') pede().then(l => { if (l) tela(l, () => o.apply(this, a)); }).catch(() => {}); return v; }; }
+  { const o = contaRest; contaRest = async function(){ if (falta) throw new Error('falta o código do celular'); return o.apply(this, arguments); }; }
+  { const o = contaLer; contaLer = async function(){ const r = await o.apply(this, arguments); if (r && r.vazio && await pede()){ falta = true; throw new Error('falta o código do celular'); } return r; }; }
+  const olha = async () => { if (!contaAtiva() || document.getElementById('contaTela')) return; try { const s = contaSessao(), t = await fatores(); _f = t; const l = t.filter(f => f.status === 'verified'); if (l.length && nivel(s.access_token) !== 'aal2') tela(l, () => location.reload()); } catch(_){} };
+  document.addEventListener('torre:pronta', () => setTimeout(olha, 1500));
+  const ligado = () => (_f || []).some(f => f.status === 'verified');
+  async function ligar(){
+    const d = jan('dlgSeg2', 'escudo', 'Código no celular', 'Uma senha a mais, que só o seu celular mostra', '<p>Preparando…</p>'), v = d.querySelector('.eq-vista'); let r;
+    try { _f = await fatores(); for (const f of _f.filter(x => x.status !== 'verified')) await contaApi('/auth/v1/factors/' + f.id, {method:'DELETE', token:await contaToken()});
+      r = await contaApi('/auth/v1/factors', {method:'POST', corpo:{factor_type:'totp', friendly_name:'Aparelho ' + (_f.filter(x => x.status === 'verified').length + 1) + ' · ' + Date.now().toString(36), issuer:'Torre de Controle'}, token:await contaToken()}); if (!r.ok) throw new Error(contaTraduz(r)); } catch(e){ v.innerHTML = `<p>${esc(e.semRede ? 'Sem internet. Tente de novo.' : e.message)}</p>`; return; }
+    const t = r.j.totp || {}, qr = String(t.qr_code || ''), src = /^data:image\/svg/.test(qr) ? 'data:image/svg+xml,' + encodeURIComponent(qr.slice(qr.indexOf(',') + 1)) : 'data:image/svg+xml,' + encodeURIComponent(qr), cel = matchMedia('(pointer:coarse)').matches;
+    v.innerHTML = `<ol class="seg-ps"><li><b>Instale o Google Authenticator</b><span>É grátis, na loja de aplicativos do celular. Se já tem um autenticador, use ele.</span></li>
+      <li><b>${cel ? 'Cadastre a Torre' : 'Aponte a câmera do aplicativo'}</b>${cel ? `<span>Toque em Abrir. Se não abrir, copie a chave e cole no aplicativo.</span><div class="seg-ln"><a class="bt primario" href="${esc(t.uri || '')}">Abrir no Aplicativo</a><button type="button" class="bt" data-c>Copiar Chave</button></div>` : `<img class="seg-qr" alt="Código para o aplicativo autenticador" src="${src}"><span>Sem câmera? Digite esta chave: <span class="seg-ch">${esc(t.secret || '')}</span></span>`}</li>
+      <li><b>Digite os 6 números que apareceram</b><div class="seg-ln"><input class="seg-cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Código de 6 números"><button type="button" class="bt primario" data-ok>Ligar</button></div><span class="seg-er" role="alert"></span></li></ol>`;
+    const c = v.querySelector('[data-c]'); if (c) c.onclick = () => mtCopiar(t.secret, 'Chave copiada.'); const i = v.querySelector('.seg-cod'), b = v.querySelector('[data-ok]'), e = v.querySelector('.seg-er');
+    b.onclick = async () => { const n = i.value.replace(/\D/g, ''); if (n.length !== 6){ e.textContent = 'Digite os 6 números.'; return; } b.disabled = true; let x; try { x = await confere([{id:r.j.id}], n); } catch(y){ x = y.semRede ? 'Sem internet. Tente de novo.' : y.message; } b.disabled = false; if (x){ e.textContent = x; return; }
+      try { _f = await fatores(); } catch(_){} d.close(); avisar('Código ligado. Os outros aparelhos vão pedir a senha e o código.', 'ok', 7000); try { contaCartao(); } catch(_){} if (_f.filter(y => y.status === 'verified').length < 2) setTimeout(() => ver(), 600); };
+  }
+  function ver(){
+    const l = (_f || []).filter(f => f.status === 'verified'), so = l.length < 2;
+    const d = jan('dlgSeg', 'escudo', 'Código no celular', ligado() ? 'Ligado' : 'Desligado', ligado() ? `<div class="ag-avi"><b>${so ? 'Cadastre um segundo aparelho' : 'Tudo certo'}</b><span>${so ? 'Se você perder o celular, é o segundo que abre a Torre. Pode ser o tablet.' : 'Qualquer um dos dois aparelhos abre a Torre.'}</span></div><dl class="lk-l">${l.map((f, i) => `<div><dt>Aparelho ${i + 1}</dt><dd>desde ${esc(new Date(f.created_at).toLocaleDateString('pt-BR'))}</dd></div>`).join('')}</dl>`
+      : '<div class="ag-avi"><b>Quem descobrir a sua senha não entra</b><span>Ao entrar num aparelho novo, a Torre pede a senha e um código que muda a cada 30 segundos no seu celular.</span></div>', `${ligado() ? '<button type="button" class="bt" data-off>Desligar</button>' : ''}${so ? `<button type="button" class="bt primario" data-on>${ligado() ? 'Cadastrar o Segundo' : 'Ligar Agora'}</button>` : ''}`);
+    const on = d.querySelector('[data-on]'), off = d.querySelector('[data-off]'); if (on) on.onclick = () => { d.close(); ligar(); };
+    if (off) off.onclick = async () => { if (!off.dataset.s){ off.dataset.s = '1'; off.textContent = 'Desligar Mesmo?'; return; } off.disabled = true; let ok = true; try { for (const f of l) ok = (await contaApi('/auth/v1/factors/' + f.id, {method:'DELETE', token:await contaToken()})).ok && ok; _f = await fatores(); } catch(_){ ok = false; } d.close(); avisar(ok ? 'Código desligado.' : 'Não deu para desligar agora.', ok ? 'ok' : 'alerta', 4500); try { contaCartao(); } catch(_){} };
+  }
+  window.segAbrir = async () => { if (!contaAtiva()) return; try { _f = await fatores(); } catch(e){ return avisar(e.semRede ? 'Sem internet. Tente de novo.' : esc(e.message), 'alerta', 4000); } ver(); };
+  { const o = contaCartao; contaCartao = function(){ const v = o.apply(this, arguments), b = document.querySelector('#contaCartao .cf-linhas'); if (b && !b.querySelector('#segBt')){ b.insertAdjacentHTML('beforeend', `<div class="cf-linha"><div><b>Código no celular <span class="etq ${ligado() ? 'jade' : 'ouro'}">${ligado() ? 'ligado' : 'desligado'}</span></b><small>Uma senha a mais, que só o seu celular mostra.</small></div><div class="cf-bts"><button type="button" class="bt p fantasma" id="segBt"><svg><use href="#i-escudo"/></svg>${ligado() ? 'Ver' : 'Ligar'}</button></div></div>`); b.querySelector('#segBt').onclick = segAbrir; } return v; }; }
+  /* ── cópia completa, para guardar fora do servidor ── */
+  async function completa(){
+    avisar('Juntando tudo…', 'info', 2500); const T = {carteiras:'torre_carteiras', contratos:'vem_contratos', pedidos:'vem_pedidos', usuarios:'torre_mentoria', vigias:'vem_vigias', links:'vem_links', textos:'torre_textos', vendasHotmart:'vem_hotmart_eventos'}, o = {tipo:'vem-copia-completa', em:new Date().toISOString(), torre:semSegredos(DB)}, fora = [];
+    for (const [k, t] of Object.entries(T)) try { const r = await contaRest('GET', `/rest/v1/${t}?select=*&limit=5000`); if (!r.ok || !Array.isArray(r.j)) throw 0; o[k] = r.j; } catch(_){ fora.push(k); }
+    if (fora.length) return avisar('A cópia não saiu completa. Confira a internet e tente de novo.', 'alerta', 6000);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], {type:'application/json'})); a.download = `VEM - copia completa ${hojeISO()}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    DB.cfg.copiaEm = hojeISO(); salvar(); avisar('Cópia baixada. Guarde no Google Drive: ela tem dados de clientes.', 'ok', 7000); const d = document.querySelector('#dlgCopia[open]'); if (d) d.close();
+  }
+  if (typeof exportar === 'function'){ const o = exportar; exportar = function(){ return vem() ? completa() : o.apply(this, arguments); }; const b = document.getElementById('btExportar'); if (b) b.onclick = () => exportar(); }
+  window.segCopia = function(){ const u = DB.cfg.copiaEm, d = jan('dlgCopia', 'baixar', 'Cópia do mês', u ? 'A última foi em ' + dataBR(u) : 'Ainda não há cópia fora do servidor', `<ol class="seg-ps"><li><b>Baixe a cópia</b><span>Vai tudo: Torre, clientes, contratos e pedidos. Senhas e chaves ficam de fora.</span></li><li><b>Guarde no Google Drive da VEM</b><span>Ela tem dados de clientes. Não mande por WhatsApp nem e-mail.</span></li></ol>`, '<button type="button" class="bt primario" data-b><svg><use href="#i-baixar"/></svg>Baixar Agora</button>'); d.querySelector('[data-b]').onclick = completa; };
+  if (typeof tstAvisos === 'function'){ const o = tstAvisos; tstAvisos = function(L){ o.apply(this, arguments); if (!vem()) return; const u = DB.cfg.copiaEm;
+    if (!u || acpDia(u, 30) <= hojeISO()) L.push({g:1, c:'cad', t:'Guardar a cópia do mês', s:u ? 'A última foi em ' + dataBR(u) : 'Ainda não há cópia fora do servidor', f:segCopia});
+    if (_f && !ligado()) L.push({g:2, c:'cad', t:'Ligar o código no celular', s:'Protege a Torre se alguém descobrir a sua senha', f:segAbrir}); }; }
+  /* ── a Torre guardada no aparelho: abre rápido, abre sem internet e vira ícone ── */
+  const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), INST = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; let convite = null;
+  if (/^https:$/.test(location.protocol) && /\/(index\.html)?$/.test(location.pathname)){
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+    document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="torre-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Torre">');
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); convite = e; });
+  }
+  window.segInstalar = function(){ if (convite){ convite.prompt(); convite = null; return; } jan('dlgInst', 'baixar', 'Pôr a Torre no celular', 'Ela vira um ícone, como um aplicativo', `<ol class="seg-ps">${(IOS ? ['Toque em Compartilhar no Safari', 'Escolha "Adicionar à Tela de Início"', 'Toque em Adicionar'] : ['Abra o menu do navegador, os três pontinhos', 'Escolha "Adicionar à tela inicial" ou "Instalar"', 'Confirme']).map(x => `<li><b>${x}</b></li>`).join('')}</ol>`); };
+  if (typeof cfgTopoAbrir === 'function' && !INST){ const o = cfgTopoAbrir; window.cfgTopoAbrir = function(){ const v = o.apply(this, arguments); setTimeout(() => { const c = document.querySelector('#folhaCorpo .cfgt'); if (c && !c.querySelector('#segInst')){ c.insertAdjacentHTML('beforeend', '<button type="button" class="bt" id="segInst"><svg><use href="#i-baixar"/></svg>Pôr a Torre na Tela Inicial</button>'); c.querySelector('#segInst').onclick = () => { fecharFolha(); segInstalar(); }; } }, 0); return v; }; const b = document.getElementById('btCfgTopo'); if (b && b.onclick) b.onclick = () => window.cfgTopoAbrir(); }
 })();
 </script>
 </body>
