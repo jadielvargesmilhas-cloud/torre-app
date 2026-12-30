@@ -27,7 +27,7 @@ header{background:radial-gradient(90% 260px at 50% -40px,#2a429a,transparent),va
 header img{height:62px;width:auto}h1{font:700 36px/1.1 var(--serifa);margin:14px 0 6px;text-wrap:balance}header p{margin:0;color:#c9c6d6;font-size:15px}
 main{max-width:680px;margin:-60px auto 0;padding:0 14px 48px}
 .cx{background:#fff;border:1px solid var(--fio);border-radius:22px;padding:24px 22px;box-shadow:0 24px 50px -34px rgba(11,20,48,.55)}.cx+.cx{margin-top:16px}
-#txt h2{font:700 23px/1.2 var(--serifa);margin:26px 0 8px}#txt h2:first-child{margin-top:0}#txt p{margin:0 0 10px;overflow-wrap:anywhere}#txt li{margin:0 0 7px}#txt ul{margin:0 0 12px;padding-left:20px}
+#txt h2{font:700 23px/1.2 var(--serifa);margin:26px 0 8px}#txt h2:first-child{margin-top:0}#txt p{margin:0 0 10px;overflow-wrap:anywhere}#txt li{margin:0 0 7px}#txt ul{margin:0 0 12px;padding-left:20px}#txt .dest{margin:12px 0;padding:13px 15px;border-left:4px solid #d9a315;border-radius:4px 14px 14px 4px;background:#fdf6df;font-weight:600}#pontos ul{margin:0;padding-left:20px}#pontos li{margin:0 0 9px}
 .cx>h2{font:700 27px/1.15 var(--serifa);margin:0 0 4px}.sub{margin:0 0 18px;color:var(--sub);font-size:15px}
 label{display:block;font-weight:600;font-size:15px;margin:16px 0 6px}
 input[type=text]{width:100%;height:52px;border:1.5px solid var(--fio);border-radius:14px;padding:0 15px;font:500 16px Montserrat,system-ui,sans-serif;color:var(--tinta);background:#fff}
@@ -47,6 +47,7 @@ input[type=text]{width:100%;height:52px;border:1.5px solid var(--fio);border-rad
 <header><img src="logo-vem.webp" alt="VEM · Viagens &amp; Experiências com Milhas" width="440" height="248"><h1 id="tit">Seu contrato</h1><p id="para">Abrindo…</p></header>
 <main>
   <section class="cx feito" id="feito" hidden></section>
+  <section class="cx nao" id="pontos" hidden></section>
   <section class="cx" id="corpo" hidden><div id="txt"></div></section>
   <form class="cx nao" id="f" novalidate hidden>
     <h2>Assinar</h2><p class="sub">Leva menos de um minuto.</p>
@@ -54,6 +55,7 @@ input[type=text]{width:100%;height:52px;border:1.5px solid var(--fio);border-rad
     <label for="cpf">Seu CPF</label><input type="text" id="cpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00">
     <label id="la">Sua assinatura</label><div class="quadro" id="q"><canvas id="cv" aria-labelledby="la"></canvas><span id="dica">Assine aqui com o dedo</span><button type="button" id="limpa" hidden>Limpar</button></div>
     <label class="ok"><input type="checkbox" id="li"><span>Li o contrato e concordo com ele.</span></label>
+    <label class="ok" id="mn" hidden><input type="checkbox" id="men"><span>Sou responsável pelos menores desta viagem, ou tenho a autorização deles, e permito usar os dados deles na emissão e nas reservas.</span></label>
     <p class="erro" id="erro" role="alert"></p><button class="ouro" id="ir">Assinar Contrato</button>
     <p class="sub" style="margin:14px 0 0;font-size:14px">Ficam registrados o seu nome, o CPF, a data e a hora, o endereço de internet e o aparelho usado. Só a VEM tem acesso.</p>
   </form>
@@ -66,14 +68,15 @@ input[type=text]{width:100%;height:52px;border:1.5px solid var(--fio);border-rad
   var e = function(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return '&#' + c.charCodeAt(0) + ';'; }); };
   function rpc(n, b){ return fetch(S + '/rest/v1/rpc/' + n, {method:'POST', headers:{apikey:K, 'Content-Type':'application/json'}, body:JSON.stringify(b)}).then(function(r){ if (!r.ok) throw 0; return r.json(); }); }
   function quando(x){ var d = new Date(x); return d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}); }
-  function monta(t){ var h = '', ul = 0; t.split('\n').forEach(function(l){ l = l.trim(); if (/^• /.test(l)){ h += (ul ? '' : '<ul>') + '<li>' + e(l.slice(2)) + '</li>'; ul = 1; return; } if (ul){ h += '</ul>'; ul = 0; } if (l) h += /^\d+\. /.test(l) ? '<h2>' + e(l) + '</h2>' : '<p>' + e(l) + '</p>'; }); return h + (ul ? '</ul>' : ''); }
+  function monta(t){ var h = '', ul = 0; t.split('\n').forEach(function(l){ l = l.trim(); if (/^• /.test(l)){ h += (ul ? '' : '<ul>') + '<li>' + e(l.slice(2)) + '</li>'; ul = 1; return; } if (ul){ h += '</ul>'; ul = 0; } if (l) h += /^\d+\. /.test(l) ? '<h2>' + e(l) + '</h2>' : /^! /.test(l) ? '<p class="dest">' + e(l.slice(2)) + '</p>' : '<p>' + e(l) + '</p>'; }); return h + (ul ? '</ul>' : ''); }
   function abre(){
     if (!id) return $('para').textContent = 'O endereço está incompleto. Abra de novo pelo link que a VEM enviou.';
     rpc('vem_contrato_ler', {p_id:id}).then(function(j){
       if (!j || !j.ok) return $('para').textContent = 'Este contrato não está mais disponível. Peça um novo à VEM.';
-      C = j; $('tit').textContent = j.titulo; $('para').textContent = 'Para ' + j.nome; $('txt').innerHTML = monta(j.texto); $('corpo').hidden = false;
+      C = j; $('tit').textContent = j.titulo; $('para').textContent = 'Para ' + j.nome; $('txt').innerHTML = monta(j.texto); $('corpo').hidden = false; var D = j.texto.split('\n').filter(function(l){ return /^! /.test(l.trim()); }); $('mn').hidden = !/^\d+\. Menores de idade$/m.test(j.texto);
+      if (D.length && !j.assinado){ $('pontos').hidden = false; $('pontos').innerHTML = '<h2>Leia com atenção</h2><p class="sub">O contrato completo vem logo abaixo.</p><ul>' + D.map(function(l){ return '<li>' + e(l.trim().slice(2)) + '</li>'; }).join('') + '</ul>'; } else $('pontos').hidden = true;
       if (j.assinado){ $('f').hidden = true; $('feito').hidden = false; var p = /^[ML0-9 .]+$/.test(j.ass.traco || '') ? j.ass.traco : '';
-        $('feito').innerHTML = '<i><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></i><h2>Contrato assinado</h2><p class="sub">Guarde a sua cópia.</p><svg class="traco" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Assinatura"><path d="' + p + '"/></svg><div class="dd"><div><span>Assinado por</span><b>' + e(j.ass.nome) + '</b></div><div><span>CPF</span><b>' + e(j.ass.cpf) + '</b></div><div><span>Quando</span><b>' + quando(j.assinado) + '</b></div><div><span>Código do texto</span><b style="font-size:12.5px">' + e(j.hash) + '</b></div></div><button type="button" class="ouro nao" id="pdf">Baixar Minha Cópia</button>';
+        $('feito').innerHTML = '<i><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></i><h2>Contrato assinado</h2><p class="sub">Guarde a sua cópia.</p><svg class="traco" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Assinatura"><path d="' + p + '"/></svg><div class="dd"><div><span>Assinado por</span><b>' + e(j.ass.nome) + '</b></div><div><span>CPF</span><b>' + e(j.ass.cpf) + '</b></div><div><span>Quando</span><b>' + quando(j.assinado) + '</b></div><div><span>Código do texto</span><b style="font-size:12.5px">' + e(j.hash) + '</b></div></div><button type="button" class="ouro nao" id="pdf">Baixar Minha Cópia</button>' + (Date.now() - new Date(j.assinado) < 7 * 864e5 ? '<a class="zap nao" id="des" target="_blank" rel="noopener" href="https://wa.me/5571982758060?text=' + encodeURIComponent('Quero desistir do contrato que assinei em ' + quando(j.assinado) + '. Nome: ' + j.ass.nome + '. Código do texto: ' + String(j.hash).slice(0, 12)) + '">Desistir do Contrato</a><p class="sub nao" style="margin:10px 0 0;font-size:14px">Você pode desistir até ' + new Date(+new Date(j.assinado) + 7 * 864e5).toLocaleDateString('pt-BR') + '. A mensagem já vai pronta.</p>' : '');
         $('pdf').onclick = function(){ print(); }; return; }
       $('f').hidden = false; tela();
     }, function(){ $('para').textContent = 'Sem conexão agora. Confira a internet e abra de novo.'; });
@@ -89,10 +92,11 @@ input[type=text]{width:100%;height:52px;border:1.5px solid var(--fio);border-rad
   function cpfOk(d){ if (!/^\d{11}$/.test(d) || /^(\d)\1{10}$/.test(d)) return false; for (var n = 9; n < 11; n++){ var s = 0; for (var i = 0; i < n; i++) s += d[i] * (n + 1 - i); if (s * 10 % 11 % 10 != d[n]) return false; } return true; }
   $('cpf').oninput = function(){ var d = this.value.replace(/\D/g, '').slice(0, 11); this.value = d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/(\d{3})(\d{1,2})$/, function(m, a, b){ return d.length > 9 ? a + '-' + b : m; }); this.classList.remove('ruim'); };
   $('nome').oninput = function(){ this.classList.remove('ruim'); };
+  $('li').onchange = $('men').onchange = function(){ $('erro').textContent = ''; };
   function diz(t, el){ $('erro').textContent = t; if (el){ el.classList.add('ruim'); if (el.focus) el.focus(); } }
   $('f').onsubmit = function(ev){
     ev.preventDefault(); diz(''); var n = $('nome').value.trim().replace(/\s+/g, ' '), d = $('cpf').value.replace(/\D/g, ''), pts = T.reduce(function(s, l){ return s + l.length; }, 0);
-    if (n.length < 5 || n.indexOf(' ') < 0) return diz('Escreva o nome completo.', $('nome')); if (!cpfOk(d)) return diz('Confira o CPF.', $('cpf')); if (pts < 8) return diz('Faça a sua assinatura no quadro.', $('q')); if (!$('li').checked) return diz('Marque que leu e concorda com o contrato.');
+    if (n.length < 5 || n.indexOf(' ') < 0) return diz('Escreva o nome completo.', $('nome')); if (!cpfOk(d)) return diz('Confira o CPF.', $('cpf')); if (pts < 8) return diz('Faça a sua assinatura no quadro.', $('q')); if (!$('li').checked) return diz('Marque que leu e concorda com o contrato.'); if (!$('mn').hidden && !$('men').checked) return diz('Marque a autorização dos menores.');
     var p = T.filter(function(l){ return l.length > 1; }).map(function(l){ return 'M' + l.map(function(a){ return a[0] + ' ' + a[1]; }).join('L'); }).join('').slice(0, 39000).replace(/[^\d]+$/, ''); $('ir').disabled = true; $('ir').textContent = 'Assinando…';
     rpc('vem_contrato_assinar', {p_id:id, p_nome:n, p_cpf:d, p_traco:p, p_hash:C.hash}).then(function(j){ $('ir').disabled = false; $('ir').textContent = 'Assinar Contrato'; if (j.ok || j.motivo === 'ja'){ abre(); scrollTo(0, 0); return; }
       diz({nome:'Escreva o nome completo.', cpf:'Confira o CPF.', traco:'Refaça a assinatura no quadro.', mudou:'O contrato foi atualizado. Abra a página de novo e leia antes de assinar.', link:'Este contrato não está mais disponível.'}[j.motivo] || 'Não deu certo. Tente de novo.'); }, function(){ $('ir').disabled = false; $('ir').textContent = 'Assinar Contrato'; diz('Sem conexão agora. Tente de novo.'); });
