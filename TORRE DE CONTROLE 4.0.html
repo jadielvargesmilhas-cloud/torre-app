@@ -14090,13 +14090,45 @@ function bancoLiberarEspaco(){
 /* grava o texto do banco: normal; se não couber, compactado; se ainda não
    couber, libera as cópias antigas e tenta de novo. Devolve true se gravou. */
 function bancoGravarTexto(txt, k){
-  k = k || CHAVE;
+  k = k || CHAVE; if (k === CHAVE){ _bcVez++; _bcFalta = false; }
   try { localStorage.setItem(k, txt); return true; } catch(_){}
   let z = null;
   try { z = BANCO_LZ + LZString.compressToUTF16(txt); localStorage.setItem(k, z); return true; } catch(_){}
   try { bancoLiberarEspaco(); localStorage.setItem(k, z || (BANCO_LZ + LZString.compressToUTF16(txt))); return true; } catch(_){}
   return false;
 }
+/* 30/12/2026: quando o banco não cabe mais solto no navegador, compactar levava quase 1 segundo com a tela parada a cada
+   salvamento. Agora quem compacta é um ajudante em segundo plano. Só vale a gravação mais nova; fechar a Torre no meio grava
+   na hora, do jeito antigo; sem o ajudante, também. O que fica guardado é igual ao de antes. */
+let _bcVez = 0, _bcFalta = false, _bcObra = null, _bcOcupado = false;
+function bancoEsquece(){ clearTimeout(salvarPendente); _bcVez++; _bcFalta = false; }   /* saída da conta e troca do banco: nada do banco antigo pode ser gravado depois */
+function bancoAjudante(){
+  if (_bcObra !== null) return _bcObra;
+  _bcObra = false;
+  try {
+    const l = [...document.scripts].map(x => x.textContent.match(/^var LZString=function.*$/m)).find(Boolean);
+    if (l){
+      const u = URL.createObjectURL(new Blob([l[0] + '\n;onmessage=function(e){postMessage({v:e.data.v,z:LZString.compressToUTF16(e.data.t)})};'], {type:'text/javascript'})), w = new Worker(u);
+      w.onerror = () => { _bcObra = false; _bcOcupado = false; if (_bcFalta && !bancoGravarTexto(JSON.stringify(DB))) bancoAvisarCheio(); };
+      w.onmessage = e => {
+        _bcOcupado = false; if (!_bcFalta) return;
+        if (e.data.v !== _bcVez){ _bcOcupado = true; w.postMessage({v:_bcVez, t:JSON.stringify(DB)}); return; }   /* mudou enquanto compactava: só a última conta */
+        const z = BANCO_LZ + e.data.z; _bcFalta = false;
+        try { localStorage.setItem(CHAVE, z); } catch(_){ bancoLiberarEspaco(); try { localStorage.setItem(CHAVE, z); } catch(__){ bancoAvisarCheio(); } }
+      };
+      _bcObra = w;
+    }
+  } catch(_){ _bcObra = false; }
+  return _bcObra;
+}
+function bancoGravarLeve(){
+  const t = JSON.stringify(DB); _bcVez++; _bcFalta = false;
+  try { localStorage.setItem(CHAVE, t); return; } catch(_){}
+  const w = bancoAjudante();
+  if (w){ try { _bcFalta = true; if (!_bcOcupado){ w.postMessage({v:_bcVez, t}); _bcOcupado = true; } return; } catch(_){} }
+  if (!bancoGravarTexto(t)) bancoAvisarCheio();
+}
+addEventListener('pagehide', () => { if (_bcFalta && !(typeof COFRE === 'object' && COFRE && COFRE.dek)) bancoGravarTexto(JSON.stringify(DB)); });
 let _bancoAvisoCheio = 0;
 function bancoAvisarCheio(){
   if (Date.now() - _bancoAvisoCheio < 10 * 60 * 1000) return;
@@ -14130,9 +14162,7 @@ function salvar(){ return SALVAR.rodar(arguments); }
 function salvarBase(){
   if (typeof nuvemMarcarPendente === 'function') nuvemMarcarPendente();
   clearTimeout(salvarPendente);
-  salvarPendente = setTimeout(() => {
-    if (!bancoGravarTexto(JSON.stringify(DB))) bancoAvisarCheio();
-  }, 120);
+  salvarPendente = setTimeout(bancoGravarLeve, 120);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -53683,7 +53713,7 @@ function contaEntrou(aviso){
   if (dono && dono !== s.user.id){
     /* Outra pessoa usava este aparelho: os dados dela saem daqui (estão na conta
        dela) e os desta conta chegam da nuvem. */
-    window.__contaSaindo = true; try { clearTimeout(salvarPendente); } catch(_){}
+    window.__contaSaindo = true; try { bancoEsquece(); } catch(_){}
     localStorage.removeItem(CHAVE); localStorage.setItem(CONTA_DONO, s.user.id); localStorage.setItem(CONTA_TRAZER, '1');
     location.reload(); return;
   }
@@ -53705,7 +53735,7 @@ async function contaPularCofre(env){
     const r = await contaLer();
     if (r.vazio) return false;
     try { localStorage.setItem(COFRE_GUARDADO, JSON.stringify(env)); } catch(_){}
-    window.__contaSaindo = true; try { clearTimeout(salvarPendente); } catch(_){}
+    window.__contaSaindo = true; try { bancoEsquece(); } catch(_){}
     localStorage.removeItem(CHAVE); localStorage.setItem(CONTA_TRAZER, '1');
     try { cofreLembrarApagar(); } catch(_){}
     location.reload();
@@ -53793,7 +53823,7 @@ async function contaSair(){
       if (nuvemCfg().marca !== assinaturaDados(DB)){ avisar('Ainda há alterações que não foram para a sua conta. Conecte à internet e tente sair de novo.', 'erro', 7000); return; }
     }
     window.__contaSaindo = true;
-    try { clearTimeout(salvarPendente); } catch(_){}
+    try { bancoEsquece(); } catch(_){}
     try { /* scope=local: sai só deste aparelho; os outros continuam conectados */
     await contaApi('/auth/v1/logout?scope=local', {method:'POST', token:(contaSessao() || {}).access_token}); } catch(_){}
     ['torre-cofre-lembrar', CONTA_SESSAO, CONTA_DONO, CONTA_TRAZER, CHAVE].forEach(k => { try { localStorage.removeItem(k); } catch(_){} });
@@ -80845,7 +80875,7 @@ function mtTelaBloqueio(tipo, row){
 async function mtSairJa(){
   try { if (nuvemCfg().marca !== assinaturaDados(DB) && nuvemCfg().sha) await nuvemSincronizar(false); } catch(_){}
   window.__contaSaindo = true;
-  try { clearTimeout(salvarPendente); } catch(_){}
+  try { bancoEsquece(); } catch(_){}
   try { await contaApi('/auth/v1/logout?scope=local', {method:'POST', token:(contaSessao() || {}).access_token}); } catch(_){}
   ['torre-cofre-lembrar', CONTA_SESSAO, CONTA_DONO, CONTA_TRAZER, CHAVE, MT_CACHE].forEach(k => { try { localStorage.removeItem(k); } catch(_){} });
   location.reload();
